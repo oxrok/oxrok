@@ -101,7 +101,10 @@ emu_cases() {
 
     emu_case "by address" --digest --filter "$B" -- -d $W:conn=$EMU_USB -C $CH --samples $S -O bits
     emu_case "by ids" --digest --filter "$B" -- -d $W:conn=359f.3031 -C $CH --samples $S -O bits
-    emu_case "another address" --keep-header --no-output -- -d $W:conn=1.127 --scan
+    # A bus that is not there: the emulated device's own address moves
+    # with every attach, and on a long session comes by any address of
+    # its bus.
+    emu_case "another address" --keep-header --no-output -- -d $W:conn=99.99 --scan
     # The ids of a device that is there and is no analyzer: a root hub.
     emu_case "another device" --keep-header --no-output -- -d $W:conn=1d6b.0002 --scan
 
