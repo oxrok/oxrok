@@ -6,5 +6,5 @@
 # (`rustup toolchain install`); the MSRV is `rust-version` in Cargo.toml,
 # which CI's msrv job checks.
 [toolchain]
-channel = "1.100.0"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
