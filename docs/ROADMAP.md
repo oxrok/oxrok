@@ -914,8 +914,22 @@ oxrok/management.
   stops reading, and the host then reads the endpoint dry. When that
   happens, and what is left to read, is not in the C driver, so a model
   would be a guess; it needs the analyzer or the firmware's author. The
-  competing upstream driver (sigrok pull request 299) drains with a
-  10 ms read and a deadline, which says the same and no more.
+  vendor's specification (`sipeed/SLogic`,
+  `build/docs/slogic-protocol.md`, section 2b) has a stop command, `b3`,
+  and calls it unreliable in current firmware; the competing upstream
+  driver (sigrok pull request 299) drains with a 10 ms read and a
+  deadline. Both say the same and no more.
+- `sipeed-slogic-analyzer` sends the threshold as the C driver does,
+  `volts / 6.66 * 1024`. The vendor's web application measured another
+  line on one 16U3, `volts = 0.005166 * count + 0.4318`
+  (`sipeed/SLogicWeb`, `docs/PROTOCOL-SLOGIC16U3.md`): by it the default
+  1.7 V is sent as 261 where 245 would be 1.7 V, about 80 mV high, and
+  nothing under 0.43 V can be set. One unit's constants; take them once
+  the vendor's driver does, or once a second unit agrees.
+- `sipeed-slogic-analyzer` does not check that the mailbox's header
+  repeats the command, nor that a payload reads back as written, as the
+  C driver does not; the vendor's web application takes either for a
+  setting the analyzer refused.
 - `sipeed-slogic-analyzer` drops, on a stop, the transfers that completed
   and were not yet taken, where the C driver delivers what its queue
   holds; and it keeps at most 8 MiB of transfers in flight, where the C
@@ -1096,15 +1110,15 @@ What each driver still needs from a device:
   200 MHz with 16 channels (400 MB/s) holds through nusb with 4
   transfers of 2 MiB in flight, and how many Linux's 16 MB of usbfs
   memory lets a program queue (the driver stops at 8 MiB; the C driver
-  takes what it gets). The 16U3's clock bases (one of 800 MHz assumed;
-  the 32U3's 1400 and 800 are the C driver's comment), the mailbox
-  header's payload lengths (4 and 8 bytes assumed), whether a reset
-  forgets the settings, the descriptors (strings, endpoints, `bcdUSB`),
-  the 4 bytes a 16U3 sends ahead of its first sample, the two test
-  patterns, the threshold's real levels, and what a 50 ms read of the
-  endpoint finds at the open. Record a capture and hold the model to
-  it. The vendor's `slogic-protocol.md`, which its sources cite and
-  which is not public, would settle most of these without a device.
+  takes what it gets). The vendor's public notes of a real 16U3 gave
+  the model the mailbox's header words, the 800 MHz base at index 0,
+  the device class, the product string and the `Emulation` pattern
+  (`docs/DEVICES.md`). Still the model's guesses: whether a 16U3 has a
+  second clock base, a 32U3's header words, which settings a reset
+  forgets, the interface's class and `bcdUSB` on a USB 2 port, the 4
+  bytes a 16U3 sends ahead of its first sample, the `USB connection
+  test` pattern, and what a 50 ms read of the endpoint finds at the
+  open. Record a capture and hold the model to it.
 
 - `wch-ch32h417-libusb` (the WeAct Studio Logic Analyzer V2, issue 116)
   on the board (ordered 2026-11-22): whether the firmware answers a

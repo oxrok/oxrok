@@ -199,9 +199,16 @@ impl Transport for Analyzer {
                 s.busy_left -= 1;
                 0
             }
+            // As a 16U3 answers: the register's length in bytes, not
+            // rounded to words, and the command again.
             protocol::R_AUX => {
-                let len = if s.aux == Some(protocol::AUX_CMD_RATE) { 8 } else { 4 };
-                1 << 16 | len << 9
+                let command = s.aux.unwrap_or(0);
+                let len = match command {
+                    protocol::AUX_CMD_RATE => 8,
+                    protocol::AUX_CMD_TEST => 1,
+                    _ => 2,
+                };
+                1 << 16 | len << 9 | command
             }
             address => s.payload[usize::from(address - protocol::R_AUX_PAYLOAD) / 4],
         };

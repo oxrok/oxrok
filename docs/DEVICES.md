@@ -784,19 +784,24 @@ oxrok -d sipeed-slogic-analyzer -c logic_channels=4:samplerate=800m --samples 10
 oxrok -d sipeed-slogic-analyzer -c voltage_threshold=0.9-0.9:captureratio=20 --samples 100k -t D0=r,D3=1 -O csv:trigger=true
 ```
 
-**Status: emulator only, never run on an analyzer.** 87 cases
+**Status: emulator only, never run on an analyzer.** 88 cases
 (`tools/emu/sipeed-slogic-analyzer.sh`) on the model
 (`emu/src/models/sipeed-slogic-analyzer.rs`), against the oracle's C driver
-(`oxrok/libsigrok` at `61cf6c96`): 80 run under both tools with the same
+(`oxrok/libsigrok` at `61cf6c96`): 81 run under both tools with the same
 output and transactions (5 of them `--oxrok-fails`), 1 is `--oracle-bug`
 (sigrok-cli has no SIGINT handler) and 6 are `--oracle-differs`, each for a
 difference listed below. gcov 90.3% of the driver's `api.c` and
 `protocol.c` (290 of 321 lines) and 77.0% of its core in `slogic/` (1075
 of 1396; `tests/emu/sipeed-slogic-analyzer/gcov.txt`). The model is built
-from a reading of the same C driver and of the register list in the
-vendor's `protocol-digest.md` (`sipeed/slogic16u3-tools`), so it shares
-whatever that reading got wrong: `docs/ROADMAP.md`, "Open verification",
-has what an analyzer must show.
+from a reading of the same C driver, so it shares whatever that reading
+got wrong, and from what Sipeed wrote down of real analyzers: the
+mailbox's answers and the descriptor of a 16U3 (`sipeed/SLogicWeb`,
+`docs/PROTOCOL-SLOGIC16U3.md` and `src/device/NOTES.md`), the `Emulation`
+pattern of both (`sipeed/SLogic`, `build/bench/emulation.json`) and the
+register list (`sipeed/slogic16u3-tools`, `docs/protocol-digest.md`). The
+model's own documentation marks each fact as the driver's, measured,
+assumed or invented; `docs/ROADMAP.md`, "Open verification", has what an
+analyzer must still show.
 
 The emulator attaches at high speed, so every case is the analyzer on a
 USB 2 port. The rates of a USB 3 link have unit tests only
@@ -816,8 +821,15 @@ The driver is not in sigrok. Its C counterpart is Sipeed's, proposed in
 sigrok [pull request 275](https://github.com/sigrokproject/libsigrok/pull/275)
 (`sipeed/libsigrok`, branch `slogic-dev`, at `bf6b346e`) and carried by the
 oracle's fork (`oxrok/libsigrok`, `src/hardware/sipeed-slogic-analyzer`).
-The firmware is closed; the protocol is in the module documentation of
-`src/drivers/sipeed_slogic_analyzer/protocol.rs`.
+That commit is the newest the vendor has published (checked 2026-11-30):
+it is the tip of the only driver branch of `sipeed/libsigrok`, the
+commit the vendor's release repository pins for its latest release
+(`sipeed/SLogic`, `release-2.3.3` of 2026-10-30, submodule
+`sources/libsigrok`), and that repository's own copy of the `slogic/`
+core is the same byte for byte. The firmware is closed; the vendor's
+specification of the protocol is public (`sipeed/SLogic`,
+`build/docs/slogic-protocol.md`), and the driver's reading of it is in the
+module documentation of `src/drivers/sipeed_slogic_analyzer/protocol.rs`.
 
 The link sets the rates. The host says at which speed the analyzer came
 up, the device's name shows it (`(5G) SLogic16 U3`, `(10G) SLogic32 U3`,
@@ -847,8 +859,9 @@ Where oxrok differs from the C driver, each by choice:
 
 - The SLogic8 U2 and the SLogic Combo 8 (`359f:3000`, `359f:0300`) are
   not claimed. The C driver runs them with another, smaller protocol
-  that has no stop command: the stream ends when the host stops reading,
-  which the driver does not pin down and no model can be built from.
+  whose stop command the vendor's specification calls unreliable: the
+  stream ends when the host stops reading, at a moment neither the
+  driver nor the specification pins down, so no model can be built.
 - A samplerate the mode has not on the link is refused. The C driver
   warns and takes the mode's highest (`api.c:309-313`).
 - A `logic_channels` that is no mode is refused. The C driver warns and

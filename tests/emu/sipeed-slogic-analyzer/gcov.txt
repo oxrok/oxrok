@@ -14,11 +14,11 @@ never reached, by function (line ranges hold no reached line):
     map_trigger: 110, 112-114, 122
     sipeed_slogic_acquisition_stop: 170
 gcov shared sources (libsigrok 61cf6c96): executable lines the session reached
-  src/hardware/sipeed-slogic-analyzer/slogic/slogic.c        71.9%  212 of 295
+  src/hardware/sipeed-slogic-analyzer/slogic/slogic.c        72.2%  213 of 295
   src/hardware/sipeed-slogic-analyzer/slogic/slogic_data.c   79.7%  334 of 419
   src/hardware/sipeed-slogic-analyzer/slogic/slogic_usb.c    77.6%  529 of 682
   src/usb.c                                                  34.5%  79 of 229
-  total                                                      71.0%  1154 of 1625
+  total                                                      71.1%  1155 of 1625
 never reached, by function (line ranges hold no reached line):
   src/hardware/sipeed-slogic-analyzer/slogic/slogic.c
     slogic_model_for_pid: 58
@@ -30,7 +30,7 @@ never reached, by function (line ranges hold no reached line):
     slogic_apply_first_drop: never called (161-170)
     slogic_avg_mbps: never called (173-180)
     slogic_stream_watch: 190, 202, 207, 221
-    aux_begin: 341, 343, 345
+    aux_begin: 343, 345
     aux_write_confirm: 361, 364
     vth_to_dac: 371
     aux_channel: 395

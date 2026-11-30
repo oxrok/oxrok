@@ -13,7 +13,7 @@ release may change the library API.
   U3 (`359f:3032`; 32 channels at 200 MHz, down to 4 at 1400), with their
   adjustable threshold and a single stage trigger on the host. It is not
   in sigrok: it follows the vendor's driver, proposed in sigrok pull
-  request 275. It has never run on an analyzer: an emulator model and 87
+  request 275. It has never run on an analyzer: an emulator model and 88
   cases check it against that driver, on a USB 2 link only
   (`docs/DEVICES.md`). The SLogic8 U2 and Combo 8 are not supported.
 - `Transport::link_speed`, the speed the host says a device's link came up

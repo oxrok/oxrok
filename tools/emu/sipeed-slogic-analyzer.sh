@@ -89,7 +89,9 @@ emu_cases() {
     emu_case "threshold of two levels" --digest --filter '1,3!d' -- -d $W -c voltage_threshold=1.0-2.0 -C D0,D15 --samples $S -O bits
     emu_case "threshold 7" --oracle-differs "slogic.c:370-373: a threshold outside 0 to 6 V is sent as the nearer end" --expect-fail --stderr --filter "$L; $A" -- -d $W -c voltage_threshold=7-7 -C D0,D15 --samples $S -O bits
     emu_case "pattern usb test" --digest --filter '1,3!d' -- -d $W -c "pattern=USB connection test" -C D0,D15 --samples $S -O bits
-    emu_case "pattern emulation" --digest --filter '1,3!d' -- -d $W -c "pattern=Emulation" -C D0,D15 --samples $S -O bits
+    # The analyzer's own pattern, as the vendor measured it: a counter with
+    # its bits 0 to 2 inverted.
+    emu_case "pattern emulation" --digest --filter "$B" -- -d $W -c "pattern=Emulation" -C $CH --samples $S -O bits
     emu_case "pattern of no name" --oracle-differs "api.c:338-342: a pattern of no name is taken for the inputs" --expect-fail --stderr --filter "$L; $A" -- -d $W -c "pattern=none" -C D0,D15 --samples $S -O bits
     emu_case "captureratio above 100" --expect-fail --stderr --filter "$L; $A" -- -d $W -c captureratio=150 --samples $S
     for k in samplerate limit_samples captureratio pattern voltage_threshold logic_channels; do
@@ -141,6 +143,7 @@ emu_cases() {
     emu_case "32u3 default capture" --digest --filter "$B" -- -d $W -C D0,D1,D8,D16,D24,D31 --samples $S -O bits
     emu_case "32u3 sixteen channels" --digest --filter '1,3!d' -- -d $W -c logic_channels=16:samplerate=20M -C D0,D15 --samples $S -O bits
     emu_case "32u3 four channels 80M" --digest --filter '1,3!d' -- -d $W -c logic_channels=4:samplerate=80M --samples $S -O bits
+    emu_case "32u3 pattern emulation" --digest --filter "$B" -- -d $W -c "pattern=Emulation" -C D0,D3,D16,D17,D22,D23 --samples $S -O bits
 
     # Other clock bases than the analyzer's: the driver takes 800 MHz
     # where there is one, and else a base the rate divides.

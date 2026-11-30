@@ -5,28 +5,32 @@
 //! `359f:3032`), as the `sipeed-slogic-analyzer` driver of the vendor's
 //! libsigrok branch sees them.
 //!
-//! Every fact below is taken from that C driver (`api.c`, `protocol.c`
+//! The facts below are taken from that C driver (`api.c`, `protocol.c`
 //! and the `slogic/` core of `sipeed/libsigrok`, branch `slogic-dev`, at
-//! `bf6b346e`, which `oxrok/libsigrok` carries), and where it says so from
-//! the vendor's `docs/protocol-digest.md` (`sipeed/slogic16u3-tools`). The
-//! firmware is closed and no analyzer or recording was at hand, so the
-//! model has never been held against a real device. What neither source
-//! pins down is marked "assumed" (the model's choice) or "invented"
-//! (made-up content).
+//! `bf6b346e`, which `oxrok/libsigrok` carries) and, where it says
+//! "measured", from what the vendor wrote down of real analyzers: the
+//! protocol notes of its web application, taken on a 16U3
+//! (`sipeed/SLogicWeb`, `docs/PROTOCOL-SLOGIC16U3.md` and
+//! `src/device/NOTES.md`), the test patterns of its self test
+//! (`sipeed/SLogic`, `build/bench/emulation.json`) and the register list of
+//! `sipeed/slogic16u3-tools`, `docs/protocol-digest.md`. The firmware is
+//! closed and no analyzer or recording was at hand here, so the model has
+//! never been held against a real device. What no source pins down is
+//! marked "assumed" (the model's choice) or "invented" (made-up content).
 //!
 //! The driver's third protocol, the `SLogic8` U2 and Combo 8 (`359f:3000`,
-//! `359f:0300`), is not modelled: that analyzer has no stop command and
-//! ends its stream when the host stops reading, at a moment the driver
-//! does not pin down.
+//! `359f:0300`), is not modelled: that analyzer has no stop command that
+//! works and ends its stream when the host stops reading, at a moment no
+//! source pins down.
 //!
-//! **The device**: one configuration, interface 0 (the driver claims it)
-//! of the vendor class (assumed), with one bulk endpoint, 2 IN, for the
-//! samples (`ep_in`). `model=16u3|32u3` picks the analyzer (16U3 by
-//! default). The driver reads the serial number string, which is the
-//! firmware's build time (the digest: `202610230648`); `serial=TEXT` sets
-//! it. The manufacturer string is invented; the product string is the
-//! digest's for an analyzer that fell back to USB 2, `SLogic16 U2` (it
-//! gives the 32U3's, the other is by analogy). The driver reads neither.
+//! **The device**: device class `ff` (measured), one configuration,
+//! interface 0 (the driver claims it) of the vendor class (assumed), with
+//! one bulk endpoint, 2 IN, for the samples (`ep_in`). `model=16u3|32u3`
+//! picks the analyzer (16U3 by default). The driver reads the serial
+//! number string, which is the firmware's build time (the digest:
+//! `202610230648`); `serial=TEXT` sets it. The product string is
+//! `SLogic16 U3` (measured; the 32U3's by analogy), the manufacturer
+//! string is invented. The driver reads neither.
 //!
 //! The real analyzers are USB 3 devices, 5 Gbit/s for the 16U3 and 10 for
 //! the 32U3, and the emulator offers high speed only. The driver takes the
@@ -43,14 +47,18 @@
 //! | address | register | |
 //! |---|---|---|
 //! | `0004` | control | write 0 to stop, 1 to run, 2 to reset; reads back bit 0 while a capture runs (the digest) |
-//! | `0008` | flags | reads 0 (the digest: bit 1 is an overflow; no C path reads it) |
+//! | `0008` | flags | reads 0 (the digest: bit 1 is an overflow, written to clear; no C path reads it) |
 //! | `000c` | mailbox | write a command, read its header |
 //! | `0010`..`001c` | payload | the command's words |
 //!
 //! A mailbox command is one of 1 (channels), 2 (samplerate), 3
 //! (threshold), 5 (pattern). The header read back has bit 16 set once the
-//! payload can be read, and the payload's length in bytes in bits 9 to 15;
-//! its low bits repeat the command (invented). The driver then reads the
+//! payload can be read, the payload's length in bytes in bits 9 to 15 and
+//! the command again in its low bits (measured). The length is that of
+//! the register behind it, not a count of words: a 16U3 says 2, 8, 2 and
+//! 1 for the four commands (measured: `00010401`, `00011002`, `00010403`,
+//! `00010205`), and the driver rounds each up to whole words. A 32U3's
+//! mask is taken to be 4 bytes (assumed). The driver then reads the
 //! payload, writes it back changed and reads it once more:
 //!
 //! - channels: one word, the mask of the channels sampled, the low 4, 8,
@@ -59,16 +67,18 @@
 //!   clock base and its high half that base in MHz, 0 for an index with
 //!   none; a write of the first word selects the index it names. The
 //!   second word is the divider less one. The 32U3's bases are 1400 and
-//!   800 MHz (the driver's comment); the 16U3's one base of 800 MHz is
-//!   assumed, as every rate the driver lists for it divides 800.
-//!   `bases=A,B..` sets them, up to 4;
+//!   800 MHz (the driver's comment); the 16U3 has 800 MHz at index 0
+//!   (measured), and that it has no other is assumed. `bases=A,B..` sets
+//!   them, up to 4;
 //! - threshold: one word, the DAC's count, `volts / 6.66 * 1024` rounded,
 //!   at most 923 for the driver's 6 V;
 //! - pattern: one word, 0 for the inputs, 1 and 2 for the analyzer's own
 //!   test patterns.
 //!
 //! A reset selects base index 0 (the driver's comment) and stops a
-//! capture. That it also forgets the other settings is assumed: the driver
+//! capture. The vendor's specification says a reset discards the pattern
+//! and the threshold (`sipeed/SLogic`, `build/docs/slogic-protocol.md`,
+//! section 2); that it forgets all four settings is assumed. The driver
 //! writes all four after every reset, and the model takes that for the
 //! device's rule, so a run with one of them unwritten since the reset is
 //! flagged.
@@ -78,11 +88,16 @@
 //! samples a byte, the earlier in the low half, 8 a byte, 16 and 32 two
 //! and four bytes little endian. The 16U3 starts mid word, and the driver
 //! drops the first 4 bytes of each run (`first_drop_bytes`; the digest
-//! says the same): the model sends 4 bytes of `ee` there (invented). The
-//! samples are a counter from 0 at each run, so bit n toggles every 2^n
-//! samples, whatever the pattern mode (invented: the real patterns are not
-//! in the driver). Nothing comes from the endpoint while the analyzer is
-//! stopped.
+//! says the same): the model sends 4 bytes of `ee` there (invented).
+//!
+//! The samples of pattern 2, `Emulation`, are the analyzer's (measured, on
+//! both, in every mode): a counter of 16 bits from 0 at each run, one step
+//! a sample, with its bits 0 to 2 inverted, so a 16U3's first samples are
+//! `0007`, `0006`, `0005`; a 32U3's upper 16 channels are the pairs
+//! `c0 ~c0 c1 ~c1 c2 ~c2 ~c3 c3 .. ~c7 c7` of that counter's low byte.
+//! Pattern 0, the inputs, and pattern 1, whose data no source gives, are
+//! the plain counter (invented), so bit n toggles every 2^n samples.
+//! Nothing comes from the endpoint while the analyzer is stopped.
 //!
 //! A real analyzer streams until it is stopped. So does the model, each
 //! transfer filled to the host's length. `transfers=N` is an emulation
@@ -94,8 +109,10 @@
 //!
 //! **Pedantic checks**: a control request that is not one of the two, has
 //! another length than 4 or an index other than 0; a register the driver
-//! has no path to (the digest lists more: a temperature, a debug state, a
-//! memory test, and three that must not be touched); a control value other
+//! has no path to (the vendor's notes list more: a temperature at `0048`,
+//! a debug state at `004c`, a memory test at `0050`, and diagnostics at
+//! `0018` to `0020`, a write to one of which stops the stream); a control
+//! value other
 //! than 0, 1 or 2; a mailbox command that is none of the four; a payload
 //! read or written with no command begun since the reset, or past the
 //! command's length; a channel mask the analyzer has no mode for; a base
@@ -165,8 +182,11 @@ pub struct Kind {
     pub option: &'static str,
     /// The product id.
     pub product_id: u16,
-    /// The product string on a USB 2 link.
+    /// The product string.
     pub product: &'static str,
+    /// The payload length in bytes of the commands 1, 2, 3 and 5, as the
+    /// mailbox's header says it.
+    pub lengths: [usize; 4],
     /// Channel count and the highest rate in MHz of each mode.
     pub modes: &'static [(u32, u64)],
     /// Rates in MHz, as the driver lists them.
@@ -181,7 +201,8 @@ pub struct Kind {
 pub const SLOGIC16U3: Kind = Kind {
     option: "16u3",
     product_id: 0x3031,
-    product: "SLogic16 U2",
+    product: "SLogic16 U3",
+    lengths: [2, 8, 2, 1],
     modes: &[(4, 800), (8, 400), (16, 200)],
     rates: &[5, 8, 10, 16, 20, 25, 32, 40, 50, 80, 100, 160, 200, 400, 800],
     bases: &[800],
@@ -191,16 +212,36 @@ pub const SLOGIC16U3: Kind = Kind {
 pub const SLOGIC32U3: Kind = Kind {
     option: "32u3",
     product_id: 0x3032,
-    product: "SLogic32 U2",
+    product: "SLogic32 U3",
+    lengths: [4, 8, 2, 1],
     modes: &[(4, 1400), (8, 800), (16, 400), (32, 200)],
     rates: &[5, 8, 10, 16, 20, 25, 32, 40, 50, 80, 100, 160, 200, 400, 800, 1400],
     bases: &[1400, 800],
     head: 0,
 };
 
+/// Sample `c` of a run: the plain counter, or with `pattern` 2 the
+/// analyzer's `Emulation` pattern. Bits past the mode's channels are for
+/// the caller to drop.
+pub fn sample(pattern: u32, c: u64) -> u32 {
+    if pattern != 2 {
+        return c as u32;
+    }
+    let c = (c & 0xffff) as u32;
+    // The upper 16 channels of a 32U3: each bit of the low byte and its
+    // inverse, the inverse first from bit 3 on.
+    let pairs = (0..8).fold(0, |v, k| {
+        let bit = c >> k & 1;
+        let (even, odd) = if k < 3 { (bit, bit ^ 1) } else { (bit ^ 1, bit) };
+        v | even << (2 * k) | odd << (2 * k + 1)
+    });
+    pairs << 16 | (c ^ 7)
+}
+
 /// `len` bytes of a run's stream from byte `offset`: `head` bytes of
-/// [`HEAD_BYTE`], then a counter from 0, `channels` bits a sample.
-pub fn stream_bytes(channels: u32, head: usize, offset: u64, len: usize) -> Vec<u8> {
+/// [`HEAD_BYTE`], then the samples of `pattern` from the first on,
+/// `channels` bits each.
+pub fn stream_bytes(pattern: u32, channels: u32, head: usize, offset: u64, len: usize) -> Vec<u8> {
     let mut out = Vec::with_capacity(len);
     let end = offset + len as u64;
     let mut o = offset;
@@ -211,24 +252,26 @@ pub fn stream_bytes(channels: u32, head: usize, offset: u64, len: usize) -> Vec<
     // From here `b` counts the bytes of samples.
     let mut b = o - (head as u64).min(o);
     let last = end - (head as u64).min(end);
+    let byte = |b: u64, unit: u64| (sample(pattern, b / unit) >> (8 * (b % unit))) as u8;
     match channels {
         // Two samples a byte, the earlier in the low half.
-        4 => out.extend((b..last).map(|b| ((2 * b) & 0xf) as u8 | ((((2 * b) + 1) & 0xf) as u8) << 4)),
-        8 => out.extend((b..last).map(|b| b as u8)),
+        4 => out.extend((b..last).map(|b| {
+            (sample(pattern, 2 * b) & 0xf) as u8 | ((sample(pattern, 2 * b + 1) & 0xf) as u8) << 4
+        })),
         n => {
             let unit = u64::from(n / 8);
             // The rest of a sample the offset cut, whole samples, then the
             // start of one the length cuts.
             while b < last && !b.is_multiple_of(unit) {
-                out.push(((b / unit) >> (8 * (b % unit))) as u8);
+                out.push(byte(b, unit));
                 b += 1;
             }
             while b + unit <= last {
-                out.extend_from_slice(&(b / unit).to_le_bytes()[..unit as usize]);
+                out.extend_from_slice(&sample(pattern, b / unit).to_le_bytes()[..unit as usize]);
                 b += unit;
             }
             while b < last {
-                out.push(((b / unit) >> (8 * (b % unit))) as u8);
+                out.push(byte(b, unit));
                 b += 1;
             }
         }
@@ -239,6 +282,7 @@ pub fn stream_bytes(channels: u32, head: usize, offset: u64, len: usize) -> Vec<
 /// A capture in progress.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Stream {
+    pattern: u32,
     channels: u32,
     /// Bytes sent.
     offset: u64,
@@ -353,7 +397,7 @@ fn descriptors(kind: Kind, serial: &str) -> Descriptors {
     let device = DeviceDescriptor {
         // A USB 3 device on a USB 2 port (assumed).
         usb: 0x0210,
-        class: [0, 0, 0],
+        class: [0xff, 0, 0],
         max_packet0: 64,
         vendor: VENDOR_ID,
         product: kind.product_id,
@@ -435,8 +479,14 @@ impl Slogic {
     }
 
     /// Payload bytes of a command.
-    fn payload_len(command: u32) -> usize {
-        if command == AUX_RATE { 8 } else { 4 }
+    fn payload_len(&self, command: u32) -> usize {
+        match command {
+            AUX_CHANNEL => self.kind.lengths[0],
+            AUX_RATE => self.kind.lengths[1],
+            AUX_VREF => self.kind.lengths[2],
+            AUX_TEST => self.kind.lengths[3],
+            _ => 4,
+        }
     }
 
     fn rate_word(&self) -> u32 {
@@ -477,7 +527,8 @@ impl Slogic {
             return;
         }
         let channels = self.mask.map_or(self.kind.modes[0].0, u32::count_ones);
-        self.stream = Some(Stream { channels, offset: 0, sent: 0 });
+        let pattern = self.pattern.unwrap_or(0);
+        self.stream = Some(Stream { pattern, channels, offset: 0, sent: 0 });
     }
 
     fn write_ctrl(&mut self, value: u32, v: &mut Violations) {
@@ -505,16 +556,12 @@ impl Slogic {
     }
 
     fn header(&mut self) -> u32 {
-        match &mut self.aux {
-            None => 0,
-            Some((command, held)) if *held > 0 => {
-                *held -= 1;
-                *command & 0x1ff
-            }
-            Some((command, _)) => {
-                1 << 16 | (Self::payload_len(*command) as u32) << 9 | (*command & 0x1ff)
-            }
+        let Some((command, held)) = self.aux else { return 0 };
+        if held > 0 {
+            self.aux = Some((command, held - 1));
+            return command & 0x1ff;
         }
+        1 << 16 | (self.payload_len(command) as u32) << 9 | (command & 0x1ff)
     }
 
     /// The payload word of a register address, when a command has one
@@ -525,10 +572,10 @@ impl Slogic {
             v.report(format!("payload {what} at {address:#06x} with no mailbox command begun"));
             return None;
         };
-        if word * 4 >= Self::payload_len(command) {
+        if word * 4 >= self.payload_len(command) {
             v.report(format!(
                 "payload {what} at {address:#06x}, past the {} bytes of command {command}",
-                Self::payload_len(command)
+                self.payload_len(command)
             ));
             return None;
         }
@@ -694,7 +741,7 @@ impl DeviceModel for Slogic {
             self.stream = Some(s);
             return Reply::Stall;
         }
-        let data = stream_bytes(s.channels, self.kind.head, s.offset, max);
+        let data = stream_bytes(s.pattern, s.channels, self.kind.head, s.offset, max);
         s.offset += max as u64;
         self.stream = Some(s);
         Reply::Data(data)
@@ -737,7 +784,9 @@ mod tests {
         write(dev, R_AUX, command, v);
         let header = read(dev, R_AUX, v);
         assert_eq!(header >> 16 & 1, 1, "ready");
-        assert_eq!((header & 0xffff) >> 9, words.len() as u32 * 4, "payload length");
+        assert_eq!(header & 0x1ff, command, "the command comes back");
+        // The length is the register's; the driver rounds it up to words.
+        assert_eq!(((header & 0xffff) >> 9).div_ceil(4), words.len() as u32, "payload length");
         for (i, w) in words.iter().enumerate() {
             read(dev, R_PAYLOAD + 4 * i as u16, v);
             write(dev, R_PAYLOAD + 4 * i as u16, *w, v);
@@ -767,6 +816,7 @@ mod tests {
         let dev = Slogic::default();
         let d = dev.descriptors();
         assert_eq!((d.vendor_id(), d.product_id()), (0x359f, 0x3031));
+        assert_eq!((d.device[4], d.strings[1].as_str()), (0xff, "SLogic16 U3"));
         assert_eq!(d.strings[2], SERIAL);
         let dev = build(&opts(&[("model", "32u3"), ("serial", "x1")])).unwrap();
         assert_eq!(dev.descriptors().product_id(), 0x3032);
@@ -813,12 +863,24 @@ mod tests {
 
     #[test]
     fn the_stream_of_each_mode() {
-        assert_eq!(stream_bytes(4, 0, 0, 3), [0x10, 0x32, 0x54]);
-        assert_eq!(stream_bytes(4, 0, 7, 2), [0xfe, 0x10]);
-        assert_eq!(stream_bytes(8, 0, 254, 3), [254, 255, 0]);
-        assert_eq!(stream_bytes(16, 4, 3, 5), [0xee, 0, 0, 1, 0]);
-        assert_eq!(stream_bytes(16, 0, 2 * 0x1ff, 4), [0xff, 1, 0, 2]);
-        assert_eq!(stream_bytes(32, 0, 4 * 0x1_0203, 8), [3, 2, 1, 0, 4, 2, 1, 0]);
+        assert_eq!(stream_bytes(0, 4, 0, 0, 3), [0x10, 0x32, 0x54]);
+        assert_eq!(stream_bytes(0, 4, 0, 7, 2), [0xfe, 0x10]);
+        assert_eq!(stream_bytes(0, 8, 0, 254, 3), [254, 255, 0]);
+        assert_eq!(stream_bytes(0, 16, 4, 3, 5), [0xee, 0, 0, 1, 0]);
+        assert_eq!(stream_bytes(1, 16, 0, 2 * 0x1ff, 4), [0xff, 1, 0, 2]);
+        assert_eq!(stream_bytes(0, 32, 0, 4 * 0x1_0203, 8), [3, 2, 1, 0, 4, 2, 1, 0]);
+        // The Emulation pattern, as the vendor's notes print its first
+        // bytes for a 16U3: `0700 0600 0500`, `07 06 05 04`, `67 45 23 01`.
+        assert_eq!(stream_bytes(2, 16, 0, 0, 6), [7, 0, 6, 0, 5, 0]);
+        assert_eq!(stream_bytes(2, 8, 0, 0, 4), [7, 6, 5, 4]);
+        assert_eq!(stream_bytes(2, 4, 0, 0, 4), [0x67, 0x45, 0x23, 0x01]);
+        // From bit 3 on the counter is itself, and it is 16 bits long.
+        assert_eq!(stream_bytes(2, 16, 4, 4 + 2 * 8, 4), [0x0f, 0, 0x0e, 0]);
+        assert_eq!(stream_bytes(2, 16, 0, 2 * 0xffff, 4), [0xf8, 0xff, 7, 0]);
+        // A 32U3's upper channels: c0 ~c0 c1 ~c1 c2 ~c2, then ~c3 c3 on.
+        assert_eq!(sample(2, 0), 0x556a_0007);
+        assert_eq!(sample(2, 0xff) >> 16, 0xaa95);
+        assert_eq!(stream_bytes(2, 32, 0, 0, 4), sample(2, 0).to_le_bytes());
         // A 32U3 has no partial word.
         let mut dev = build(&opts(&[("model", "32u3")])).unwrap();
         let mut v = Violations::default();
@@ -829,7 +891,8 @@ mod tests {
         aux(dev.as_mut(), AUX_VREF, &[0], &mut v);
         aux(dev.as_mut(), AUX_TEST, &[2], &mut v);
         write(dev.as_mut(), R_CTRL, CTRL_RUN, &mut v);
-        assert_eq!(data(dev.in_transfer(EP_SAMPLES, 8, &mut v)), [0, 0, 0, 0, 1, 0, 0, 0]);
+        // The pattern was set to Emulation: its first two samples.
+        assert_eq!(data(dev.in_transfer(EP_SAMPLES, 8, &mut v)), [7, 0, 0x6a, 0x55, 6, 0, 0x69, 0x55]);
         assert_eq!(v.drain(), Vec::<String>::new());
     }
 
@@ -838,7 +901,7 @@ mod tests {
         let mut dev = build(&opts(&[("model", "32u3")])).unwrap();
         let mut v = Violations::default();
         write(dev.as_mut(), R_AUX, AUX_RATE, &mut v);
-        assert_eq!(read(dev.as_mut(), R_AUX, &mut v), 1 << 16 | 8 << 9 | 2);
+        assert_eq!(read(dev.as_mut(), R_AUX, &mut v), 0x0001_1002);
         assert_eq!(read(dev.as_mut(), R_PAYLOAD, &mut v), 1400 << 16);
         // The driver's walk: the next index, then one with no base.
         write(dev.as_mut(), R_PAYLOAD, 1400 << 16 | 1, &mut v);
@@ -906,7 +969,7 @@ mod tests {
         flagged("mailbox command 0x4", |d, v| {
             write(d, R_AUX, 4, v);
         });
-        flagged("past the 4 bytes of command 1", |d, v| {
+        flagged("past the 2 bytes of command 1", |d, v| {
             write(d, R_AUX, AUX_CHANNEL, v);
             read(d, R_PAYLOAD + 4, v);
         });
@@ -1020,7 +1083,7 @@ mod tests {
             write(dev.as_mut(), R_AUX, AUX_CHANNEL, &mut v);
             assert_eq!(read(dev.as_mut(), R_AUX, &mut v), 1);
             assert_eq!(read(dev.as_mut(), R_AUX, &mut v), 1);
-            assert_eq!(read(dev.as_mut(), R_AUX, &mut v), 1 << 16 | 4 << 9 | 1);
+            assert_eq!(read(dev.as_mut(), R_AUX, &mut v), 0x0001_0401);
         }
         // The first run starts nothing, the second does; an attach
         // swallows one again.
