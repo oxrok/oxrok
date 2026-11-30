@@ -39,6 +39,10 @@
 //!   analyzer is started again, where the C driver gives it 50 to 110 ms.
 //! - On Linux at most 8 MiB of transfers are in flight, where the C
 //!   driver asks for up to 32 and takes what the system gives.
+//! - `transfer_size` sets the size of the sample transfers, which the C
+//!   driver always picks itself (about 5 ms of samples, 2 MiB at most): on
+//!   one Mac, at the analyzer's full 400 MB/s, samples were lost where a
+//!   transfer ended, and far fewer with transfers of 64 MiB.
 //! - The transfers that wait to be made into packets are held to 512 MiB,
 //!   and a capture that passes it fails: the samples come faster than
 //!   their consumer takes them. The C core's queue has no bound.
@@ -47,10 +51,11 @@
 
 pub mod protocol;
 
+use crate::core::key::CustomKey;
 use crate::core::option::min_max_step_thresholds;
 use crate::core::{
     Access, Channel, ChannelGroup, Device, DeviceClass, DeviceInfo, Driver, Error, Key, OptionDesc,
-    Packet, PacketSink, Result, Trigger, TriggerMatch, Value, ValueList,
+    Packet, PacketSink, Result, Trigger, TriggerMatch, Value, ValueKind, ValueList,
 };
 use crate::usb::{BulkStream, Speed, Transport, UsbDeviceInfo, UsbId, split_conn};
 use protocol::{Acc, Config, End, Link, Model, Out, RateFit, Report, TriggerSpec};
@@ -68,13 +73,21 @@ const DEFAULT_THRESHOLD: f64 = 1.700_000_000_000_000_4;
 /// its stop flag and at the clock.
 const POLL: Duration = Duration::from_millis(20);
 
+static KEY_TRANSFER_SIZE: CustomKey = CustomKey {
+    id: "transfer_size",
+    name: "Transfer size",
+    description: "Bytes of each USB transfer of samples, rounded up to 32 KiB; 0 for about 5 ms of samples, 2 MiB at most.",
+    kind: ValueKind::U64,
+};
+const TRANSFER_SIZE: Key = Key::Custom(&KEY_TRANSFER_SIZE);
+
 /// The driver.
 pub struct SlogicDriver;
 
 static CLASSES: [DeviceClass; 1] = [DeviceClass::LogicAnalyzer];
 static SCAN_OPTIONS: [Key; 1] = [Key::Conn];
-/// `devopts[]`, in its order.
-static DEV_OPTIONS: [OptionDesc; 8] = [
+/// `devopts[]`, in its order, then what the C driver has not.
+static DEV_OPTIONS: [OptionDesc; 9] = [
     OptionDesc::new(Key::Continuous, Access::NONE),
     OptionDesc::new(Key::LimitSamples, Access::GET_SET),
     OptionDesc::new(Key::PatternMode, Access::GET_SET_LIST),
@@ -83,6 +96,7 @@ static DEV_OPTIONS: [OptionDesc; 8] = [
     OptionDesc::new(Key::CaptureRatio, Access::GET_SET),
     OptionDesc::new(Key::VoltageThreshold, Access::GET_SET_LIST),
     OptionDesc::new(Key::NumLogicChannels, Access::GET_SET),
+    OptionDesc::new(TRANSFER_SIZE, Access::GET_SET),
 ];
 static TRIGGER_MATCHES: [TriggerMatch; 5] = [
     TriggerMatch::Zero,
@@ -192,6 +206,8 @@ struct Settings {
     /// Percent of the limit kept from before the trigger.
     capture_ratio: u64,
     threshold: (f64, f64),
+    /// Bytes of a sample transfer; 0 for the C driver's choice.
+    transfer_size: u64,
 }
 
 /// One analyzer.
@@ -251,6 +267,7 @@ impl SlogicDevice {
                 pattern: 0,
                 capture_ratio: 10,
                 threshold: (DEFAULT_THRESHOLD, DEFAULT_THRESHOLD),
+                transfer_size: 0,
             },
             trigger: None,
             pending: Some(transport),
@@ -377,7 +394,8 @@ impl SlogicDevice {
         } else {
             0
         };
-        let size = protocol::pick_size(rate_bytes, need_raw);
+        let size = protocol::fixed_size(s.transfer_size, need_raw)
+            .unwrap_or_else(|| protocol::pick_size(rate_bytes, need_raw));
         let capture = Capture {
             model: self.model,
             config,
@@ -460,6 +478,7 @@ impl Device for SlogicDevice {
             Key::LimitSamples => Value::U64(s.limit_samples),
             Key::CaptureRatio => Value::U64(s.capture_ratio),
             Key::VoltageThreshold => Value::RangeF64(s.threshold.0, s.threshold.1),
+            k if *k == TRANSFER_SIZE => Value::U64(s.transfer_size),
             other => return Err(Error::UnknownKey(other.id().to_owned())),
         })
     }
@@ -517,6 +536,16 @@ impl Device for SlogicDevice {
                     return Err(Error::arg("voltage_threshold is 0 to 6 V"));
                 }
                 self.settings.threshold = (low, high);
+            }
+            k if *k == TRANSFER_SIZE => {
+                let size = value.as_u64().ok_or_else(bad)?;
+                if size > protocol::MAX_TRANSFER_SIZE {
+                    return Err(Error::Arg(format!(
+                        "transfer_size is at most {} MiB",
+                        protocol::MAX_TRANSFER_SIZE >> 20
+                    )));
+                }
+                self.settings.transfer_size = size;
             }
             other => return Err(Error::UnknownKey(other.id().to_owned())),
         }
@@ -870,6 +899,10 @@ impl Capture {
         // half a second at least.
         let start_wait = protocol::xfer_timeout(self.duration_ms, self.ring.saturating_sub(1))
             .max(protocol::START_WAIT_FLOOR);
+        // The silence that ends a capture: the C driver's second, and three
+        // times what a transfer takes to fill where a `transfer_size` makes
+        // that longer (64 MiB at 20 MHz with 16 channels are 1.6 s).
+        let idle_limit = protocol::STREAM_IDLE.max(Duration::from_millis(3 * self.duration_ms));
         let mut stream = Some(stream);
         let mut in_flight = self.ring;
         let mut raw = 0u64;
@@ -929,11 +962,14 @@ impl Capture {
             }
             let idle = last.elapsed();
             if started {
-                if idle > protocol::STREAM_IDLE {
+                if idle > idle_limit {
                     log::error!("acquisition stall: aborting capture.");
                     break Left::Failed(
                         "stall",
-                        Error::device("the analyzer sent no samples for 1 s"),
+                        Error::Device(format!(
+                            "the analyzer sent no samples for {} s",
+                            idle_limit.as_secs()
+                        )),
                     );
                 }
             } else if idle >= start_wait {

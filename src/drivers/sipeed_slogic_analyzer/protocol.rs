@@ -123,12 +123,15 @@ pub const DRAIN_CHUNK: usize = 64 * 1024;
 pub const START_WAIT_FLOOR: Duration = Duration::from_millis(500);
 /// `SLOGIC_STREAM_IDLE_US`: silence that ends a capture that had samples.
 pub const STREAM_IDLE: Duration = Duration::from_secs(1);
-/// Bytes in flight at most, on Linux, which gives all of a user's
+/// Bytes in flight at most. On Linux 8 MiB: it gives all of a user's
 /// programs 16 MB of transfers by default (`usbfs_memory_mb`); the C
 /// driver asks for more and takes what it gets, which nusb's queue cannot.
-/// Other systems have no such budget and get the C driver's 16 transfers.
-pub const IN_FLIGHT_BYTES: Option<u64> =
-    if cfg!(target_os = "linux") { Some(8 * 1024 * 1024) } else { None };
+/// Other systems have no such budget: 256 MiB there, which is the C
+/// driver's 16 transfers for every size it picks, and holds a `transfer_size`
+/// asked for to as many as fit, [`MIN_IN_FLIGHT`] at least.
+pub const IN_FLIGHT_BYTES: u64 = if cfg!(target_os = "linux") { 8 << 20 } else { 256 << 20 };
+/// The largest `transfer_size` taken.
+pub const MAX_TRANSFER_SIZE: u64 = 128 << 20;
 /// Bytes of transfers that may wait to be made into packets before the
 /// capture fails for a consumer that cannot keep up. The C core's queue
 /// has no bound in libsigrok and grows until the memory is gone.
@@ -337,12 +340,25 @@ pub fn xfer_timeout(duration_ms: u64, others: usize) -> Duration {
     Duration::from_millis(ms.max(TIMEOUT_FLOOR_MS))
 }
 
+/// A transfer size asked for (`transfer_size`): a multiple of 32 KiB, no
+/// more than a capture of `need_raw` bytes takes (0 for one with no end
+/// known). `None` for one over [`MAX_TRANSFER_SIZE`].
+pub fn fixed_size(asked: u64, need_raw: u64) -> Option<usize> {
+    if asked == 0 || asked > MAX_TRANSFER_SIZE {
+        return None;
+    }
+    let mut size = asked.next_multiple_of(ALIGN);
+    if need_raw != 0 && size > need_raw {
+        size = need_raw.next_multiple_of(ALIGN);
+    }
+    Some(size as usize)
+}
+
 /// `submit_ring()`: transfers in flight for a capture of `need_raw` bytes
 /// (0 for one with no end known) in transfers of `size`, held to `budget`
-/// bytes when there is one ([`IN_FLIGHT_BYTES`]) but for
-/// [`MIN_IN_FLIGHT`].
-pub fn ring(need_raw: u64, size: usize, budget: Option<u64>) -> usize {
-    let fit = budget.map_or(MAX_TRANSFERS, |b| (b / size as u64) as usize);
+/// bytes ([`IN_FLIGHT_BYTES`]) but for [`MIN_IN_FLIGHT`].
+pub fn ring(need_raw: u64, size: usize, budget: u64) -> usize {
+    let fit = (budget / size as u64) as usize;
     let mut want = MAX_TRANSFERS.min(fit.max(MIN_IN_FLIGHT));
     if need_raw != 0 {
         want = want.min(usize::try_from(need_raw.div_ceil(size as u64)).unwrap_or(want));

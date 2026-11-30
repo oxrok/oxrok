@@ -571,6 +571,36 @@ fn the_narrow_modes_pack_and_send_their_samples() {
 }
 
 #[test]
+fn transfer_size_sets_the_size_of_the_sample_transfers() {
+    let (mut dev, state) = open_16u3();
+    assert_eq!(dev.get(&TRANSFER_SIZE, None).unwrap(), Value::U64(0));
+    // 200k samples are 400004 bytes: two transfers of the driver's own
+    // 229376, seven of 65536, which 60000 is rounded up to.
+    set(&mut dev, Key::LimitSamples, Value::U64(200_000)).unwrap();
+    capture(&mut dev);
+    assert!(taken(&state).contains(&"stream 82 2x229376".to_owned()));
+    set(&mut dev, TRANSFER_SIZE, Value::U64(60_000)).unwrap();
+    assert_eq!(dev.get(&TRANSFER_SIZE, None).unwrap(), Value::U64(60_000));
+    state.lock().unwrap().endless = Some(0);
+    let packets = capture(&mut dev);
+    assert!(taken(&state).contains(&"stream 82 7x65536".to_owned()));
+    assert_eq!(samples(&packets).0, (0..200_000).map(|c| c & 0xffff).collect::<Vec<u32>>());
+    // No larger than a small capture needs.
+    set(&mut dev, TRANSFER_SIZE, Value::U64(64 << 20)).unwrap();
+    set(&mut dev, Key::LimitSamples, Value::U64(1000)).unwrap();
+    state.lock().unwrap().endless = Some(0);
+    capture(&mut dev);
+    assert!(taken(&state).contains(&"stream 82 1x32768".to_owned()));
+    // 0 is the driver's choice again, and over 128 MiB is refused.
+    set(&mut dev, TRANSFER_SIZE, Value::U64(0)).unwrap();
+    assert!(set(&mut dev, TRANSFER_SIZE, Value::U64((128 << 20) + 1)).is_err());
+    assert!(set(&mut dev, TRANSFER_SIZE, Value::Str("big".into())).is_err());
+    assert_eq!(dev.get(&TRANSFER_SIZE, None).unwrap(), Value::U64(0));
+    // The key is the last of the options, after the C driver's.
+    assert_eq!(dev.options(None).unwrap().last().map(|o| o.key.id()), Some("transfer_size"));
+}
+
+#[test]
 fn the_mode_follows_the_enabled_channels() {
     let (mut dev, _state) = open_16u3();
     let mode = |dev: &SlogicDevice| dev.get(&Key::NumLogicChannels, None).unwrap();
@@ -634,7 +664,7 @@ fn settings_are_refused_not_bent() {
     assert!(dev.options(Some("LA")).is_err());
     assert!(matches!(dev.options(Some("nope")), Err(Error::ChannelGroup(_))));
     assert!(matches!(dev.get(&Key::Conn, None), Err(Error::UnknownKey(_))));
-    assert_eq!(dev.options(None).unwrap().len(), 8);
+    assert_eq!(dev.options(None).unwrap().len(), 9);
 }
 
 #[test]
@@ -898,7 +928,7 @@ fn transfers_are_sized_as_the_c_drivers() {
     assert_eq!(protocol::pick_size(1000, 40_000), 32_768);
     // As many as cover the capture, 16 at most, and 8 MiB in flight but
     // for the four the analyzer needs.
-    let linux = Some(8 << 20);
+    let linux = 8 << 20;
     assert_eq!(protocol::ring(2004, 32_768, linux), 1);
     assert_eq!(protocol::ring(400_004, 229_376, linux), 2);
     assert_eq!(protocol::ring(4_000_004, 229_376, linux), 16);
@@ -906,9 +936,22 @@ fn transfers_are_sized_as_the_c_drivers() {
     assert_eq!(protocol::ring(0, 1_048_576, linux), 8);
     assert_eq!(protocol::ring(0, 2_031_616, linux), 4);
     assert_eq!(protocol::ring(3_000_000, 2_031_616, linux), 2);
-    // No budget off Linux: the C driver's 16.
-    assert_eq!(protocol::ring(0, 2_031_616, None), 16);
-    assert_eq!(protocol::ring(3_000_000, 2_031_616, None), 2);
+    // 256 MiB elsewhere: the C driver's 16 for every size it picks, and
+    // as many as fit of a size asked for, four at least.
+    let other = 256 << 20;
+    assert_eq!(protocol::ring(0, 2_031_616, other), 16);
+    assert_eq!(protocol::ring(3_000_000, 2_031_616, other), 2);
+    assert_eq!(protocol::ring(0, 32 << 20, other), 8);
+    assert_eq!(protocol::ring(0, 64 << 20, other), 4);
+    assert_eq!(protocol::ring(0, 128 << 20, other), 4);
+    // A size asked for: a multiple of 32 KiB, no more than the capture.
+    assert_eq!(protocol::fixed_size(0, 0), None);
+    assert_eq!(protocol::fixed_size(1, 0), Some(32_768));
+    assert_eq!(protocol::fixed_size(64_000_000, 0), Some(64_028_672));
+    assert_eq!(protocol::fixed_size(64 << 20, 2004), Some(32_768));
+    assert_eq!(protocol::fixed_size(65_536, 400_004), Some(65_536));
+    assert_eq!(protocol::fixed_size(128 << 20, 0), Some(128 << 20));
+    assert_eq!(protocol::fixed_size((128 << 20) + 1, 0), None);
     assert_eq!(protocol::duration_ms(32_768, 40_000_000), 1);
     assert_eq!(protocol::duration_ms(229_376, 40_000_000), 5);
     assert_eq!(protocol::xfer_timeout(1, 0), Duration::from_millis(50));

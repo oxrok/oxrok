@@ -782,17 +782,19 @@ oxrok -d sipeed-slogic-analyzer --show
 oxrok -d sipeed-slogic-analyzer --samples 1m -o capture.sr
 oxrok -d sipeed-slogic-analyzer -c logic_channels=4:samplerate=800m --samples 10m -o fast.sr
 oxrok -d sipeed-slogic-analyzer -c voltage_threshold=0.9-0.9:captureratio=20 --samples 100k -t D0=r,D3=1 -O csv:trigger=true
+oxrok -d sipeed-slogic-analyzer -c samplerate=200m:transfer_size=64m --samples 200m -O binary -o full-rate.bin
 ```
 
 **Status: run on one SLogic16 U3, on macOS; emulator cases for the
 rest.** What the analyzer showed is under "On a real
-SLogic16 U3" below. 88 cases
+SLogic16 U3" below. 92 cases
 (`tools/emu/sipeed-slogic-analyzer.sh`) on the model
 (`emu/src/models/sipeed-slogic-analyzer.rs`), against the oracle's C driver
-(`oxrok/libsigrok` at `61cf6c96`): 81 run under both tools with the same
+(`oxrok/libsigrok` at `61cf6c96`): 79 run under both tools with the same
 output and transactions (5 of them `--oxrok-fails`), 1 is `--oracle-bug`
-(sigrok-cli has no SIGINT handler) and 6 are `--oracle-differs`, each for a
-difference listed below. gcov 90.3% of the driver's `api.c` and
+(sigrok-cli has no SIGINT handler), 8 are `--oracle-differs`, each for a
+difference listed below, and 4 run under oxrok alone, for `transfer_size`,
+which sigrok-cli has no name for. gcov 90.3% of the driver's `api.c` and
 `protocol.c` (290 of 321 lines) and 77.0% of its core in `slogic/` (1075
 of 1396; `tests/emu/sipeed-slogic-analyzer/gcov.txt`). The model is built
 from a reading of the same C driver, so it shares whatever that reading
@@ -843,7 +845,10 @@ With firmware `202610230557`, the same under both drivers:
   in place of the 2 MiB both drivers use there are 6 to 10 in 120 million
   samples for 14 to 17, with 32 MiB one or two, with 64 MiB none or one.
   Whether that is the Mac or the link at its limit is not known; no
-  other host was tried. Under 400 MB/s nothing was lost.
+  other host was tried. Under 400 MB/s nothing was lost with the sizes
+  the driver picks (transfers of 64 KiB at 200 MB/s lose a few).
+  `transfer_size=64m` is the way around it: a second at each of the three
+  full rate modes then had none, one and two gaps.
 - A trigger (`-t D8=r`, 10% kept from before it): at sample 100 of 1000,
   on the counter's step from `0xff` to `0x100`, and csv's trigger row is
   the C driver's.
@@ -943,6 +948,20 @@ output. `pattern` replaces the inputs with one of the analyzer's two
 test patterns (`USB connection test`, `Emulation`). The threshold is
 0 to 6 V and goes back to 1.7 V at each open, as in C.
 
+`transfer_size`, an option the C driver has not, is the size in bytes of
+each USB transfer of samples (`64m`, `65536`; rounded up to a multiple of
+32 KiB, 128 MiB at most). 0, the default, leaves it to the driver, which
+picks as the C driver does: about 5 ms of samples, between 32 KiB and
+2 MiB. As many transfers are queued as fit in 256 MiB, 16 at most and 4
+at least; on Linux in 8 MiB, so anything over 2 MiB there needs
+`usbfs_memory_mb` raised to four times the size. It is for the analyzer's
+full 400 MB/s, where on the one Mac it ran on samples were lost between
+transfers (below): a second at 200 MHz with 16 channels had 29 to 34
+gaps with the default 2 MiB, 9 to 12 with `16m`, none or one with `64m`.
+A large transfer delays what it holds: a capture waits for it to fill,
+1.6 s for `64m` at 20 MHz with 16 channels, and a trigger is found only
+then.
+
 Where oxrok differs from the C driver, each by choice:
 
 - The SLogic8 U2 and the SLogic Combo 8 (`359f:3000`, `359f:0300`) are
@@ -978,6 +997,10 @@ Where oxrok differs from the C driver, each by choice:
   Linux's 16 MB of usbfs memory gives. Elsewhere it is the C driver's 16.
 - A firmware older than the driver is known to work with gets a warning
   at the open. The C driver does not look.
+- `transfer_size` sets the size of the sample transfers; the C driver
+  has no such option, so `--show` lists one line more. With it the
+  silence that ends a capture is three times what a transfer takes to
+  fill, where that is over the C driver's second.
 - The transfers that wait to be made into packets are held to 512 MiB,
   and a capture that passes it fails: its consumer is slower than the
   analyzer. The C core's queue has no bound in libsigrok, and grows

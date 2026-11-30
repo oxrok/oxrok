@@ -181,9 +181,10 @@ behaviour = [
   "Samples are taken from the analyzer at its pace whatever the output's: up to 512 MiB wait in memory for a slower output (a .sr file is written at about 80 MB/s), and a capture that needs more fails and says so. A lower samplerate, fewer channels or -O binary keeps up.",
   "A firmware older than the driver is known to work with (202610230557 on a SLogic16 U3, 202610150528 on a SLogic32 U3) gets a warning at the open: the serial number is the firmware's build time. A SLogic16 U3 with firmware of 2025-12 ran about one capture in nine with the settings of the capture before it.",
   "pattern selects the analyzer's two test patterns in place of the inputs.",
+  "transfer_size sets the size of the USB transfers of samples (0, the default, for about 5 ms of samples, 2 MiB at most). At the full 400 MB/s, transfer_size=64m took the samples lost on a Mac from about 30 gaps a second to none or one.",
 ]
 limits = [
-  "Run on one SLogic16 U3, on macOS. Up to 320 MB/s (160 MHz with 16 channels) every sample was right. At the full 400 MB/s (200 MHz with 16 channels, 400 with 8, 800 with 4) samples were lost in places, about 26 gaps in a second, as under the vendor's C driver on the same unit and Mac.",
+  "Run on one SLogic16 U3, on macOS. Up to 320 MB/s (160 MHz with 16 channels) every sample was right. At the full 400 MB/s (200 MHz with 16 channels, 400 with 8, 800 with 4) samples were lost in places, about 30 gaps in a second, as under the vendor's C driver on the same unit and Mac, unless transfer_size is set to tens of MiB.",
   "Not run on Linux or Windows with an analyzer, nor on a SLogic32 U3, nor with a signal on the inputs: the samples checked are the analyzer's own pattern.",
   "The emulator attaches at USB 2 speed, so on Linux the rates of a USB 3 link (above 80 MHz) have unit tests only.",
   "The SLogic8 U2 and the SLogic Combo 8, which the vendor's driver also runs, are not supported.",

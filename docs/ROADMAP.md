@@ -1125,11 +1125,12 @@ What each driver still needs from a device:
   38) ran on one SLogic16 U3 on macOS (`docs/DEVICES.md`, "On a real
   SLogic16 U3"). Open from it: at the full 400 MB/s samples are lost
   where one transfer ends and the next begins, under the C driver too,
-  and transfers of 64 MiB in place of 2 MiB took 14 to 17 gaps in 120
-  million samples down to none or one. Whether macOS should get large
-  transfers at that rate (the vendor's software before 2.3.3 used about
-  50 MB there) waits for a second host: a Linux machine, where at most
-  8 MiB of transfers are queued and 400 MB/s was never tried, would say
+  and `transfer_size=64m` takes about 30 gaps a second down to none or
+  one. It is an option and not the default: whether macOS, or every
+  host, should get large transfers at that rate (the vendor's software
+  before 2.3.3 used about 50 MB there) waits for a second host. A Linux
+  machine, where at most 8 MiB of transfers are queued and 400 MB/s was
+  never tried, would say
   whether the gaps are the Mac's. Then a signal on the inputs and the
   threshold's levels, and a SLogic32 U3. Still the model's guesses:
   whether a 16U3 has a second clock base, a 32U3's header words,

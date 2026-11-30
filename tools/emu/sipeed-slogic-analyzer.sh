@@ -56,7 +56,9 @@ emu_cases() {
     # A 16U3 on a USB 2 port, the model's default.
     emu_options
     emu_case "scan" --keep-header --filter "$C" -- -d $W --scan
-    emu_case "show" --keep-header --filter "$C" -- -d $W --show
+    # oxrok lists one option more, the size of the sample transfers.
+    TS="a choice, not a C bug: oxrok has transfer_size, the size of the sample transfers, which the C driver picks itself"
+    emu_case "show" --oracle-differs "$TS" --keep-header --filter "$C" -- -d $W --show
     emu_case "show LA" --keep-header --filter "$C" -- -d $W -g LA --show
     emu_case "default capture" --record --digest --filter "$B" -- -d $W -C $CH --samples $S -O bits
     emu_case "all channels" --digest --filter '1,40!d' -- -d $W --samples $S -O hex
@@ -102,6 +104,14 @@ emu_cases() {
         emu_case "get $k" -- -d $W --get $k
     done
     emu_case "get conn" --expect-fail --stderr --filter "$L" -- -d $W --get conn
+    # transfer_size, which sigrok-cli has no name for: 400004 bytes come in
+    # two transfers of the driver's own 229376 ("200k samples"), in seven
+    # of 65536, and with 500k, more than the capture needs, in one of
+    # 425984, its own bytes rounded up to 32 KiB.
+    emu_case "get transfer_size" --no-oracle-only -- -d $W --get transfer_size
+    emu_case "transfer size 64 KiB" --no-oracle-only --digest --filter '1~4096!d' -- -d $W -C D0,D15 -c transfer_size=65536 --samples 200k -O bits
+    emu_case "transfer size 500k" --no-oracle-only --digest --filter '1~4096!d' -- -d $W -C D0,D15 -c transfer_size=500k --samples 200k -O bits
+    emu_case "transfer size over 128 MiB" --no-oracle-only --expect-fail --stderr --filter "$L; $A" -- -d $W -c transfer_size=200m --samples $S
 
     emu_case "by address" --digest --filter "$B" -- -d $W:conn=$EMU_USB -C $CH --samples $S -O bits
     emu_case "by ids" --digest --filter "$B" -- -d $W:conn=359f.3031 -C $CH --samples $S -O bits
@@ -146,7 +156,7 @@ emu_cases() {
     # bases, of which the driver walks to the second.
     emu_options model=32u3
     emu_case "32u3 scan" --keep-header --filter "$C" -- -d $W --scan
-    emu_case "32u3 show" --keep-header --filter "$C" -- -d $W --show
+    emu_case "32u3 show" --oracle-differs "$TS" --keep-header --filter "$C" -- -d $W --show
     emu_case "32u3 default capture" --digest --filter "$B" -- -d $W -C D0,D1,D8,D16,D24,D31 --samples $S -O bits
     emu_case "32u3 sixteen channels" --digest --filter '1,3!d' -- -d $W -c logic_channels=16:samplerate=20M -C D0,D15 --samples $S -O bits
     emu_case "32u3 four channels 80M" --digest --filter '1,3!d' -- -d $W -c logic_channels=4:samplerate=80M --samples $S -O bits
