@@ -148,6 +148,7 @@ Emulator and replay only, never run on hardware:
 | `zeroplus-logic-cube` | 134 | 87.6% |
 | `zketech-ebd-usb` | 109 | 86.6% |
 | `wch-ch32h417-libusb` | 101 | 77.1% |
+| `sipeed-slogic-analyzer` | 87 | 90.3% |
 
 `demo` is software, covered by the software cases of
 `tools/diffcli.sh`. The native decoders were compared with libsigrokdecode on captures from an ESP32.

@@ -407,6 +407,18 @@ The models are plain Rust with no I/O for this reason; see
   need their own option and cases.
 - A persistent endpoint halt that stays until `CLEAR_FEATURE`, not a
   one-shot STALL, with `--timeout` and `--oracle-bug` cases.
+- A SuperSpeed attach. vusb's `Speed` ends at high speed, so a model of a
+  USB 3 device is that device on a USB 2 port: `sipeed-slogic-analyzer`
+  takes its rates from the link's speed, and its 5 and 10 Gbit/s tables
+  (everything above 80 MHz) have unit tests and no case. vhci-hcd has a
+  SuperSpeed hub; vusb needs the speed, the SuperSpeed descriptors (BOS,
+  endpoint companions) and 1024 byte bulk packets. `wch-ch32h417-libusb`
+  works around the same limit with a `bcdUSB` of 3.00 on a high speed
+  link.
+- `sipeed-slogic-analyzer`'s model has no fault that begins after the
+  first run (the C driver's failed re-arm, `slogic_usb.c:1116-1117`), no
+  short sample transfer (the resubmit rule's other branch) and nothing
+  for a host out of usbfs memory (`start_ring()`, `slogic_usb.c:835-863`).
 - The BM52x `data_source` option (recordings stored in the meter) is in
   libsigrok and absent from oxrok, so `bu86x`'s `meter=bm52x` has no
   `--show` case.
@@ -895,6 +907,21 @@ oxrok/management.
 
 ## Driver behaviour
 
+- `sipeed-slogic-analyzer` leaves out the SLogic8 U2 and the SLogic Combo
+  8 (`359f:3000`, `359f:0300`), which the C driver in the oracle runs
+  with a protocol of one command (`b1`: the rate in MHz, the channel
+  count, the pattern) and no stop: the analyzer stops when the host
+  stops reading, and the host then reads the endpoint dry. When that
+  happens, and what is left to read, is not in the C driver, so a model
+  would be a guess; it needs the analyzer or the firmware's author. The
+  competing upstream driver (sigrok pull request 299) drains with a
+  10 ms read and a deadline, which says the same and no more.
+- `sipeed-slogic-analyzer` drops, on a stop, the transfers that completed
+  and were not yet taken, where the C driver delivers what its queue
+  holds; and it keeps at most 8 MiB of transfers in flight, where the C
+  driver asks for 16 transfers of up to 2 MiB and halves or waits when
+  the system refuses. `BulkStream` has no way to say a submission was
+  refused, which is what a ring that grows to the system's limit needs.
 - `demo`'s software trigger sends every sample of the triggering call
   before the trigger, on top of the pre-trigger buffer, where libsigrok
   caps the lot at the capture ratio's share (`pre_trigger_append`,
@@ -1043,9 +1070,9 @@ oxrok/management.
 
 ## Open verification
 
-`docs/drivers.toml` has 91 entries: 6 have met a real device
+`docs/drivers.toml` has 92 entries: 6 have met a real device
 (`intronix-logicport`, `fx2lafw`, `rigol-ds`, `raspberrypi-pico`, `oxla`,
-`oxla-tn20k`), 3 a stand-in, 1 is software, 81 have met only the
+`oxla-tn20k`), 3 a stand-in, 1 is software, 82 have met only the
 emulator. A report from a device's owner is the only thing that moves
 those numbers, and the way in is thin:
 
@@ -1063,6 +1090,21 @@ those numbers, and the way in is thin:
   below are prose a search does not reach.
 
 What each driver still needs from a device:
+
+- `sipeed-slogic-analyzer` (the Sipeed SLogic16 U3 and SLogic32 U3, issue
+  38) on an analyzer, on a USB 3 port, where no case has been: whether
+  200 MHz with 16 channels (400 MB/s) holds through nusb with 4
+  transfers of 2 MiB in flight, and how many Linux's 16 MB of usbfs
+  memory lets a program queue (the driver stops at 8 MiB; the C driver
+  takes what it gets). The 16U3's clock bases (one of 800 MHz assumed;
+  the 32U3's 1400 and 800 are the C driver's comment), the mailbox
+  header's payload lengths (4 and 8 bytes assumed), whether a reset
+  forgets the settings, the descriptors (strings, endpoints, `bcdUSB`),
+  the 4 bytes a 16U3 sends ahead of its first sample, the two test
+  patterns, the threshold's real levels, and what a 50 ms read of the
+  endpoint finds at the open. Record a capture and hold the model to
+  it. The vendor's `slogic-protocol.md`, which its sources cite and
+  which is not public, would settle most of these without a device.
 
 - `wch-ch32h417-libusb` (the WeAct Studio Logic Analyzer V2, issue 116)
   on the board (ordered 2026-11-22): whether the firmware answers a

@@ -230,6 +230,17 @@ open then retries until the device is back, finding it by its port
 path (`UsbDeviceInfo::ports`). `Transport::bulk_in` returns partial data
 on a timeout on both backends, so a one-off read needs no stream.
 
+A C driver that stops resubmitting once the transfers in flight cover the
+capture (sipeed-slogic-analyzer asks for the bytes of its sample limit and
+no more) completes fewer transfers than a stream that always refills, and
+a model that streams until stopped shows each one in the `.tx`. Open the
+stream with the C ring's size and lower `BulkStream::set_depth` as the C
+callback would decline to resubmit. Where the C does resubmit until its
+consumer says stop (a trigger, no limit), the number of transfers is the
+stop's timing in both tools: give the model a count of transfers a run
+(`transfers=N`), no more than the ring holds, so that all of them
+complete before either tool can react.
+
 ## Serial devices
 
 `serial` is the counterpart of libsigrok's `serial.c`: a `Port` trait

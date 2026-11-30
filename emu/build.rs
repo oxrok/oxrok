@@ -124,7 +124,7 @@ fn main() {
     );
     out.push_str(
         "/// How the transaction log shows a model built with `options`.\n\
-         pub fn log_rules(name: &str, options: &[(String, String)]) -> crate::txlog::Rules {\n",
+         #[allow(clippy::too_many_lines)]\n         pub fn log_rules(name: &str, options: &[(String, String)]) -> crate::txlog::Rules {\n",
     );
     for (id, (_, path)) in &models {
         let source = fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));

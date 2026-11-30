@@ -1,0 +1,107 @@
+gcov sipeed-slogic-analyzer (libsigrok 61cf6c96): executable lines reached
+  api.c        89.1%  212 of 238
+  protocol.c   94.0%  78 of 83
+  total        90.3%  290 of 321
+never reached, by function (line ranges hold no reached line):
+  api.c
+    scan: 127-128, 157-162
+    dev_open: 224-225, 233
+    config_get: 266, 290-291
+    config_set: 350, 357-358
+    config_channel_set: 378, 380, 389
+    config_list: 415, 421-428, 439-440
+  protocol.c
+    map_trigger: 110, 112-114, 122
+    sipeed_slogic_acquisition_stop: 170
+gcov shared sources (libsigrok 61cf6c96): executable lines the session reached
+  src/hardware/sipeed-slogic-analyzer/slogic/slogic.c        71.9%  212 of 295
+  src/hardware/sipeed-slogic-analyzer/slogic/slogic_data.c   79.7%  334 of 419
+  src/hardware/sipeed-slogic-analyzer/slogic/slogic_usb.c    77.6%  529 of 682
+  src/usb.c                                                  34.5%  79 of 229
+  total                                                      71.0%  1154 of 1625
+never reached, by function (line ranges hold no reached line):
+  src/hardware/sipeed-slogic-analyzer/slogic/slogic.c
+    slogic_model_for_pid: 58
+    slogic_is_analyzer: never called (61-63)
+    slogic_max_rate: 71, 76
+    align_up: never called (86-88)
+    slogic_plan_transfers: never called (91-139)
+    slogic_stream_init: 148, 157
+    slogic_apply_first_drop: never called (161-170)
+    slogic_avg_mbps: never called (173-180)
+    slogic_stream_watch: 190, 202, 207, 221
+    aux_begin: 341, 343, 345
+    aux_write_confirm: 361, 364
+    vth_to_dac: 371
+    aux_channel: 395
+    aux_rate: 420, 422, 429, 447, 450
+    aux_vref: 478
+    aux_test: 496
+    slogic_reset: 505, 507
+    slogic_configure: 520, 522, 526
+    slogic_run: 542, 546-552
+    slogic_stop: 560, 562
+  src/hardware/sipeed-slogic-analyzer/slogic/slogic_data.c
+    slogic_link_name: 38, 40-43
+    slogic_link_tag: 50-51, 53-55
+    slogic_name_tag: 62
+    slogic_display_name: never called (66-77)
+    link_payload_bps: 85, 88
+    slogic_pick_rate: 116, 123-135
+    slogic_samples_in_bytes: never called (164-166)
+    slogic_unpack_range: 188-189, 201-205
+    slogic_trigger_spec_empty: 223
+    slogic_trigger_compile: 246, 256, 263
+    slogic_trigger_scan: 314, 320, 331, 355
+    slogic_acc_init: 374, 387, 390, 392, 398, 405-407
+    slogic_acc_free: 416
+    acc_emit: 440
+    acc_pre_flush: 501
+    acc_process: 521, 524
+    slogic_acc_feed: 556, 565, 572-584
+    slogic_ratefit_add: 614
+    slogic_ratefit_get: 639, 647
+    slogic_report_format: 664, 668-669
+  src/hardware/sipeed-slogic-analyzer/slogic/slogic_usb.c
+    dlog: 144
+    slogic_usb_link: 174-175, 177-179
+    slogic_port_path: 204, 208
+    read_serial: never called (212-223)
+    slogic_find: 236, 239, 252-258
+    drain_ep: 286
+    dev_stop: 303-304
+    dev_prepare: 333
+    slogic_dev_open: 358, 361, 364, 370-371, 375-377, 382-391, 404-406, 412-418
+    slogic_dev_close: 443, 445
+    slogic_dev_model: never called (458-458)
+    enqueue: 555-557, 575
+    dequeue: 585-586
+    xfer_cb: 649-655, 664, 681
+    pick_size: 721, 723, 725
+    set_size: 742
+    submit_ring: 785-787, 795-802
+    start_ring: 835-863
+    drain_ring_sync: 876
+    capture_free: 904-906
+    slogic_capture_start: 923, 926, 929, 933, 942-943, 963-965, 978-979
+    slogic_capture_stop: never called (996-1003)
+    slogic_capture_report: never called (1051-1054)
+    rearm: 1063-1064, 1069, 1074, 1079
+    slogic_capture_poll: 1091, 1116-1117, 1163, 1165, 1171, 1174-1178, 1182
+    slogic_capture_destroy: 1199, 1205-1213
+  src/usb.c
+    usb_source_prepare: never called (57-91)
+    usb_source_check: never called (96-111)
+    usb_source_dispatch: never called (116-150)
+    usb_source_finalize: never called (155-170)
+    usb_pollfd_added: never called (174-194)
+    usb_pollfd_removed: never called (199-221)
+    usb_source_free_pollfd: never called (227-230)
+    usb_source_new: never called (251-296)
+    sr_usb_split_conn: 337, 346, 360, 369
+    sr_usb_find: 405-406, 414-415, 423-425
+    sr_usb_open: 458-460, 466-468, 477-479
+    usb_source_add: never called (501-516)
+    usb_source_remove: never called (519-521)
+    usb_get_port_path: never called (524-560)
+    usb_match_manuf_prod: never called (570-604)

@@ -38,7 +38,7 @@ set -eu
 LIBSERIALPORT_URL=https://github.com/sigrokproject/libserialport.git
 LIBSERIALPORT_REV=21b3dfe5f68c205be4086469335fd2fc2ce11ed2
 LIBSIGROK_URL=${ORACLE_LIBSIGROK_URL:-https://github.com/oxrok/libsigrok.git}
-LIBSIGROK_REV=49f29969285dc006b9ea249d21311811d1144a0f
+LIBSIGROK_REV=61cf6c96f6179c2c65b73f5e4e471b980910f4e9
 LIBSIGROKDECODE_URL=https://github.com/sigrokproject/libsigrokdecode.git
 # The libsigrokdecode-0.5.3 tag (the tag object is 1577c435).
 LIBSIGROKDECODE_REV=97991a3919da6a07c4c87308ae66fb441bd512e3

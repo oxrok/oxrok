@@ -768,6 +768,118 @@ Not done: the firmware update (the `ae` command and the HID boot loader
 `1a86:fe17`), and the Windows CH375 back end, which WinUSB replaces from
 firmware 0.2 on.
 
+## Sipeed SLogic16 U3 and SLogic32 U3 (sipeed-slogic-analyzer)
+
+`sipeed-slogic-analyzer`: the Sipeed SLogic16 U3 (`359f:3031`; 16 channels
+at 200 MHz, 8 at 400, 4 at 800) and SLogic32 U3 (`359f:3032`; 32 channels
+at 200 MHz, 16 at 400, 8 at 800, 4 at 1400), USB 3 logic analyzers that
+stream every sample to the host, with an adjustable input threshold. The
+firmware is in the analyzer and nothing is uploaded. Tracked in
+[issue 38](https://github.com/oxrok/oxrok/issues/38).
+
+```sh
+oxrok -d sipeed-slogic-analyzer --show
+oxrok -d sipeed-slogic-analyzer --samples 1m -o capture.sr
+oxrok -d sipeed-slogic-analyzer -c logic_channels=4:samplerate=800m --samples 10m -o fast.sr
+oxrok -d sipeed-slogic-analyzer -c voltage_threshold=0.9-0.9:captureratio=20 --samples 100k -t D0=r,D3=1 -O csv:trigger=true
+```
+
+**Status: emulator only, never run on an analyzer.** 87 cases
+(`tools/emu/sipeed-slogic-analyzer.sh`) on the model
+(`emu/src/models/sipeed-slogic-analyzer.rs`), against the oracle's C driver
+(`oxrok/libsigrok` at `61cf6c96`): 80 run under both tools with the same
+output and transactions (5 of them `--oxrok-fails`), 1 is `--oracle-bug`
+(sigrok-cli has no SIGINT handler) and 6 are `--oracle-differs`, each for a
+difference listed below. gcov 90.3% of the driver's `api.c` and
+`protocol.c` (290 of 321 lines) and 77.0% of its core in `slogic/` (1075
+of 1396; `tests/emu/sipeed-slogic-analyzer/gcov.txt`). The model is built
+from a reading of the same C driver and of the register list in the
+vendor's `protocol-digest.md` (`sipeed/slogic16u3-tools`), so it shares
+whatever that reading got wrong: `docs/ROADMAP.md`, "Open verification",
+has what an analyzer must show.
+
+The emulator attaches at high speed, so every case is the analyzer on a
+USB 2 port. The rates of a USB 3 link have unit tests only
+(`src/drivers/sipeed_slogic_analyzer/tests.rs`).
+
+Not emulated on purpose: the C driver's third protocol, the SLogic8 U2's
+(below); libusb's own failures (a device that cannot be opened or
+claimed, allocation, a submission the system refuses for want of usbfs
+memory and the smaller ring the C driver then settles for); a run that
+fails when the analyzer is armed again; the stop a front end asks for
+(sigrok-cli has no way to ask); the link names and rate limits of other
+speeds than high; and the C core's entry points this driver never calls
+(`slogic_plan_transfers()`, `slogic_apply_first_drop()`, the old stream
+watchdog's branches).
+
+The driver is not in sigrok. Its C counterpart is Sipeed's, proposed in
+sigrok [pull request 275](https://github.com/sigrokproject/libsigrok/pull/275)
+(`sipeed/libsigrok`, branch `slogic-dev`, at `bf6b346e`) and carried by the
+oracle's fork (`oxrok/libsigrok`, `src/hardware/sipeed-slogic-analyzer`).
+The firmware is closed; the protocol is in the module documentation of
+`src/drivers/sipeed_slogic_analyzer/protocol.rs`.
+
+The link sets the rates. The host says at which speed the analyzer came
+up, the device's name shows it (`(5G) SLogic16 U3`, `(10G) SLogic32 U3`,
+`(480M) ...` on a USB 2 port), and the rates offered are held to what the
+link carries: on USB 2, 320 MHz over the channel count (16 channels at
+20 MHz, 8 at 40, 4 at 80); a SLogic32 U3 at 5 Gbit/s, 3200 MHz over it
+(32 channels at 100 MHz). A SLogic16 U3 at 5 Gbit/s and a SLogic32 U3 at
+10 have all their rates.
+
+The channel mode is the narrowest of 4, 8, 16 (and 32) channels that
+still has the highest enabled channel, so `-C D0,D1` samples four and
+`-C D0,D9` sixteen, and the highest rate changes with it. `logic_channels`
+sets the mode as well and enables exactly its channels. The command line
+sends `-c` before `-C`, so a selection can widen the mode again, and the
+rate is then held to the wider mode's. Set `logic_channels` before
+`samplerate` in one `-c`.
+
+The trigger is the host's: one stage of levels and edges, all of which
+must hold on one sample. `captureratio` (10 by default) is the percentage
+of the sample limit kept from before the trigger, and the trigger is
+armed only once those samples are in, so it sits exactly there in the
+output. `pattern` replaces the inputs with one of the analyzer's two
+test patterns (`USB connection test`, `Emulation`). The threshold is
+0 to 6 V and goes back to 1.7 V at each open, as in C.
+
+Where oxrok differs from the C driver, each by choice:
+
+- The SLogic8 U2 and the SLogic Combo 8 (`359f:3000`, `359f:0300`) are
+  not claimed. The C driver runs them with another, smaller protocol
+  that has no stop command: the stream ends when the host stops reading,
+  which the driver does not pin down and no model can be built from.
+- A samplerate the mode has not on the link is refused. The C driver
+  warns and takes the mode's highest (`api.c:309-313`).
+- A `logic_channels` that is no mode is refused. The C driver warns and
+  takes all the channels (`api.c:322-325`).
+- A `pattern` of no name is refused. The C driver takes the inputs
+  (`api.c:338-342`).
+- A threshold outside 0 to 6 V is refused. The C driver takes it and
+  sends the nearer end (`slogic.c:370-373`).
+- A level trigger that already holds on the first sample after those kept
+  from before it fires there. The C scan skips every 64 bit word in which
+  no bit of the trigger's changes, as if the sample before had been tried
+  (`slogic_data.c:334-343`); that sample is the last one kept, which was
+  not, so C fires at once or only when a bit changes, by where the scan
+  starts in its word.
+- A capture fails (exit 1) when its samples stop for a second, when a run
+  brings none and neither does the one more the driver starts, or when a
+  sample transfer fails. The C driver logs the error, with the same
+  `slogic-report` line, and ends the capture as any other.
+- A run is given half a second to bring its first samples before the
+  analyzer is started again. The C driver starts it again once the last
+  transfer it queued has timed out, after 50 to 110 ms, which a loaded
+  host can take that long to deliver: the scenario runs sigrok-cli with
+  no USB timeout under 500 ms (`EMU_ORACLE_USB_FLOOR_MS`).
+- At most 8 MiB of transfers are in flight (4 of 2 MiB at the highest
+  rates), where the C driver asks for 16 and settles for what Linux's
+  16 MB of usbfs memory gives.
+- On a stop, the transfers that completed and were not yet taken are
+  dropped; the C driver still delivers those its queue holds.
+- `q_peak_mb` of the `slogic-report` line is always 0: there is no queue
+  between the transfers and their consumer.
+
 ## Rigol and Agilent oscilloscopes
 
 Emulated: model `rigol-ds`, on USBTMC, TCP and a serial port: DS1102E,
@@ -4214,6 +4326,10 @@ What the fork has over upstream, at the pinned commit:
 - `wch-ch32h417-libusb` (`4ed8c99c`), the driver of WeAct Studio's fork
   (`WeActStudio.U3LogicAnalyzer`, `41b2564`), with its soft trigger kept
   as a private copy and eight config keys appended to `libsigrok.h`.
+- `sipeed-slogic-analyzer` (`61cf6c96`), Sipeed's driver from sigrok pull
+  request 275 (`sipeed/libsigrok`, `slogic-dev`, `bf6b346e`), unchanged,
+  with the `std_i32_idx()` it adds to `std.c` and a `pthread_create`
+  search in `configure.ac`.
 
 Until 2026-11-23 these were upstream `0bc24877` and four patch files in
 `tools/oracle-patches/`; the fork's tree before the WeAct driver
@@ -4223,7 +4339,7 @@ against the patched build stand.
 | Project | Commit | Notes |
 |---|---|---|
 | libserialport | `21b3dfe5f68c205be4086469335fd2fc2ce11ed2` | master, 2024-09-24 |
-| libsigrok | `49f29969285dc006b9ea249d21311811d1144a0f` | `oxrok/libsigrok`, branch `oxrok`, 2026-11-23, `0.6.0-git-49f29969`; built with `CFLAGS="-O0 -g --coverage" LDFLAGS="--coverage"` for the phase 9b gcov reports, `--disable-bindings`; `hp-3478a` is off for want of libgpib (linux-gpib is not packaged for Fedora) |
+| libsigrok | `61cf6c96f6179c2c65b73f5e4e471b980910f4e9` | `oxrok/libsigrok`, branch `oxrok`, 2026-11-30, `0.6.0-git-61cf6c96`; built with `CFLAGS="-O0 -g --coverage" LDFLAGS="--coverage"` for the phase 9b gcov reports, `--disable-bindings`; `hp-3478a` is off for want of libgpib (linux-gpib is not packaged for Fedora) |
 | libsigrokdecode | `97991a3919da6a07c4c87308ae66fb441bd512e3` | the `libsigrokdecode-0.5.3` tag (tag object `1577c435`), the decoders oxrok follows (`docs/DECODERS.md`), with two one-line edits the script makes to build against Python 3.14: `python3-embed` added to the module list in `configure.ac`, and the `PyEval_InitThreads()` call removed (a no-op since 3.7, gone in 3.13). master (`71f45144`, 2024-10-01) renamed the uart and spi annotation classes after 0.5.3, and 17 decoder cases differ against it; its library also refuses to load the 0.5.3 decoders |
 | sigrok-cli | `f44dd91347e7ac797cefc23162b9fcf0b7329f1f` | master, 2024-08-26, `0.8.0-git-f44dd91` |
 

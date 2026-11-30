@@ -157,6 +157,35 @@ limits = [
   "Not in sigrok: the C driver is the vendor's fork of libsigrok, which oxrok's oracle carries (oxrok/libsigrok).",
 ]
 
+[drivers.sipeed-slogic-analyzer]
+name = "Sipeed SLogic16 U3 and SLogic32 U3"
+libsigrok = ""
+ids = ["sipeed-slogic-analyzer"]
+kind = "logic-analyzer"
+connection = "usb"
+vendor = "Sipeed"
+models = ["SLogic16 U3", "SLogic32 U3"]
+status = ["emulated"]
+emu = ["sipeed-slogic-analyzer"]
+evidence = []
+behaviour = [
+  "SLogic16 U3: 16 channels at up to 200 MHz, 8 at 400 MHz, 4 at 800 MHz. SLogic32 U3: 32 channels at up to 200 MHz, 16 at 400, 8 at 800, 4 at 1400 MHz. The firmware comes with the analyzer; nothing is uploaded.",
+  "The rates offered follow the USB link, which the device's name shows, as in (5G) SLogic16 U3: on a USB 2 port an analyzer is held to 320 MHz over the channel count (16 channels at 20 MHz), a SLogic32 U3 at 5 Gbit/s to 3200 MHz over it.",
+  "The channel mode follows the channels enabled: the narrowest of 4, 8, 16 or 32 that has the highest one. logic_channels sets it too, and enables exactly those channels; set it before samplerate.",
+  "The input threshold is 0 to 6 V (voltage_threshold); it goes back to 1.7 V when the device is opened.",
+  "Triggers run on the host, one stage of levels and edges. captureratio is the share of the sample limit kept from before the trigger, which is armed once those samples are in.",
+  "A samplerate the mode has not on the link, a channel count that is no mode, a pattern of no name and a threshold outside 0 to 6 V are refused.",
+  "A capture whose samples stop coming, or never start after a second try, fails.",
+  "pattern selects the analyzer's two test patterns in place of the inputs.",
+]
+limits = [
+  "Never run on an analyzer: checked against the vendor's C driver on an emulator model, itself built from a reading of that driver, as the firmware is closed.",
+  "The emulator attaches at USB 2 speed, so the rates of a USB 3 link (above 80 MHz) have unit tests only.",
+  "The SLogic8 U2 and the SLogic Combo 8, which the vendor's driver also runs, are not supported.",
+  "At most 8 MiB of transfers are queued, 4 transfers at the highest rates; whether that holds 400 MB/s is not known.",
+  "Not in sigrok: the C driver is the vendor's, proposed in sigrok pull request 275, which oxrok's oracle carries (oxrok/libsigrok).",
+]
+
 [drivers.oxla-tn20k]
 name = "oxla logic analyzer on a Sipeed Tang Nano 20K"
 libsigrok = ""

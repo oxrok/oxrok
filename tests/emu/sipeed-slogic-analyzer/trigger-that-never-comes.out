@@ -1,0 +1,1 @@
+slogic-report v1 model=SLogic16U3 ch=16 rate_mhz=5 end=error:stall samples=0/1000 bytes=65536 exp_mbps=10.0 xfer=65536x16 rearms=0 trig=none

@@ -1,0 +1,3 @@
+USB stream did not start; re-arming.
+acquisition stall: aborting capture.
+slogic-report v1 model=SLogic16U3 ch=16 rate_mhz=20 end=error:stall samples=0/1000 bytes=0 exp_mbps=40.0 xfer=32768x1 rearms=1 trig=none
