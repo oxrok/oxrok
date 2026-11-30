@@ -108,7 +108,11 @@ its cache, so they are no step) and answered from there on replay;
 fx2lafw's scan needs them to read the strings. `usb=XXXX` is `bcdUSB`
 of the device descriptor, kept the same way when a driver asked for it
 (`Transport::usb_version`): wch-ch32h417-libusb picks its sample rates
-by it.
+by it. `speed=NAME` (`low`, `full`, `high`, `super`, `super-plus`) is the
+speed the host said the link came up at, kept when a driver asked for it
+(`Transport::link_speed`): sipeed-slogic-analyzer's rates follow it. A
+halt cleared with `Transport::clear_halt` is the `ctl_out 02 01 0000
+ENDPOINT` the device gets.
 
 `OXROK_HID_RECORD=FILE` and `OXROK_HID_REPLAY=FILE` do the same for HID
 devices (`hid::record`): `# oxrok hid fixture 1`, a `device vid= pid=

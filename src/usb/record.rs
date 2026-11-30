@@ -174,6 +174,9 @@ pub struct Fixture {
     /// `bcdUSB` of the device descriptor, when the driver asked for it:
     /// from the OS's cache as well, so `usb=0300` of the `device` line.
     pub usb_version: Option<u16>,
+    /// The speed of the link, when the driver asked for it: `speed=high`
+    /// of the `device` line.
+    pub speed: Option<crate::usb::Speed>,
     /// The calls, in order.
     pub steps: Vec<Step>,
 }
@@ -216,6 +219,9 @@ impl Fixture {
         }
         if let Some(v) = self.usb_version {
             let _ = write!(s, " usb={v:04x}");
+        }
+        if let Some(speed) = self.speed {
+            let _ = write!(s, " speed={}", speed.name());
         }
         s.push('\n');
         for step in &self.steps {
@@ -302,7 +308,7 @@ impl Fixture {
             }
             let bad = |what: &str| Error::Arg(format!("fixture line {}: {what}", n + 1));
             if let Some(rest) = line.strip_prefix("device ") {
-                (fixture.device, fixture.strings, fixture.usb_version) =
+                (fixture.device, fixture.strings, fixture.usb_version, fixture.speed) =
                     parse_device(rest).map_err(|e| bad(&e))?;
                 have_device = true;
                 continue;
@@ -352,12 +358,13 @@ pub(crate) fn unquote(s: &str) -> std::result::Result<(String, &str), String> {
     Err("unterminated string".into())
 }
 
-type DeviceLine = (UsbDeviceInfo, Option<[u8; 3]>, Option<u16>);
+type DeviceLine = (UsbDeviceInfo, Option<[u8; 3]>, Option<u16>, Option<crate::usb::Speed>);
 
 fn parse_device(s: &str) -> std::result::Result<DeviceLine, String> {
     let mut d = UsbDeviceInfo::default();
     let mut strings = None;
     let mut usb_version = None;
+    let mut speed = None;
     let mut rest = s.trim();
     while !rest.is_empty() {
         let (key, after) = rest.split_once('=').ok_or("expected key=value")?;
@@ -386,6 +393,7 @@ fn parse_device(s: &str) -> std::result::Result<DeviceLine, String> {
                 strings = Some(<[u8; 3]>::try_from(f).map_err(|_| "bad strings field")?);
             }
             "usb" => usb_version = Some(hex16(&value)?),
+            "speed" => speed = Some(crate::usb::Speed::from_name(&value).ok_or("bad speed")?),
             "interfaces" => {
                 for item in value.split(',') {
                     let f: Vec<&str> = item.split(':').collect();
@@ -403,7 +411,7 @@ fn parse_device(s: &str) -> std::result::Result<DeviceLine, String> {
             other => return Err(format!("unknown device field {other}")),
         }
     }
-    Ok((d, strings, usb_version))
+    Ok((d, strings, usb_version, speed))
 }
 
 /// Encodes interface descriptors for a fixture: per interface its
@@ -629,6 +637,7 @@ impl Recorder {
                 device,
                 strings: None,
                 usb_version: None,
+                speed: None,
                 steps: Vec::new(),
             })),
             file: None,
@@ -703,6 +712,23 @@ impl Transport for Recorder {
             self.fixture.lock().expect("recording lock").usb_version = Some(*v);
         }
         r
+    }
+
+    /// Not a step either: `speed=` of the `device` line.
+    fn link_speed(&mut self) -> Option<crate::usb::Speed> {
+        let speed = self.inner.link_speed();
+        if speed.is_some() {
+            self.fixture.lock().expect("recording lock").speed = speed;
+        }
+        speed
+    }
+
+    /// Recorded as the control transfer the device gets.
+    fn clear_halt(&mut self, endpoint: u8) -> Result<()> {
+        let r = self.inner.clear_halt(endpoint);
+        self.log(Call::ControlOut(clear_halt_request(endpoint), Payload::of(&[])), r, |()| {
+            Outcome::Ok
+        })
     }
 
     /// No transfer and nothing a replay needs, so it is not recorded.
@@ -805,6 +831,12 @@ impl Transport for Recorder {
     }
 }
 
+/// `CLEAR_FEATURE(ENDPOINT_HALT)` to an endpoint, what
+/// [`Transport::clear_halt`] sends.
+fn clear_halt_request(endpoint: u8) -> ControlRequest {
+    ControlRequest { request_type: 0x02, request: 1, value: 0, index: u16::from(endpoint) }
+}
+
 /// A claim or release, which floats among control transfers on replay.
 fn is_claim(call: &Call) -> bool {
     matches!(call, Call::Claim(_) | Call::Release(_))
@@ -844,6 +876,10 @@ impl BulkStream for RecordedStream {
             .steps
             .push(Step { call: Call::BulkIn(self.endpoint, self.transfer_size), outcome });
         r
+    }
+
+    fn set_depth(&mut self, depth: usize) {
+        self.inner.set_depth(depth);
     }
 }
 
@@ -1112,6 +1148,15 @@ impl Transport for Replay {
             .ok_or_else(|| Error::not_supported("the USB version (not recorded)"))
     }
 
+    /// From the `speed=` of the `device` line.
+    fn link_speed(&mut self) -> Option<crate::usb::Speed> {
+        self.state().fixture.speed
+    }
+
+    fn clear_halt(&mut self, endpoint: u8) -> Result<()> {
+        self.state().unit(&Call::ControlOut(clear_halt_request(endpoint), Vec::new().into()))
+    }
+
     fn set_configuration(&mut self, configuration: u8) -> Result<()> {
         self.state().unit(&Call::SetConfiguration(configuration))
     }
@@ -1253,6 +1298,29 @@ mod tests {
         assert_eq!(Replay::new(f).usb_version().unwrap(), 0x0300);
         let mut r = Replay::from_text(TEXT).unwrap();
         assert!(r.usb_version().is_err());
+    }
+
+    #[test]
+    fn the_link_speed_comes_from_the_device_line() {
+        let text = "# oxrok usb fixture 1\n\
+            device vid=359f pid=3031 version=0100 bus=0 addr=0 speed=super\n";
+        let f = Fixture::parse(text).unwrap();
+        assert_eq!(f.speed, Some(crate::usb::Speed::Super));
+        assert_eq!(f.to_text(), text);
+        assert_eq!(Replay::new(f).link_speed(), Some(crate::usb::Speed::Super));
+        assert_eq!(Replay::from_text(TEXT).unwrap().link_speed(), None);
+        assert!(Fixture::parse(&text.replace("super", "warp")).is_err());
+    }
+
+    #[test]
+    fn a_cleared_halt_is_the_control_transfer_the_device_gets() {
+        let text = "# oxrok usb fixture 1\n\
+            device vid=359f pid=3031 version=0100 bus=0 addr=0\n\
+            ctl_out 02 01 0000 0082 - -> ok\n";
+        let mut r = Replay::from_text(text).unwrap();
+        r.clear_halt(0x82).unwrap();
+        // Another endpoint's is another transfer.
+        assert!(r.clear_halt(0x81).is_err());
     }
 
     #[test]

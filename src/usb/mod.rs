@@ -33,6 +33,41 @@ pub mod record;
 #[cfg(feature = "libusb")]
 mod rusb_backend;
 
+/// The speed a device's link came up at, as the host reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Speed {
+    /// 1.5 Mbit/s.
+    Low,
+    /// 12 Mbit/s.
+    Full,
+    /// 480 Mbit/s.
+    High,
+    /// 5 Gbit/s.
+    Super,
+    /// 10 Gbit/s and over.
+    SuperPlus,
+}
+
+impl Speed {
+    /// The name a fixture's `device` line holds it by (`speed=high`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Speed::Low => "low",
+            Speed::Full => "full",
+            Speed::High => "high",
+            Speed::Super => "super",
+            Speed::SuperPlus => "super-plus",
+        }
+    }
+
+    /// The speed of a fixture's name.
+    pub fn from_name(name: &str) -> Option<Speed> {
+        [Speed::Low, Speed::Full, Speed::High, Speed::Super, Speed::SuperPlus]
+            .into_iter()
+            .find(|s| s.name() == name)
+    }
+}
+
 /// Vendor and product id of a USB device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct UsbId {
@@ -275,6 +310,24 @@ pub trait Transport: Send {
         Err(Error::not_supported("the USB version of the device descriptor"))
     }
 
+    /// The speed of the link the device is on, from what the OS learnt at
+    /// enumeration, without a transfer (`libusb_get_device_speed()`):
+    /// for a driver whose rates follow the link. `None` when the host
+    /// does not say.
+    fn link_speed(&mut self) -> Option<Speed> {
+        None
+    }
+
+    /// Clears the halt of an endpoint of a claimed interface, as
+    /// `libusb_clear_halt()` does: the device gets `CLEAR_FEATURE`
+    /// (`02 01 0000 ENDPOINT`), which a recording holds as that control
+    /// transfer, and the host starts the endpoint's data toggle anew.
+    /// Not while transfers are pending on the endpoint.
+    fn clear_halt(&mut self, endpoint: u8) -> Result<()> {
+        let _ = endpoint;
+        Err(Error::not_supported("clearing an endpoint's halt"))
+    }
+
     /// Detaches the kernel driver bound to an interface, if any, as
     /// `libusb_kernel_driver_active` and `libusb_detach_kernel_driver` do:
     /// another program's claim is left alone, and the driver stays detached
@@ -423,6 +476,17 @@ pub trait BulkStream: Send {
     /// an error; nothing completing within `timeout` is
     /// [`Error::Timeout`].
     fn next(&mut self, timeout: Duration) -> Result<Vec<u8>>;
+
+    /// How many transfers the stream keeps in flight from now on, for a
+    /// driver that asks for as many transfers as its capture needs and
+    /// no more, as a libusb driver that stops resubmitting does. Nothing
+    /// is cancelled: with more than `depth` in flight, the transfer
+    /// [`BulkStream::next`] handed out last is not submitted again. A
+    /// backend with no queue of its own (libusb's synchronous reads, a
+    /// replay) ignores it.
+    fn set_depth(&mut self, depth: usize) {
+        let _ = depth;
+    }
 }
 
 /// One transfer a backend's queue gave back: the bytes it holds, and

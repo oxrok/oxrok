@@ -236,6 +236,12 @@ ATTRS{idVendor}=="2a0e", ATTRS{idProduct}=="0020", ENV{ID_OXROK}="1"
 # DreamSourceLab DSLogic Basic (dreamsourcelab-dslogic)
 ATTRS{idVendor}=="2a0e", ATTRS{idProduct}=="0021", ENV{ID_OXROK}="1"
 
+# Sipeed SLogic16 U3 (sipeed-slogic-analyzer)
+ATTRS{idVendor}=="359f", ATTRS{idProduct}=="3031", ENV{ID_OXROK}="1"
+
+# Sipeed SLogic32 U3 (sipeed-slogic-analyzer)
+ATTRS{idVendor}=="359f", ATTRS{idProduct}=="3032", ENV{ID_OXROK}="1"
+
 # Kingst LA2016, LA1016 (kingst-la2016)
 ATTRS{idVendor}=="77a1", ATTRS{idProduct}=="01a2", ENV{ID_OXROK}="1"
 

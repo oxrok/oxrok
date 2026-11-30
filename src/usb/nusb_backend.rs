@@ -331,6 +331,27 @@ impl Transport for Nusb {
         Ok(self.device.device_descriptor().usb_version())
     }
 
+    fn link_speed(&mut self) -> Option<crate::usb::Speed> {
+        use crate::usb::Speed;
+        Some(match self.device.speed()? {
+            nusb::Speed::Low => Speed::Low,
+            nusb::Speed::Full => Speed::Full,
+            nusb::Speed::High => Speed::High,
+            nusb::Speed::Super => Speed::Super,
+            nusb::Speed::SuperPlus => Speed::SuperPlus,
+            _ => return None,
+        })
+    }
+
+    fn clear_halt(&mut self, endpoint: u8) -> Result<()> {
+        let r = if endpoint & 0x80 == 0 {
+            self.out_endpoint(endpoint)?.clear_halt().wait()
+        } else {
+            self.in_endpoint(endpoint)?.clear_halt().wait()
+        };
+        r.map_err(|e| map(&e, &format!("clear halt of endpoint {endpoint:#04x}")))
+    }
+
     /// nusb's detach is a bare `USBDEVFS_DISCONNECT`, while libusb first
     /// asks for the driver and leaves one called `usbfs`, another program's
     /// claim, alone (`op_detach_kernel_driver`); so this looks first. nusb's
@@ -639,8 +660,11 @@ impl BulkStream for NusbStream {
         // the caller has dealt with it and asks for more, as libusb
         // drivers resubmit at the end of their callback: one that stops
         // after a transfer leaves no new transfer behind it.
-        if std::mem::take(&mut self.owed) {
+        if std::mem::take(&mut self.owed) && self.ep.pending() < self.depth {
             self.ep.submit(self.ep.allocate(self.size));
+        }
+        if self.ep.pending() == 0 {
+            return Err(Error::device("stream ended"));
         }
         let Some(c) = self.ep.wait_next_complete(timeout) else {
             return Err(Error::Timeout);
@@ -656,6 +680,11 @@ impl BulkStream for NusbStream {
             }
             Err(e) => Err(transfer_error(e)),
         }
+    }
+
+    /// Checked when the transfer handed out last would go back in.
+    fn set_depth(&mut self, depth: usize) {
+        self.depth = depth;
     }
 }
 

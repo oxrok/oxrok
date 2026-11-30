@@ -145,6 +145,22 @@ impl Transport for Rusb {
         Ok(bcd_version(v.major(), v.minor(), v.sub_minor()))
     }
 
+    fn link_speed(&mut self) -> Option<crate::usb::Speed> {
+        use crate::usb::Speed;
+        Some(match self.device.speed() {
+            rusb::Speed::Low => Speed::Low,
+            rusb::Speed::Full => Speed::Full,
+            rusb::Speed::High => Speed::High,
+            rusb::Speed::Super => Speed::Super,
+            rusb::Speed::SuperPlus => Speed::SuperPlus,
+            _ => return None,
+        })
+    }
+
+    fn clear_halt(&mut self, endpoint: u8) -> Result<()> {
+        self.handle.clear_halt(endpoint).map_err(map)
+    }
+
     fn detach_kernel_driver(&mut self, interface: u8) -> Result<()> {
         self.leave_detached = true;
         // Only an answer of "yes" detaches, as the C's `== 1`: usbfs

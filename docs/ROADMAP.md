@@ -407,6 +407,18 @@ The models are plain Rust with no I/O for this reason; see
   need their own option and cases.
 - A persistent endpoint halt that stays until `CLEAR_FEATURE`, not a
   one-shot STALL, with `--timeout` and `--oracle-bug` cases.
+- A SuperSpeed attach. vusb's `Speed` ends at high speed, so a model of a
+  USB 3 device is that device on a USB 2 port: `sipeed-slogic-analyzer`
+  takes its rates from the link's speed, and its 5 and 10 Gbit/s tables
+  (everything above 80 MHz) have unit tests and no case. vhci-hcd has a
+  SuperSpeed hub; vusb needs the speed, the SuperSpeed descriptors (BOS,
+  endpoint companions) and 1024 byte bulk packets. `wch-ch32h417-libusb`
+  works around the same limit with a `bcdUSB` of 3.00 on a high speed
+  link.
+- `sipeed-slogic-analyzer`'s model has no fault that begins after the
+  first run (the C driver's failed re-arm, `slogic_usb.c:1116-1117`), no
+  short sample transfer (the resubmit rule's other branch) and nothing
+  for a host out of usbfs memory (`start_ring()`, `slogic_usb.c:835-863`).
 - The BM52x `data_source` option (recordings stored in the meter) is in
   libsigrok and absent from oxrok, so `bu86x`'s `meter=bm52x` has no
   `--show` case.
@@ -837,6 +849,15 @@ oxrok/management.
 
 ## CLI and format correctness
 
+- Writing a `.sr` file is slower than the fastest devices send (issue
+  146): 55 to 187 MB/s on one thread, by how well the samples deflate,
+  against the 400 MB/s of a SLogic16 U3, and the file stores each sample
+  at the width of all the device's channels, so its four channel mode at
+  800 MHz is 1.6 GB/s to write. Such a capture now fails when 512 MiB
+  wait in memory. The chunks of a session file are independent and can
+  be deflated in parallel; a spool to a temporary file, written out as
+  `.sr` after the capture, would lose nothing at any rate the disk
+  takes.
 - `-O csv` mixes units in a column for a driver that sends one packet
   per reading (`gwinstek-gpd`), and holds pending rows in memory: all 13
   `demo` channels at 200 kHz reach 171 MB in 30 s and 624 MB in 100 s
@@ -895,6 +916,42 @@ oxrok/management.
 
 ## Driver behaviour
 
+- `sipeed-slogic-analyzer` leaves out the SLogic8 U2 and the SLogic Combo
+  8 (`359f:3000`, `359f:0300`), which the C driver in the oracle runs
+  with a protocol of one command (`b1`: the rate in MHz, the channel
+  count, the pattern) and no stop: the analyzer stops when the host
+  stops reading, and the host then reads the endpoint dry. When that
+  happens, and what is left to read, is not in the C driver, so a model
+  would be a guess; it needs the analyzer or the firmware's author. The
+  vendor's specification (`sipeed/SLogic`,
+  `build/docs/slogic-protocol.md`, section 2b) has a stop command, `b3`,
+  and calls it unreliable in current firmware; the competing upstream
+  driver (sigrok pull request 299) drains with a 10 ms read and a
+  deadline. Both say the same and no more.
+- `sipeed-slogic-analyzer` sends the threshold as the C driver does,
+  `volts / 6.66 * 1024`. The vendor's web application measured another
+  line on one 16U3, `volts = 0.005166 * count + 0.4318`
+  (`sipeed/SLogicWeb`, `docs/PROTOCOL-SLOGIC16U3.md`): by it the default
+  1.7 V is sent as 261 where 245 would be 1.7 V, about 80 mV high, and
+  nothing under 0.43 V can be set. One unit's constants; take them once
+  the vendor's driver does, or once a second unit agrees.
+- `sipeed-slogic-analyzer` does not check that the mailbox's header
+  repeats the command, nor that a payload reads back as written, as the
+  C driver does not; the vendor's web application takes either for a
+  setting the analyzer refused.
+- `sipeed-slogic-analyzer` on Linux keeps at most 8 MiB of transfers in
+  flight, where the C driver asks for 16 transfers of up to 2 MiB and
+  halves or waits when the system refuses. `BulkStream` has no way to
+  say a submission was refused, which is what a ring that grows to the
+  system's limit needs.
+- `wch-ch32h417-libusb` takes a transfer and makes its packets on one
+  thread, as `sipeed-slogic-analyzer` did until its analyzer showed what
+  that costs: a consumer slower than the device makes the device drop
+  samples, and the capture still ends well. It sends up to 400 MB/s and
+  a `.sr` file is written at about 80. The other streaming drivers were
+  not read for this; any whose device cannot wait is at the same risk at
+  its own rate. A reader with a bounded backlog in `usb`, shared, would
+  give them all a failure in place of holes.
 - `demo`'s software trigger sends every sample of the triggering call
   before the trigger, on top of the pre-trigger buffer, where libsigrok
   caps the lot at the capture ratio's share (`pre_trigger_append`,
@@ -1043,10 +1100,10 @@ oxrok/management.
 
 ## Open verification
 
-`docs/drivers.toml` has 91 entries: 6 have met a real device
+`docs/drivers.toml` has 92 entries: 7 have met a real device
 (`intronix-logicport`, `fx2lafw`, `rigol-ds`, `raspberrypi-pico`, `oxla`,
-`oxla-tn20k`), 3 a stand-in, 1 is software, 81 have met only the
-emulator. A report from a device's owner is the only thing that moves
+`oxla-tn20k`, `sipeed-slogic-analyzer`), 3 a stand-in, 1 is software, 81
+have met only the emulator. A report from a device's owner is the only thing that moves
 those numbers, and the way in is thin:
 
 - No issue, open or closed, is a hardware report. Issue #116, a user
@@ -1063,6 +1120,22 @@ those numbers, and the way in is thin:
   below are prose a search does not reach.
 
 What each driver still needs from a device:
+
+- `sipeed-slogic-analyzer` (the Sipeed SLogic16 U3 and SLogic32 U3, issue
+  38) ran on one SLogic16 U3 on macOS (`docs/DEVICES.md`, "On a real
+  SLogic16 U3"). Open from it: at the full 400 MB/s samples are lost
+  where one transfer ends and the next begins, under the C driver too,
+  and `transfer_size=64m` takes about 30 gaps a second down to none or
+  one. It is an option and not the default: whether macOS, or every
+  host, should get large transfers at that rate (the vendor's software
+  before 2.3.3 used about 50 MB there) waits for a second host. A Linux
+  machine, where at most 8 MiB of transfers are queued and 400 MB/s was
+  never tried, would say
+  whether the gaps are the Mac's. Then a signal on the inputs and the
+  threshold's levels, and a SLogic32 U3. Still the model's guesses:
+  whether a 16U3 has a second clock base, a 32U3's header words,
+  `bcdUSB` on a USB 2 port, the `USB connection test` pattern, and the
+  second endpoint the unit's interface has.
 
 - `wch-ch32h417-libusb` (the WeAct Studio Logic Analyzer V2, issue 116)
   on the board (ordered 2026-11-22): whether the firmware answers a

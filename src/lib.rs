@@ -181,6 +181,7 @@ pub mod drivers {
     pub mod serial_lcr;
     pub mod siglent_sdl10x0;
     pub mod siglent_sds;
+    pub mod sipeed_slogic_analyzer;
     pub mod sysclk_lwla;
     pub mod sysclk_sla5032;
     pub mod teleinfo;
@@ -296,6 +297,7 @@ pub fn register_all(registry: &mut core::Registry) {
     registry.register(Box::new(drivers::tondaj_sl_814::TondajSl814Driver));
     registry.register(Box::new(drivers::beaglelogic::BeagleLogicDriver));
     registry.register(Box::new(drivers::wch_ch32h417_libusb::Ch32h417Driver));
+    registry.register(Box::new(drivers::sipeed_slogic_analyzer::SlogicDriver));
     registry.register(Box::new(drivers::yokogawa_dlm::YokogawaDlmDriver));
     registry.register(Box::new(drivers::pce_322a::Pce322aDriver));
     registry.register(Box::new(drivers::lascar_el_usb::LascarDriver));

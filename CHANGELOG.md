@@ -6,6 +6,26 @@ release may change the library API.
 
 ## [Unreleased]
 
+### Added
+
+- The `sipeed-slogic-analyzer` driver, for the Sipeed SLogic16 U3
+  (`359f:3031`; 16 channels at 200 MHz, 8 at 400, 4 at 800) and SLogic32
+  U3 (`359f:3032`; 32 channels at 200 MHz, down to 4 at 1400), with their
+  adjustable threshold and a single stage trigger on the host. It is not
+  in sigrok: it follows the vendor's driver, proposed in sigrok pull
+  request 275. An emulator model and 92 cases check it against that
+  driver, on a USB 2 link only. It ran on one SLogic16 U3 on macOS,
+  beside that driver: every sample right up to 320 MB/s, some lost at
+  the full 400 MB/s under either driver, which the driver's own option
+  `transfer_size=64m` all but ends; a firmware of 2025-12 needed an
+  update (`docs/DEVICES.md`). The SLogic8 U2 and Combo 8 are not
+  supported.
+- `Transport::link_speed`, the speed the host says a device's link came up
+  at, kept in a fixture's `device` line as `speed=NAME`;
+  `Transport::clear_halt`, which clears an endpoint's halt as
+  `libusb_clear_halt()` does; and `BulkStream::set_depth`, for a driver
+  that queues as many transfers as its capture needs and no more.
+
 ## [0.3.0-alpha.2] - 2026-11-26
 
 The second pre-release of 0.3.0. It brings three drivers that are not in
