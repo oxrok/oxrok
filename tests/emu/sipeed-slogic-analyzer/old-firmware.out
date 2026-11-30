@@ -1,0 +1,1 @@
+firmware 202512191855 is older than 202610230557, the oldest this driver is known to work with: a capture may run with the samplerate or the channels of the one before it. Update it with the vendor's tool, in a browser, at https://slogic.sipeed.com/ota/index.html (the firmware files are at https://dl.sipeed.com/SLogic/SLogic16U3/4_Firmware/).

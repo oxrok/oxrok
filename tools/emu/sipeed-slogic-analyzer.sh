@@ -203,6 +203,11 @@ emu_cases() {
     emu_case "a sample transfer stalls" --oxrok-fails "stalled" --filter '1,3!d' --timeout 15 -- -d $W -C D0,D15 --samples 200k -O bits
     emu_options
     emu_case "unplug in a capture" --oxrok-fails "gone" --unplug in=2:1 --filter '1,3!d' --timeout 15 --tx-filter '/^unplug$/q' -- -d $W -C D0,D15 --samples 2M -O bits
+    # A firmware older than the driver is known to work with: the serial
+    # number is its build time. The capture runs, and the open says where
+    # the update is, which the C driver does not.
+    emu_options serial=202512191855
+    emu_case "old firmware" --no-oracle-only --stderr --filter "$E" -- -d $W -C $CH --samples $S -O bits
     emu_options stale=1000
     emu_case "an old capture's samples" --digest --filter "$B" -- -d $W -C $CH --samples $S -O bits
 

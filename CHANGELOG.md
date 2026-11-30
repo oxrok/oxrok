@@ -13,12 +13,13 @@ release may change the library API.
   U3 (`359f:3032`; 32 channels at 200 MHz, down to 4 at 1400), with their
   adjustable threshold and a single stage trigger on the host. It is not
   in sigrok: it follows the vendor's driver, proposed in sigrok pull
-  request 275. An emulator model and 92 cases check it against that
+  request 275. An emulator model and 93 cases check it against that
   driver, on a USB 2 link only. It ran on one SLogic16 U3 on macOS,
   beside that driver: every sample right up to 320 MB/s, some lost at
   the full 400 MB/s under either driver, which the driver's own option
   `transfer_size=64m` all but ends; a firmware of 2025-12 needed an
-  update (`docs/DEVICES.md`). The SLogic8 U2 and Combo 8 are not
+  update, and the driver warns of one that old with the address of the
+  vendor's update tool (`docs/DEVICES.md`). The SLogic8 U2 and Combo 8 are not
   supported.
 - `Transport::link_speed`, the speed the host says a device's link came up
   at, kept in a fixture's `device` line as `speed=NAME`;

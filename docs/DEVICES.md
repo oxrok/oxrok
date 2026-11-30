@@ -787,14 +787,15 @@ oxrok -d sipeed-slogic-analyzer -c samplerate=200m:transfer_size=64m --samples 2
 
 **Status: run on one SLogic16 U3, on macOS; emulator cases for the
 rest.** What the analyzer showed is under "On a real
-SLogic16 U3" below. 92 cases
+SLogic16 U3" below. 93 cases
 (`tools/emu/sipeed-slogic-analyzer.sh`) on the model
 (`emu/src/models/sipeed-slogic-analyzer.rs`), against the oracle's C driver
 (`oxrok/libsigrok` at `61cf6c96`): 79 run under both tools with the same
 output and transactions (5 of them `--oxrok-fails`), 1 is `--oracle-bug`
 (sigrok-cli has no SIGINT handler), 8 are `--oracle-differs`, each for a
-difference listed below, and 4 run under oxrok alone, for `transfer_size`,
-which sigrok-cli has no name for. gcov 90.3% of the driver's `api.c` and
+difference listed below, and 5 run under oxrok alone: 4 for `transfer_size`,
+which sigrok-cli has no name for, and the warning of an old firmware,
+which the C driver has not. gcov 90.3% of the driver's `api.c` and
 `protocol.c` (290 of 321 lines) and 77.0% of its core in `slogic/` (1075
 of 1396; `tests/emu/sipeed-slogic-analyzer/gcov.txt`). The model is built
 from a reading of the same C driver, so it shares whatever that reading
@@ -870,7 +871,8 @@ update:
   which makes every sample wrong. The analyzer read the new divider back
   all the same; only the rate the bytes arrive at showed it (`mbps`
   against `exp_mbps` in the `slogic-report` line, which `-l 3` prints).
-  The driver warns at the open of a firmware older than `202610230557`.
+  The driver warns at the open of a firmware older than `202610230557`,
+  and says where the update is.
 - **Samples were lost from 160 MHz with 16 channels**, not only at the
   full rate, and at 400 MHz with 4 channels a gap of 8 samples came
   about every 49152.
@@ -947,6 +949,27 @@ armed only once those samples are in, so it sits exactly there in the
 output. `pattern` replaces the inputs with one of the analyzer's two
 test patterns (`USB connection test`, `Emulation`). The threshold is
 0 to 6 V and goes back to 1.7 V at each open, as in C.
+
+The firmware matters. An analyzer's serial number is its firmware's build
+time (`202610230557` is 2026-10-23, 05:57), which a scan shows, and the
+driver warns at the open when it is older than the oldest it is known to
+work with: `202610230557` on a SLogic16 U3 (seen: one of 2025-12 ran one
+capture in nine with the samplerate or the channel mode of the capture
+before it, below), `202610150528` on a SLogic32 U3 (the vendor's release
+notes; no unit was at hand). The capture still runs. The warning names
+where the update is:
+
+- the vendor's update tool, <https://slogic.sipeed.com/ota/index.html>,
+  which runs in a browser with WebUSB (Chrome or Edge) and, with a
+  firmware of 2026-10 or newer, puts the analyzer into its update mode
+  itself; an older one is put there with its MODE button. It is how the
+  unit here was updated;
+- the firmware files, for the SLogic16 U3 at
+  <https://dl.sipeed.com/SLogic/SLogic16U3/4_Firmware/> and for the
+  SLogic32 U3 at <https://dl.sipeed.com/SLogic/SLogic32U3/4_Firmware/>.
+
+oxrok does not update the firmware itself, and does not fetch or carry
+it.
 
 `transfer_size`, an option the C driver has not, is the size in bytes of
 each USB transfer of samples (`64m`, `65536`; rounded up to a multiple of

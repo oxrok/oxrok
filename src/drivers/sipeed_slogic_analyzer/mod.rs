@@ -597,14 +597,8 @@ impl Device for SlogicDevice {
         // the channel mode of the capture before, and samples lost from
         // 160 MHz with 16 channels on; an update ended both
         // (docs/DEVICES.md).
-        if self.model.firmware_is_old(&self.info.serial) {
-            log::warn!(
-                "firmware {} is older than {}, the oldest this driver is known to work \
-                 with: a capture may run with the settings of the one before it; update the \
-                 firmware.",
-                self.info.serial,
-                self.model.min_firmware
-            );
+        if let Some(advice) = self.model.firmware_advice(&self.info.serial) {
+            log::warn!("{advice}");
         }
         self.apply_channel_mode(self.settings.channels);
         self.apply_link_name();

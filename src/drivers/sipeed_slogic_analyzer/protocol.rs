@@ -136,6 +136,9 @@ pub const MAX_TRANSFER_SIZE: u64 = 128 << 20;
 /// capture fails for a consumer that cannot keep up. The C core's queue
 /// has no bound in libsigrok and grows until the memory is gone.
 pub const MAX_BACKLOG_BYTES: usize = if cfg!(test) { 8 << 20 } else { 512 << 20 };
+/// The vendor's firmware update tool, which runs in a browser with `WebUSB`
+/// and puts the analyzer into its update mode itself.
+pub const UPDATE_TOOL_URL: &str = "https://slogic.sipeed.com/ota/index.html";
 /// The pattern names, by their mode (`slogic_pattern_names[]`).
 pub const PATTERNS: [&str; 3] = ["Normal", "USB connection test", "Emulation"];
 
@@ -162,6 +165,8 @@ pub struct Model {
     /// The oldest firmware the driver is known to work with, as the
     /// serial number names it: its build time, `YYYYMMDDhhmm`.
     pub min_firmware: &'static str,
+    /// Where the vendor keeps this analyzer's firmware files.
+    pub firmware_url: &'static str,
 }
 
 /// `slogic_model_16u3`.
@@ -194,6 +199,7 @@ pub static SLOGIC16U3: Model = Model {
     // driver ran well on. The vendor's release notes of `SLogic` 2.3.3 name
     // 202610230648, 51 minutes younger; 202512191855 misses settings.
     min_firmware: "202610230557",
+    firmware_url: "https://dl.sipeed.com/SLogic/SLogic16U3/4_Firmware/",
 };
 
 /// `slogic_model_32u3`.
@@ -224,6 +230,7 @@ pub static SLOGIC32U3: Model = Model {
     first_drop: 0,
     // The vendor's release notes of `SLogic` 2.3.3; no unit was at hand.
     min_firmware: "202610150528",
+    firmware_url: "https://dl.sipeed.com/SLogic/SLogic32U3/4_Firmware/",
 };
 
 /// The analyzers this driver runs, in the C registry's order.
@@ -253,6 +260,22 @@ impl Model {
         serial.len() == 12
             && serial.bytes().all(|b| b.is_ascii_digit())
             && serial < self.min_firmware
+    }
+
+    /// What to tell the owner of an analyzer with this serial number: its
+    /// firmware is older than the driver is known to work with, what that
+    /// costs and where the update is. `None` for a firmware that is new
+    /// enough, or a serial number that is no build time.
+    pub fn firmware_advice(&self, serial: &str) -> Option<String> {
+        self.firmware_is_old(serial).then(|| {
+            format!(
+                "firmware {serial} is older than {}, the oldest this driver is known to work \
+                 with: a capture may run with the samplerate or the channels of the one before \
+                 it. Update it with the vendor's tool, in a browser, at {UPDATE_TOOL_URL} (the \
+                 firmware files are at {}).",
+                self.min_firmware, self.firmware_url
+            )
+        })
     }
 
     /// The narrowest mode with at least `channels` channels.
