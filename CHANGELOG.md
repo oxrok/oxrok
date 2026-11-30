@@ -14,11 +14,10 @@ release may change the library API.
   adjustable threshold and a single stage trigger on the host. It is not
   in sigrok: it follows the vendor's driver, proposed in sigrok pull
   request 275. An emulator model and 88 cases check it against that
-  driver, on a USB 2 link only. It ran on one SLogic16 U3 on macOS, at up
-  to 400 MB/s, beside that driver: the unit's firmware, older than the
-  vendor's software asks for, loses samples at the highest rates and at
-  times runs a capture with the settings of the one before, under either
-  driver (`docs/DEVICES.md`). The SLogic8 U2 and Combo 8 are not
+  driver, on a USB 2 link only. It ran on one SLogic16 U3 on macOS,
+  beside that driver: every sample right up to 320 MB/s, some lost at
+  the full 400 MB/s under either driver; a firmware of 2025-12 needed an
+  update (`docs/DEVICES.md`). The SLogic8 U2 and Combo 8 are not
   supported.
 - `Transport::link_speed`, the speed the host says a device's link came up
   at, kept in a fixture's `device` line as `speed=NAME`;

@@ -849,6 +849,15 @@ oxrok/management.
 
 ## CLI and format correctness
 
+- Writing a `.sr` file is slower than the fastest devices send (issue
+  146): 55 to 187 MB/s on one thread, by how well the samples deflate,
+  against the 400 MB/s of a SLogic16 U3, and the file stores each sample
+  at the width of all the device's channels, so its four channel mode at
+  800 MHz is 1.6 GB/s to write. Such a capture now fails when 512 MiB
+  wait in memory. The chunks of a session file are independent and can
+  be deflated in parallel; a spool to a temporary file, written out as
+  `.sr` after the capture, would lose nothing at any rate the disk
+  takes.
 - `-O csv` mixes units in a column for a driver that sends one packet
   per reading (`gwinstek-gpd`), and holds pending rows in memory: all 13
   `demo` channels at 200 kHz reach 171 MB in 30 s and 624 MB in 100 s
@@ -1113,21 +1122,19 @@ those numbers, and the way in is thin:
 What each driver still needs from a device:
 
 - `sipeed-slogic-analyzer` (the Sipeed SLogic16 U3 and SLogic32 U3, issue
-  38) ran on one SLogic16 U3 on macOS, whose firmware (`202512191855`) is
-  ten months older than the vendor's software asks for
-  (`docs/DEVICES.md`, "On a real SLogic16 U3"). First, the same runs
-  after a firmware update (the vendor's web tool): whether a capture
-  still runs with the settings of the one before it, about one in nine
-  there, and whether samples are still lost from 160 MHz with 16
-  channels; both showed under the vendor's C driver as well. If a new
-  firmware still misses a setting, the driver can tell by the rate the
-  bytes arrive at and fail the capture, which the C driver does not.
-  Then: a Linux host, where at most 8 MiB of transfers are queued and
-  400 MB/s was never tried; a signal on the inputs and the threshold's
-  levels; a SLogic32 U3. Still the model's guesses: whether a 16U3 has
-  a second clock base, a 32U3's header words, `bcdUSB` on a USB 2 port,
-  the `USB connection test` pattern, and the second endpoint the unit's
-  interface has.
+  38) ran on one SLogic16 U3 on macOS (`docs/DEVICES.md`, "On a real
+  SLogic16 U3"). Open from it: at the full 400 MB/s samples are lost
+  where one transfer ends and the next begins, under the C driver too,
+  and transfers of 64 MiB in place of 2 MiB took 14 to 17 gaps in 120
+  million samples down to none or one. Whether macOS should get large
+  transfers at that rate (the vendor's software before 2.3.3 used about
+  50 MB there) waits for a second host: a Linux machine, where at most
+  8 MiB of transfers are queued and 400 MB/s was never tried, would say
+  whether the gaps are the Mac's. Then a signal on the inputs and the
+  threshold's levels, and a SLogic32 U3. Still the model's guesses:
+  whether a 16U3 has a second clock base, a 32U3's header words,
+  `bcdUSB` on a USB 2 port, the `USB connection test` pattern, and the
+  second endpoint the unit's interface has.
 
 - `wch-ch32h417-libusb` (the WeAct Studio Logic Analyzer V2, issue 116)
   on the board (ordered 2026-11-22): whether the firmware answers a

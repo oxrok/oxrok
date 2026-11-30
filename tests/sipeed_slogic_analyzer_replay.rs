@@ -21,7 +21,7 @@ fn a_capture_recorded_on_a_slogic16_u3_replays() {
     let info = dev.info();
     assert_eq!(
         (info.vendor.as_str(), info.model.as_str(), info.serial.as_str()),
-        ("(5G)", "SLogic16 U3", "202512191855")
+        ("(5G)", "SLogic16 U3", "202610230557")
     );
     assert_eq!(dev.get(&Key::Samplerate, None).unwrap(), Value::U64(200_000_000));
     let ValueList::U64(rates) = dev.list(&Key::Samplerate, None).unwrap() else { panic!() };

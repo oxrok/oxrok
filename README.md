@@ -54,7 +54,7 @@ Run on real hardware:
 | `rigol-ds` | a Rigol DS1102E | `rigol-ds`, 75 cases, gcov 74.2% | other series emulated, from guesses at their ids and limits |
 | `raspberrypi-pico` | a Pico with the sigrok-pico firmware | no model | digital, analog and mixed captures |
 | `oxla-tn20k` | the same board, found on USB, the gateware loaded into it when it does not run it | no model | six bitstreams loaded from the descriptions beside them, a capture after each; macOS only |
-| `sipeed-slogic-analyzer` | a Sipeed SLogic16 U3 with firmware of 2025-12, older than the vendor's software asks for | 88 cases, gcov 90.3% | the analyzer's own pattern checked sample by sample, up to 400 MB/s, beside the vendor's C driver on the same unit; both lose samples from 160 MHz with 16 channels and at times run a capture with the settings of the one before; macOS only |
+| `sipeed-slogic-analyzer` | a Sipeed SLogic16 U3 | 88 cases, gcov 90.3% | the analyzer's own pattern checked sample by sample beside the vendor's C driver on the same unit: right up to 320 MB/s, some samples lost at the full 400 MB/s under either driver; macOS only |
 | `oxla` | a Tang Nano 20K with the oxla gateware (not in libsigrok) | `oxla`, cases not yet run | 75 checks against the gateware's Python tool on its counter pattern; no real signal yet |
 
 Run on a microcontroller standing in for the device, and on the emulator,

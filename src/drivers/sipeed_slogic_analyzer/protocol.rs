@@ -156,9 +156,8 @@ pub struct Model {
     pub rates: &'static [u64],
     /// Bytes dropped at the start of each run.
     pub first_drop: usize,
-    /// The oldest firmware the vendor's software of this driver's time
-    /// (`SLogic` 2.3.3) asks for, as the serial number names it: its build
-    /// time, `YYYYMMDDhhmm`.
+    /// The oldest firmware the driver is known to work with, as the
+    /// serial number names it: its build time, `YYYYMMDDhhmm`.
     pub min_firmware: &'static str,
 }
 
@@ -188,7 +187,10 @@ pub static SLOGIC16U3: Model = Model {
     ],
     // The firmware opens its gate mid word.
     first_drop: 4,
-    min_firmware: "202610230648",
+    // What the vendor's update tool installed on 2026-11-30, and what the
+    // driver ran well on. The vendor's release notes of `SLogic` 2.3.3 name
+    // 202610230648, 51 minutes younger; 202512191855 misses settings.
+    min_firmware: "202610230557",
 };
 
 /// `slogic_model_32u3`.
@@ -217,6 +219,7 @@ pub static SLOGIC32U3: Model = Model {
         1400 * MHZ,
     ],
     first_drop: 0,
+    // The vendor's release notes of `SLogic` 2.3.3; no unit was at hand.
     min_firmware: "202610150528",
 };
 
@@ -241,7 +244,8 @@ impl Model {
     }
 
     /// Whether a serial number is a firmware build time older than the
-    /// vendor's software asks for. One that is no build time says nothing.
+    /// driver is known to work with. One that is no build time says
+    /// nothing.
     pub fn firmware_is_old(&self, serial: &str) -> bool {
         serial.len() == 12
             && serial.bytes().all(|b| b.is_ascii_digit())

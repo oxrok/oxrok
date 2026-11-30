@@ -421,6 +421,7 @@ fn the_link_names_the_device_and_holds_its_rates() {
 fn a_firmware_older_than_the_vendors_software_asks_for_is_told() {
     // The serial number is the firmware's build time.
     assert!(SLOGIC16U3.firmware_is_old("202512191855"));
+    assert!(!SLOGIC16U3.firmware_is_old("202610230557"));
     assert!(!SLOGIC16U3.firmware_is_old("202610230648"));
     assert!(!SLOGIC16U3.firmware_is_old("202611120832"));
     assert!(SLOGIC32U3.firmware_is_old("202610120954"));

@@ -23,8 +23,9 @@
 //! works and ends its stream when the host stops reading, at a moment no
 //! source pins down.
 //!
-//! A `SLogic16` U3 was then at hand (firmware `202512191855`, on a 5 Gbit/s
-//! port of a Mac, 2026-11-30), and what it showed is marked "seen": its
+//! A `SLogic16` U3 was then at hand (firmware `202512191855` and, updated,
+//! `202610230557`, on a 5 Gbit/s port of a Mac, 2026-11-30), and what it
+//! showed with either is marked "seen": its
 //! descriptors, the mailbox's answers after a reset, and the start of its
 //! stream. The model as a whole was not held against it: the emulator has
 //! no link of that speed.
@@ -96,8 +97,9 @@
 //! and four bytes little endian. The 16U3 starts mid word, and the driver
 //! drops the first 4 bytes of each run (`first_drop_bytes`; the digest
 //! says the same): the model sends 4 bytes of `ee` there (invented; the
-//! unit sent 4 of `00`, and at times up to 8 samples more of the pattern
-//! as it stood before its counter began anew, which the model does not).
+//! unit sent 4 of `00`, and with its older firmware at times up to 8
+//! samples more of the pattern as it stood before its counter began
+//! anew, which the model does not).
 //!
 //! The samples of pattern 2, `Emulation`, are the analyzer's (measured, on
 //! both, in every mode): a counter of 16 bits from 0 at each run, one step

@@ -168,7 +168,7 @@ models = ["SLogic16 U3", "SLogic32 U3"]
 status = ["hardware", "emulated"]
 emu = ["sipeed-slogic-analyzer"]
 evidence = [
-  "A SLogic16 U3 with firmware 202512191855 on a 5 Gbit/s port, macOS 26, 2026-11-30: scan, show, captures of the analyzer's Emulation pattern checked sample by sample in every channel mode up to 400 MB/s, a trigger, a continuous capture ended by Ctrl-C, each beside the vendor's C driver on the same unit.",
+  "A SLogic16 U3 on a 5 Gbit/s port, macOS 26, 2026-11-30, with firmware 202512191855 and then 202610230557: scan, show, captures of the analyzer's Emulation pattern checked sample by sample in every channel mode up to 400 MB/s, a trigger, a continuous capture ended by Ctrl-C, each beside the vendor's C driver on the same unit.",
 ]
 behaviour = [
   "SLogic16 U3: 16 channels at up to 200 MHz, 8 at 400 MHz, 4 at 800 MHz. SLogic32 U3: 32 channels at up to 200 MHz, 16 at 400, 8 at 800, 4 at 1400 MHz. The firmware comes with the analyzer; nothing is uploaded.",
@@ -179,11 +179,11 @@ behaviour = [
   "A samplerate the mode has not on the link, a channel count that is no mode, a pattern of no name and a threshold outside 0 to 6 V are refused.",
   "A capture whose samples stop coming, or never start after a second try, fails.",
   "Samples are taken from the analyzer at its pace whatever the output's: up to 512 MiB wait in memory for a slower output (a .sr file is written at about 80 MB/s), and a capture that needs more fails and says so. A lower samplerate, fewer channels or -O binary keeps up.",
-  "A firmware older than the vendor's software asks for (202610230648 on a SLogic16 U3, 202610150528 on a SLogic32 U3) gets a warning at the open: the serial number is the firmware's build time.",
+  "A firmware older than the driver is known to work with (202610230557 on a SLogic16 U3, 202610150528 on a SLogic32 U3) gets a warning at the open: the serial number is the firmware's build time. A SLogic16 U3 with firmware of 2025-12 ran about one capture in nine with the settings of the capture before it.",
   "pattern selects the analyzer's two test patterns in place of the inputs.",
 ]
 limits = [
-  "Run on one SLogic16 U3, on macOS, with firmware of 2025-12. With that firmware about one capture in nine ran at the samplerate or the channel mode of the capture before it, and from 160 MHz with 16 channels (and at 400 MHz with 8 or 4) samples were lost in places; the vendor's C driver did the same on the same unit. Not yet run with the firmware the vendor's software asks for.",
+  "Run on one SLogic16 U3, on macOS. Up to 320 MB/s (160 MHz with 16 channels) every sample was right. At the full 400 MB/s (200 MHz with 16 channels, 400 with 8, 800 with 4) samples were lost in places, about 26 gaps in a second, as under the vendor's C driver on the same unit and Mac.",
   "Not run on Linux or Windows with an analyzer, nor on a SLogic32 U3, nor with a signal on the inputs: the samples checked are the analyzer's own pattern.",
   "The emulator attaches at USB 2 speed, so on Linux the rates of a USB 3 link (above 80 MHz) have unit tests only.",
   "The SLogic8 U2 and the SLogic Combo 8, which the vendor's driver also runs, are not supported.",

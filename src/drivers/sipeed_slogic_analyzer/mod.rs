@@ -566,11 +566,13 @@ impl Device for SlogicDevice {
         // The C driver does not look. On a 16U3 with firmware of 2025-12 it
         // and this driver both saw one capture in nine run at the rate or
         // the channel mode of the capture before, and samples lost from
-        // 160 MHz with 16 channels on (docs/DEVICES.md).
+        // 160 MHz with 16 channels on; an update ended both
+        // (docs/DEVICES.md).
         if self.model.firmware_is_old(&self.info.serial) {
             log::warn!(
-                "firmware {} is older than {}, which the vendor's software asks for: a \
-                 capture may run with the settings of the one before it; update the firmware.",
+                "firmware {} is older than {}, the oldest this driver is known to work \
+                 with: a capture may run with the settings of the one before it; update the \
+                 firmware.",
                 self.info.serial,
                 self.model.min_firmware
             );

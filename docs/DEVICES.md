@@ -784,8 +784,8 @@ oxrok -d sipeed-slogic-analyzer -c logic_channels=4:samplerate=800m --samples 10
 oxrok -d sipeed-slogic-analyzer -c voltage_threshold=0.9-0.9:captureratio=20 --samples 100k -t D0=r,D3=1 -O csv:trigger=true
 ```
 
-**Status: run on one SLogic16 U3, on macOS, with old firmware; emulator
-cases for the rest.** What the analyzer showed is under "On a real
+**Status: run on one SLogic16 U3, on macOS; emulator cases for the
+rest.** What the analyzer showed is under "On a real
 SLogic16 U3" below. 88 cases
 (`tools/emu/sipeed-slogic-analyzer.sh`) on the model
 (`emu/src/models/sipeed-slogic-analyzer.rs`), against the oracle's C driver
@@ -812,33 +812,43 @@ analyzer below.
 
 ### On a real SLogic16 U3
 
-One unit, firmware `202512191855` (the serial number is the firmware's
-build time), on a 5 Gbit/s port of a Mac (macOS 26, nusb), 2026-11-30. The
-vendor's software of this driver's time asks for `202610230648` or newer
-on a SLogic16 U3, and the driver warns of an older one at the open. Beside
-oxrok ran the oracle's C driver, built on the same Mac from the pinned
-commit with sigrok-cli `f44dd91`, so each finding is told apart: the
-port's, or the unit's under either driver.
+One unit on a 5 Gbit/s port of a Mac (macOS 26, nusb), 2026-11-30, first
+with the firmware it came with, `202512191855` (the serial number is the
+firmware's build time), then with `202610230557`, which the vendor's
+update tool installed. Beside oxrok ran the oracle's C driver, built on
+the same Mac from the pinned commit with sigrok-cli `f44dd91`, so each
+finding is told apart: the port's, or the unit's under either driver.
 
 What was checked is the analyzer's own `Emulation` pattern, a counter
 whose every sample is known, so a capture is right or wrong to the sample.
 Nothing was connected to the inputs.
 
-Works, and the same under both drivers:
+With firmware `202610230557`, the same under both drivers:
 
 - The scan and `--show`: the two tools print the same 29 lines, the
   device as `(5G) SLogic16 U3` with rates up to 200 MHz.
-- Captures at 5 to 100 MHz with 16 channels: every sample right, up to
-  100 million of them, at the rate asked (10 to 200 MB/s).
-- The full rate: 399 to 400 MB/s arrive at 200 MHz with 16 channels, at
-  400 MHz with 8 and at 800 MHz with 4, for a second of samples and more
-  (800 million at 800 MHz; macOS queues the C driver's 16 transfers of
-  2 MiB).
+- Every capture runs at the rate asked: 120 captures over a sequence of
+  six rates (72 through oxrok, 48 through the C driver) and 60 more
+  alternating 50 and 100 MHz, two of them off by 6% and 32% in the rate
+  measured, none at another capture's rate.
+- Up to 320 MB/s every sample is right: a second of samples at 160 MHz
+  and at 100 MHz with 16 channels, 40 million at 200 MHz with 8 and at
+  400 MHz with 4.
+- At the full 400 MB/s the bytes arrive at that rate (399 to 400 MB/s at
+  200 MHz with 16 channels, 400 MHz with 8, 800 MHz with 4, a second of
+  each) and **samples are lost in places**: 4 to 9 gaps of a few hundred
+  to a few thousand samples in 40 million at 200 MHz with 16 channels
+  under either driver, about 26 in a second of it. On this Mac they come
+  where one transfer ends and the next begins: with transfers of 8 MiB
+  in place of the 2 MiB both drivers use there are 6 to 10 in 120 million
+  samples for 14 to 17, with 32 MiB one or two, with 64 MiB none or one.
+  Whether that is the Mac or the link at its limit is not known; no
+  other host was tried. Under 400 MB/s nothing was lost.
 - A trigger (`-t D8=r`, 10% kept from before it): at sample 100 of 1000,
   on the counter's step from `0xff` to `0x100`, and csv's trigger row is
   the C driver's.
-- A capture with no limit ended by Ctrl-C: exit 0, `end=ok`, 150 million
-  samples written, and the next capture starts.
+- A capture with no limit ended by Ctrl-C: exit 0, `end=ok`, 95 million
+  samples at 100 MHz with none lost, and the next capture starts.
 - `-C D0,D1` picks the four channel mode; `logic_channels=4:samplerate=800M`
   captures at 800 MHz; `samplerate=400M` with 16 channels is refused.
 - The mailbox answers as the model has it: headers `00010401`,
@@ -846,26 +856,21 @@ Works, and the same under both drivers:
   `tests/fixtures/sipeed_slogic_analyzer/hw-emulation-16ch-20m.txt` is one
   of these captures, replayed by `tests/sipeed_slogic_analyzer_replay.rs`.
 
-Wrong on this unit, under both drivers alike, so the firmware's or the
-host's and not the port's:
+With firmware `202512191855`, under both drivers alike, and gone with the
+update:
 
-- **A capture runs with the settings of the one before it**, about one
-  in nine: the samplerate (oxrok 4 of 36 and 8 of 48 captures, the C
-  driver 4 of 36, over the same sequence of rates), and once the channel
-  mode, which makes every sample wrong. The analyzer reads the new
-  divider back all the same, so no read-back shows it; only the rate the
-  bytes arrive at does (`mbps` against `exp_mbps` in the `slogic-report`
-  line, which `-l 3` prints). A pause of 20 or 100 ms after the reset, or
-  of 20 ms before the run, changes nothing.
-- **Samples are lost in places from 160 MHz with 16 channels**: 7 to 13
-  gaps in 40 million samples at 200 MHz (the C driver 9 to 13), each of 2
-  to a few thousand samples, often 28 or 44 KiB into a transfer. At
-  400 MHz with 8 channels one or two gaps in 40 million; at 400 MHz with
-  4 channels a gap of 8 samples about every 49152, some 160 in 40
-  million, under either driver. At 100 MHz and under none.
-- **The pattern's counter begins anew up to 8 samples into a capture**,
-  after the 4 bytes the driver drops: the samples ahead of it are the
-  pattern's too, from before.
+- **A capture ran with the settings of the one before it**, about one in
+  nine: the samplerate (oxrok 4 of 36 and 8 of 48 captures, the C driver
+  4 of 36, over the same sequence of rates), and once the channel mode,
+  which makes every sample wrong. The analyzer read the new divider back
+  all the same; only the rate the bytes arrive at showed it (`mbps`
+  against `exp_mbps` in the `slogic-report` line, which `-l 3` prints).
+  The driver warns at the open of a firmware older than `202610230557`.
+- **Samples were lost from 160 MHz with 16 channels**, not only at the
+  full rate, and at 400 MHz with 4 channels a gap of 8 samples came
+  about every 49152.
+- **The pattern's counter began anew up to 8 samples into a capture**,
+  after the 4 bytes the driver drops.
 
 The port's own, found on the analyzer and fixed:
 
@@ -885,8 +890,10 @@ The port's own, found on the analyzer and fixed:
   the most), and 1.2 GB of samples at 200 MHz into a `.sr` file fail
   after 129 million of them instead of being written with holes.
 
-Not run: a Linux or Windows host, a SLogic32 U3, the firmware the vendor
-asks for, a signal on the inputs (so not the threshold either), an unplug.
+Not run: a Linux or Windows host, a SLogic32 U3, a signal on the inputs
+(so not the threshold either), an unplug. The vendor's release notes ask
+for firmware `202610230648` on a SLogic16 U3, 51 minutes younger than
+what its update tool installed here.
 
 Not emulated on purpose: the C driver's third protocol, the SLogic8 U2's
 (below); libusb's own failures (a device that cannot be opened or
@@ -969,8 +976,8 @@ Where oxrok differs from the C driver, each by choice:
 - On Linux at most 8 MiB of transfers are in flight (4 of 2 MiB at the
   highest rates), where the C driver asks for 16 and settles for what
   Linux's 16 MB of usbfs memory gives. Elsewhere it is the C driver's 16.
-- A firmware older than the vendor's software asks for gets a warning at
-  the open. The C driver does not look.
+- A firmware older than the driver is known to work with gets a warning
+  at the open. The C driver does not look.
 - The transfers that wait to be made into packets are held to 512 MiB,
   and a capture that passes it fails: its consumer is slower than the
   analyzer. The C core's queue has no bound in libsigrok, and grows
