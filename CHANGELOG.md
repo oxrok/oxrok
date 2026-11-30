@@ -6,6 +6,21 @@ release may change the library API.
 
 ## [Unreleased]
 
+## [0.3.0-alpha.3] - 2026-11-30
+
+The third pre-release of 0.3.0, four days after the second. It brings one
+driver, `sipeed-slogic-analyzer`, for the Sipeed SLogic16 U3 and SLogic32
+U3, USB 3 logic analyzers that stream up to 400 MB/s. It is not in
+sigrok, and it has run on one SLogic16 U3, on macOS only (see Known
+issues). Nothing else changes for a user of the command line.
+
+For library users, `usb::Speed`, `Transport::link_speed`,
+`Transport::clear_halt` and `BulkStream::set_depth` are new, each with a
+default, so a `Transport` or a `BulkStream` written outside the crate
+builds as before. `usb::record::Fixture` has a new field (see Changed).
+The two breaking changes still open for the stable 0.3.0 are not in this
+release (see Known issues).
+
 ### Added
 
 - The `sipeed-slogic-analyzer` driver, for the Sipeed SLogic16 U3
@@ -21,11 +36,80 @@ release may change the library API.
   update, and the driver warns of one that old with the address of the
   vendor's update tool (`docs/DEVICES.md`). The SLogic8 U2 and Combo 8 are not
   supported.
+- What a user of that driver meets: the rates offered follow the USB
+  link, which the device's name shows (`(5G) SLogic16 U3`; on a USB 2
+  port 16 channels stop at 20 MHz); the channel mode is the narrowest
+  of 4, 8, 16 or 32 channels that has the highest channel enabled, and
+  `logic_channels` sets it too; a firmware older than the driver is
+  known to work with gets a warning as the device is opened; and a
+  capture whose output is slower than the analyzer fails and says so
+  once 512 MiB of samples wait in memory, where it would have holes
+  (see Known issues).
+- The udev rules (`--udev-rules`, `contrib/60-oxrok.rules`) have the two
+  analyzers.
 - `Transport::link_speed`, the speed the host says a device's link came up
-  at, kept in a fixture's `device` line as `speed=NAME`;
-  `Transport::clear_halt`, which clears an endpoint's halt as
-  `libusb_clear_halt()` does; and `BulkStream::set_depth`, for a driver
-  that queues as many transfers as its capture needs and no more.
+  at, as a `usb::Speed`, kept in a fixture's `device` line as
+  `speed=NAME`; `Transport::clear_halt`, which clears an endpoint's halt
+  as `libusb_clear_halt()` does; and `BulkStream::set_depth`, for a
+  driver that queues as many transfers as its capture needs and no more.
+
+### Changed
+
+- For library users: `usb::record::Fixture` has a new field, `speed`, the
+  link's speed a recording holds. Code that builds one as a struct
+  literal needs it.
+- A build from a checkout of the repository uses Rust 1.100.1. The
+  minimum supported version is 1.95 as before.
+
+### Known issues
+
+- `sipeed-slogic-analyzer` has run on one SLogic16 U3, on macOS, on the
+  analyzer's own test pattern: not on Linux or Windows, not on a
+  SLogic32 U3, and with no signal on the inputs, so the threshold is
+  unchecked. At the full 400 MB/s (200 MHz with 16 channels, 400 with 8,
+  800 with 4) samples are lost in places, about 30 gaps in a second,
+  under the vendor's driver too, unless `transfer_size` is tens of MiB.
+  On Linux at most 8 MiB of transfers are queued, and whether that holds
+  400 MB/s is not known; the emulator attaches at USB 2 speed, so the
+  rates of a USB 3 link have unit tests only there.
+- A `.sr` file is written at 55 to 187 MB/s, slower than a SLogic16 U3
+  sends (#146): at its higher rates a capture into one fails once
+  512 MiB wait in memory. A lower `samplerate`, fewer channels or
+  `-O binary` keeps up.
+- A close can still wait for ever on a packet queue nobody reads with 39
+  drivers, `fx2lafw`, `raspberrypi-pico`, `kingst-la2016` and
+  `dreamsourcelab-dslogic` among them (#134; the roadmap's Shutdown
+  section names them all). The command line and `Session` always read
+  their queue: it is a client of the library that drives a `Device`
+  itself that can see it. The command line still closes its device only
+  when a run ends well.
+- With `demo` and `serial-dmm`, a reader that stops reading for more than
+  half a second after a stop (an output into a blocked pipe, a slow
+  Python decoder) loses the end of the capture without a message.
+- `rigol-ds` on a serial port loses a byte of a waveform when a read
+  of it ends in a line feed and a carriage return (#135). USBTMC and TCP
+  are not touched.
+- `wch-ch32h417-libusb` has never run on a board (#116), and `oxla` and
+  `oxla-tn20k` have run on one Tang Nano 20K, on macOS only. The `oxla`
+  emulator cases have never been run (#137).
+- The checks of the `demo` driver, the formats and the decoders on the
+  command line against sigrok-cli run only by hand, with `--oracle`
+  (#136), and the `emulator` CI job still fails now and then for a race
+  in the emulated USB host and is not required for a merge.
+- Two changes that break library users are still open for the stable
+  0.3.0 (#138) and are not in this release: defaults for
+  `Device::enable_channel` and `Device::rename_channel`, and a typed kind
+  of failure for a capture that fails.
+- `-P uart` keeps the data bits of a frame that a break cuts short, as
+  libsigrokdecode's decoder does, and they go into the value of the next
+  frame, which is then wider than its data bits. `-P uart,midi` can
+  run for ever on such a value, and with more than 32 bits the value is
+  not libsigrokdecode's and a build with overflow checks panics in the
+  decoder. The nightly fuzzing found both, on captures sampled slower
+  than the bit rate, and still fails on them every night. Both are in
+  0.2.0 and 0.3.0-alpha.2 too.
+- The trigger hold-off is tested on the `demo` driver and in the
+  software trigger's unit tests, not yet on an fx2lafw or a Pico board.
 
 ## [0.3.0-alpha.2] - 2026-11-26
 

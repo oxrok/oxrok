@@ -1897,7 +1897,7 @@ dependencies = [
 
 [[package]]
 name = "oxrok"
-version = "0.3.0-alpha.2"
+version = "0.3.0-alpha.3"
 dependencies = [
  "aes",
  "async-hid",
@@ -1934,7 +1934,7 @@ dependencies = [
 
 [[package]]
 name = "oxrok-emu"
-version = "0.3.0-alpha.2"
+version = "0.3.0-alpha.3"
 dependencies = [
  "aes",
  "clap",
@@ -1971,7 +1971,7 @@ dependencies = [
 
 [[package]]
 name = "oxrok-hil"
-version = "0.3.0-alpha.2"
+version = "0.3.0-alpha.3"
 dependencies = [
  "log",
  "oxrok",
