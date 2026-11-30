@@ -341,6 +341,36 @@ oxrok-util) fetch, import and list vendor firmware; every downloadable
 package is checked end to end by its `cargo test --test network --
 --ignored`, which reproduces sigrok-util's outputs byte for byte.
 
+- Sipeed SLogic16 U3 and SLogic32 U3: fetch the firmware and write it to
+  the analyzer, where `sipeed-slogic-analyzer` today only warns of an old
+  one and names the vendor's browser tool. What is public, all in
+  `sipeed/slogic_ota_server` (the tool's source; no license on it, so it
+  is read for facts and not copied):
+  - `firmware.json`, served at the tool's address for any origin: the
+    oldest firmware the vendor's software supports and the newest
+    released, per model. On 2026-11-30 both are `202610230648` for the
+    16U3 (the driver's own threshold is `202610230557`, what the test
+    unit runs) and `202610150528` for the 32U3. A fetch step could read
+    it; the driver must not go to the network at an open.
+  - The files, `app.bin`, under `dl.sipeed.com/SLogic/SLogic16U3/4_Firmware/`
+    and `.../SLogic32U3/4_Firmware/`. They are the vendor's and are
+    never committed here (AGENTS.md): `oxrok-firmware-fetch` would
+    download one to the user's machine and check it against a digest we
+    record.
+  - The update mode: another USB device (`359f:30f1`, `359f:30f2`, no
+    serial number), a bridge to the SPI flash the image is erased,
+    written and verified through (`src/spi.js`, `src/flash.js`). From
+    firmware `202610230648` a vendor request switches the analyzer into
+    it and back (`40 30`, value 1, index `5253`, by the vendor's test
+    tool); older firmware needs the MODE button.
+  - Two recorded sessions of a whole update (`test/transcript-16u3.json`,
+    `test/transcript-32u3.json`), which an emulator model of the update
+    mode can be held to before anything is written to a real analyzer.
+  Open before any of it: what a write that is cut short leaves (the tool
+  keeps the update mode's own image apart from the application's, which
+  suggests an analyzer can be put back, and nothing here has tried);
+  and whether it is a command of its own (`oxrok firmware update`), which
+  asks before it writes, and never something an open does.
 - LeCroy LogicStudio: the extractors (`LS16Lib.dll`, and the FX2LP
   firmware from `LogicStudio16Load.spt`) are checked on synthetic input
   only. The installer is behind a Teledyne LeCroy account; once one is
