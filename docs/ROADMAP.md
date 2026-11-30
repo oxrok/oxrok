@@ -1084,10 +1084,10 @@ oxrok/management.
 
 ## Open verification
 
-`docs/drivers.toml` has 92 entries: 6 have met a real device
+`docs/drivers.toml` has 92 entries: 7 have met a real device
 (`intronix-logicport`, `fx2lafw`, `rigol-ds`, `raspberrypi-pico`, `oxla`,
-`oxla-tn20k`), 3 a stand-in, 1 is software, 82 have met only the
-emulator. A report from a device's owner is the only thing that moves
+`oxla-tn20k`, `sipeed-slogic-analyzer`), 3 a stand-in, 1 is software, 81
+have met only the emulator. A report from a device's owner is the only thing that moves
 those numbers, and the way in is thin:
 
 - No issue, open or closed, is a hardware report. Issue #116, a user
@@ -1106,19 +1106,21 @@ those numbers, and the way in is thin:
 What each driver still needs from a device:
 
 - `sipeed-slogic-analyzer` (the Sipeed SLogic16 U3 and SLogic32 U3, issue
-  38) on an analyzer, on a USB 3 port, where no case has been: whether
-  200 MHz with 16 channels (400 MB/s) holds through nusb with 4
-  transfers of 2 MiB in flight, and how many Linux's 16 MB of usbfs
-  memory lets a program queue (the driver stops at 8 MiB; the C driver
-  takes what it gets). The vendor's public notes of a real 16U3 gave
-  the model the mailbox's header words, the 800 MHz base at index 0,
-  the device class, the product string and the `Emulation` pattern
-  (`docs/DEVICES.md`). Still the model's guesses: whether a 16U3 has a
-  second clock base, a 32U3's header words, which settings a reset
-  forgets, the interface's class and `bcdUSB` on a USB 2 port, the 4
-  bytes a 16U3 sends ahead of its first sample, the `USB connection
-  test` pattern, and what a 50 ms read of the endpoint finds at the
-  open. Record a capture and hold the model to it.
+  38) ran on one SLogic16 U3 on macOS, whose firmware (`202512191855`) is
+  ten months older than the vendor's software asks for
+  (`docs/DEVICES.md`, "On a real SLogic16 U3"). First, the same runs
+  after a firmware update (the vendor's web tool): whether a capture
+  still runs with the settings of the one before it, about one in nine
+  there, and whether samples are still lost from 160 MHz with 16
+  channels; both showed under the vendor's C driver as well. If a new
+  firmware still misses a setting, the driver can tell by the rate the
+  bytes arrive at and fail the capture, which the C driver does not.
+  Then: a Linux host, where at most 8 MiB of transfers are queued and
+  400 MB/s was never tried; a signal on the inputs and the threshold's
+  levels; a SLogic32 U3. Still the model's guesses: whether a 16U3 has
+  a second clock base, a 32U3's header words, `bcdUSB` on a USB 2 port,
+  the `USB connection test` pattern, and the second endpoint the unit's
+  interface has.
 
 - `wch-ch32h417-libusb` (the WeAct Studio Logic Analyzer V2, issue 116)
   on the board (ordered 2026-11-22): whether the firmware answers a

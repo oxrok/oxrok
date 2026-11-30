@@ -23,14 +23,22 @@
 //! works and ends its stream when the host stops reading, at a moment no
 //! source pins down.
 //!
-//! **The device**: device class `ff` (measured), one configuration,
-//! interface 0 (the driver claims it) of the vendor class (assumed), with
-//! one bulk endpoint, 2 IN, for the samples (`ep_in`). `model=16u3|32u3`
-//! picks the analyzer (16U3 by default). The driver reads the serial
-//! number string, which is the firmware's build time (the digest:
-//! `202610230648`); `serial=TEXT` sets it. The product string is
-//! `SLogic16 U3` (measured; the 32U3's by analogy), the manufacturer
-//! string is invented. The driver reads neither.
+//! A `SLogic16` U3 was then at hand (firmware `202512191855`, on a 5 Gbit/s
+//! port of a Mac, 2026-11-30), and what it showed is marked "seen": its
+//! descriptors, the mailbox's answers after a reset, and the start of its
+//! stream. The model as a whole was not held against it: the emulator has
+//! no link of that speed.
+//!
+//! **The device**: device class `ff`, subclass `ff`, protocol `ff`,
+//! `bcdDevice` 0.02, one configuration, interface 0 (the driver claims it)
+//! of the same class (all seen), with the bulk endpoint the driver reads,
+//! 2 IN, for the samples (`ep_in`). The unit's interface has a second
+//! endpoint, which no source names and the model leaves out.
+//! `model=16u3|32u3` picks the analyzer (16U3 by default). The driver
+//! reads the serial number string, which is the firmware's build time
+//! (the digest: `202610230648`); `serial=TEXT` sets it. The strings are
+//! `Sipeed` and `SLogic16 U3` (seen; the 32U3's by analogy). The driver
+//! reads neither.
 //!
 //! The real analyzers are USB 3 devices, 5 Gbit/s for the 16U3 and 10 for
 //! the 32U3, and the emulator offers high speed only. The driver takes the
@@ -76,19 +84,20 @@
 //!   test patterns.
 //!
 //! A reset selects base index 0 (the driver's comment) and stops a
-//! capture. The vendor's specification says a reset discards the pattern
-//! and the threshold (`sipeed/SLogic`, `build/docs/slogic-protocol.md`,
-//! section 2); that it forgets all four settings is assumed. The driver
-//! writes all four after every reset, and the model takes that for the
-//! device's rule, so a run with one of them unwritten since the reset is
-//! flagged.
+//! capture, and each command's payload then reads as it does on the unit
+//! (seen): every channel in the mask, a divider of 10, a DAC count of 310
+//! and pattern 0. The driver writes all four after every reset, and the
+//! model takes that for the device's rule, so a run with one of them
+//! unwritten since the reset is flagged.
 //!
 //! **A capture**: after a run the analyzer streams on endpoint 2 with no
 //! framing, a sample after another, bit 0 being D0: 4 channels are two
 //! samples a byte, the earlier in the low half, 8 a byte, 16 and 32 two
 //! and four bytes little endian. The 16U3 starts mid word, and the driver
 //! drops the first 4 bytes of each run (`first_drop_bytes`; the digest
-//! says the same): the model sends 4 bytes of `ee` there (invented).
+//! says the same): the model sends 4 bytes of `ee` there (invented; the
+//! unit sent 4 of `00`, and at times up to 8 samples more of the pattern
+//! as it stood before its counter began anew, which the model does not).
 //!
 //! The samples of pattern 2, `Emulation`, are the analyzer's (measured, on
 //! both, in every mode): a counter of 16 bits from 0 at each run, one step
@@ -172,6 +181,10 @@ const AUX_VREF: u32 = 3;
 const AUX_TEST: u32 = 5;
 /// Clock base indexes the mailbox has.
 const SLOTS: usize = 4;
+/// The divider a reset leaves, as a 16U3 reads it back.
+const RESET_DIVIDER: u32 = 10;
+/// The DAC count a reset leaves.
+const RESET_DAC: u32 = 0x136;
 /// The byte the 16U3's partial first word is filled with.
 const HEAD_BYTE: u8 = 0xee;
 
@@ -392,16 +405,16 @@ pub fn build(options: &[(String, String)]) -> Result<Box<dyn DeviceModel>> {
 
 fn descriptors(kind: Kind, serial: &str) -> Descriptors {
     let mut body = Vec::new();
-    body.extend_from_slice(&descriptor::interface(0, 0, 1, [0xff, 0, 0], 0));
+    body.extend_from_slice(&descriptor::interface(0, 0, 1, [0xff, 0xff, 0xff], 0));
     body.extend_from_slice(&descriptor::endpoint(0x80 | EP_SAMPLES, 2, PACKET, 0));
     let device = DeviceDescriptor {
         // A USB 3 device on a USB 2 port (assumed).
         usb: 0x0210,
-        class: [0xff, 0, 0],
+        class: [0xff, 0xff, 0xff],
         max_packet0: 64,
         vendor: VENDOR_ID,
         product: kind.product_id,
-        device: 0x0100,
+        device: 0x0002,
         strings: [1, 2, 3],
         configurations: 1,
     };
@@ -409,7 +422,7 @@ fn descriptors(kind: Kind, serial: &str) -> Descriptors {
         speed: Speed::High,
         device: device.bytes(),
         configs: vec![descriptor::configuration(1, 0, 0x80, 250, &body)],
-        strings: vec!["oxrok-emu".into(), kind.product.into(), serial.to_owned()],
+        strings: vec!["Sipeed".into(), kind.product.into(), serial.to_owned()],
     }
 }
 
@@ -543,12 +556,15 @@ impl Slogic {
     fn begin(&mut self, command: u32, v: &mut Violations) {
         self.payload = [0; 4];
         match command {
-            AUX_CHANNEL => self.payload[0] = self.mask.unwrap_or(0),
+            AUX_CHANNEL => {
+                let all = self.kind.modes.last().map_or(32, |(n, _)| *n);
+                self.payload[0] = self.mask.unwrap_or(u32::MAX >> (32 - all));
+            }
             AUX_RATE => {
                 self.payload[0] = self.rate_word();
-                self.payload[1] = self.divider.unwrap_or(0);
+                self.payload[1] = self.divider.unwrap_or(RESET_DIVIDER);
             }
-            AUX_VREF => self.payload[0] = self.dac.unwrap_or(0),
+            AUX_VREF => self.payload[0] = self.dac.unwrap_or(RESET_DAC),
             AUX_TEST => self.payload[0] = self.pattern.unwrap_or(0),
             other => v.report(format!("mailbox command {other:#x} is none of 1, 2, 3 and 5")),
         }

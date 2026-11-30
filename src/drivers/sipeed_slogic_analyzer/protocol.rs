@@ -123,10 +123,12 @@ pub const DRAIN_CHUNK: usize = 64 * 1024;
 pub const START_WAIT_FLOOR: Duration = Duration::from_millis(500);
 /// `SLOGIC_STREAM_IDLE_US`: silence that ends a capture that had samples.
 pub const STREAM_IDLE: Duration = Duration::from_secs(1);
-/// Bytes in flight at most. Linux gives all of a user's programs 16 MB of
-/// transfers by default (`usbfs_memory_mb`); the C driver asks for more
-/// and takes what it gets, which nusb's queue cannot.
-pub const IN_FLIGHT_BYTES: u64 = 8 * 1024 * 1024;
+/// Bytes in flight at most, on Linux, which gives all of a user's
+/// programs 16 MB of transfers by default (`usbfs_memory_mb`); the C
+/// driver asks for more and takes what it gets, which nusb's queue cannot.
+/// Other systems have no such budget and get the C driver's 16 transfers.
+pub const IN_FLIGHT_BYTES: Option<u64> =
+    if cfg!(target_os = "linux") { Some(8 * 1024 * 1024) } else { None };
 /// The pattern names, by their mode (`slogic_pattern_names[]`).
 pub const PATTERNS: [&str; 3] = ["Normal", "USB connection test", "Emulation"];
 
@@ -150,6 +152,10 @@ pub struct Model {
     pub rates: &'static [u64],
     /// Bytes dropped at the start of each run.
     pub first_drop: usize,
+    /// The oldest firmware the vendor's software of this driver's time
+    /// (`SLogic` 2.3.3) asks for, as the serial number names it: its build
+    /// time, `YYYYMMDDhhmm`.
+    pub min_firmware: &'static str,
 }
 
 /// `slogic_model_16u3`.
@@ -178,6 +184,7 @@ pub static SLOGIC16U3: Model = Model {
     ],
     // The firmware opens its gate mid word.
     first_drop: 4,
+    min_firmware: "202610230648",
 };
 
 /// `slogic_model_32u3`.
@@ -206,6 +213,7 @@ pub static SLOGIC32U3: Model = Model {
         1400 * MHZ,
     ],
     first_drop: 0,
+    min_firmware: "202610150528",
 };
 
 /// The analyzers this driver runs, in the C registry's order.
@@ -226,6 +234,14 @@ impl Model {
     /// The channels of the widest mode, all the analyzer has.
     pub fn channels(&self) -> u32 {
         self.modes.last().map_or(0, |(n, _)| *n)
+    }
+
+    /// Whether a serial number is a firmware build time older than the
+    /// vendor's software asks for. One that is no build time says nothing.
+    pub fn firmware_is_old(&self, serial: &str) -> bool {
+        serial.len() == 12
+            && serial.bytes().all(|b| b.is_ascii_digit())
+            && serial < self.min_firmware
     }
 
     /// The narrowest mode with at least `channels` channels.
@@ -314,10 +330,11 @@ pub fn xfer_timeout(duration_ms: u64, others: usize) -> Duration {
 }
 
 /// `submit_ring()`: transfers in flight for a capture of `need_raw` bytes
-/// (0 for one with no end known) in transfers of `size`, held to
-/// [`IN_FLIGHT_BYTES`] but for [`MIN_IN_FLIGHT`].
-pub fn ring(need_raw: u64, size: usize) -> usize {
-    let fit = (IN_FLIGHT_BYTES / size as u64) as usize;
+/// (0 for one with no end known) in transfers of `size`, held to `budget`
+/// bytes when there is one ([`IN_FLIGHT_BYTES`]) but for
+/// [`MIN_IN_FLIGHT`].
+pub fn ring(need_raw: u64, size: usize, budget: Option<u64>) -> usize {
+    let fit = budget.map_or(MAX_TRANSFERS, |b| (b / size as u64) as usize);
     let mut want = MAX_TRANSFERS.min(fit.max(MIN_IN_FLIGHT));
     if need_raw != 0 {
         want = want.min(usize::try_from(need_raw.div_ceil(size as u64)).unwrap_or(want));
@@ -765,6 +782,20 @@ impl Acc {
     fn unpack(&self, p: &[u8], first: usize, n: usize, out: &mut Vec<u8>) {
         if self.wire_unit != 0 {
             out.extend_from_slice(&p[first * self.wire_unit..(first + n) * self.wire_unit]);
+        } else if self.channels == 4 {
+            // Two samples a byte: half of one at either end, whole bytes
+            // between.
+            let (mut i, end) = (first, first + n);
+            if i < end && i % 2 == 1 {
+                out.push(p[i / 2] >> 4);
+                i += 1;
+            }
+            for b in &p[i / 2..end / 2] {
+                out.extend_from_slice(&[b & 0xf, b >> 4]);
+            }
+            if end > i && end % 2 == 1 {
+                out.push(p[end / 2] & 0xf);
+            }
         } else {
             out.extend((first..first + n).map(|i| self.sample(p, i) as u8));
         }

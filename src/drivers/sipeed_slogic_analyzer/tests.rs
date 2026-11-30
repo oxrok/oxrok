@@ -418,6 +418,20 @@ fn the_link_names_the_device_and_holds_its_rates() {
 }
 
 #[test]
+fn a_firmware_older_than_the_vendors_software_asks_for_is_told() {
+    // The serial number is the firmware's build time.
+    assert!(SLOGIC16U3.firmware_is_old("202512191855"));
+    assert!(!SLOGIC16U3.firmware_is_old("202610230648"));
+    assert!(!SLOGIC16U3.firmware_is_old("202611120832"));
+    assert!(SLOGIC32U3.firmware_is_old("202610120954"));
+    assert!(!SLOGIC32U3.firmware_is_old("202610150528"));
+    // What is no build time says nothing.
+    for serial in ["", "2025", "PyZzCBfPPm6l", "2025121918550"] {
+        assert!(!SLOGIC16U3.firmware_is_old(serial), "{serial}");
+    }
+}
+
+#[test]
 fn the_open_brings_the_analyzer_to_rest() {
     let (t, state) = analyzer(&SLOGIC16U3, Some(Speed::High));
     let mut dev = SlogicDevice::from_transport(t).unwrap();
@@ -883,13 +897,17 @@ fn transfers_are_sized_as_the_c_drivers() {
     assert_eq!(protocol::pick_size(1000, 40_000), 32_768);
     // As many as cover the capture, 16 at most, and 8 MiB in flight but
     // for the four the analyzer needs.
-    assert_eq!(protocol::ring(2004, 32_768), 1);
-    assert_eq!(protocol::ring(400_004, 229_376), 2);
-    assert_eq!(protocol::ring(4_000_004, 229_376), 16);
-    assert_eq!(protocol::ring(0, 229_376), 16);
-    assert_eq!(protocol::ring(0, 1_048_576), 8);
-    assert_eq!(protocol::ring(0, 2_031_616), 4);
-    assert_eq!(protocol::ring(3_000_000, 2_031_616), 2);
+    let linux = Some(8 << 20);
+    assert_eq!(protocol::ring(2004, 32_768, linux), 1);
+    assert_eq!(protocol::ring(400_004, 229_376, linux), 2);
+    assert_eq!(protocol::ring(4_000_004, 229_376, linux), 16);
+    assert_eq!(protocol::ring(0, 229_376, linux), 16);
+    assert_eq!(protocol::ring(0, 1_048_576, linux), 8);
+    assert_eq!(protocol::ring(0, 2_031_616, linux), 4);
+    assert_eq!(protocol::ring(3_000_000, 2_031_616, linux), 2);
+    // No budget off Linux: the C driver's 16.
+    assert_eq!(protocol::ring(0, 2_031_616, None), 16);
+    assert_eq!(protocol::ring(3_000_000, 2_031_616, None), 2);
     assert_eq!(protocol::duration_ms(32_768, 40_000_000), 1);
     assert_eq!(protocol::duration_ms(229_376, 40_000_000), 5);
     assert_eq!(protocol::xfer_timeout(1, 0), Duration::from_millis(50));

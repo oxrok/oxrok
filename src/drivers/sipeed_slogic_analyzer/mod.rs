@@ -37,8 +37,8 @@
 //!   error and ends it as any other.
 //! - A run is given half a second to bring its first samples before the
 //!   analyzer is started again, where the C driver gives it 50 to 110 ms.
-//! - At most 8 MiB of transfers are in flight, where the C driver asks
-//!   for up to 32 and takes what the system gives.
+//! - On Linux at most 8 MiB of transfers are in flight, where the C
+//!   driver asks for up to 32 and takes what the system gives.
 
 #![forbid(unsafe_code)]
 
@@ -383,7 +383,7 @@ impl SlogicDevice {
             need_raw,
             size,
             duration_ms: protocol::duration_ms(size, rate_bytes),
-            ring: protocol::ring(need_raw, size),
+            ring: protocol::ring(need_raw, size, protocol::IN_FLIGHT_BYTES),
             rearms: 0,
         })
     }
@@ -559,6 +559,18 @@ impl Device for SlogicDevice {
         // The link may differ from the scan's after a replug.
         self.speed = link.transport().link_speed();
         log::info!("opened {} on {} link", self.model.name, protocol::link_name(self.speed));
+        // The C driver does not look. On a 16U3 with firmware of 2025-12 it
+        // and this driver both saw one capture in nine run at the rate or
+        // the channel mode of the capture before, and samples lost from
+        // 160 MHz with 16 channels on (docs/DEVICES.md).
+        if self.model.firmware_is_old(&self.info.serial) {
+            log::warn!(
+                "firmware {} is older than {}, which the vendor's software asks for: a \
+                 capture may run with the settings of the one before it; update the firmware.",
+                self.info.serial,
+                self.model.min_firmware
+            );
+        }
         self.apply_channel_mode(self.settings.channels);
         self.apply_link_name();
         self.settings.threshold = (DEFAULT_THRESHOLD, DEFAULT_THRESHOLD);
