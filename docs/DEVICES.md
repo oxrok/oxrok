@@ -831,8 +831,9 @@ Works, and the same under both drivers:
 - Captures at 5 to 100 MHz with 16 channels: every sample right, up to
   100 million of them, at the rate asked (10 to 200 MB/s).
 - The full rate: 399 to 400 MB/s arrive at 200 MHz with 16 channels, at
-  400 MHz with 8 and at 800 MHz with 4 (a release build; macOS queues the
-  C driver's 16 transfers of 2 MiB).
+  400 MHz with 8 and at 800 MHz with 4, for a second of samples and more
+  (800 million at 800 MHz; macOS queues the C driver's 16 transfers of
+  2 MiB).
 - A trigger (`-t D8=r`, 10% kept from before it): at sample 100 of 1000,
   on the counter's step from `0xff` to `0x100`, and csv's trigger row is
   the C driver's.
@@ -866,11 +867,23 @@ host's and not the port's:
   after the 4 bytes the driver drops: the samples ahead of it are the
   pattern's too, from before.
 
-The port's own:
+The port's own, found on the analyzer and fixed:
 
-- A debug build takes samples of the four channel mode at about 36 MB/s,
-  a tenth of what the analyzer sends at 800 MHz; the analyzer buffers,
-  and the capture comes late but whole. A release build keeps up.
+- **A consumer slower than the analyzer lost samples with no word.** The
+  capture's one thread took a transfer, made packets of it and waited
+  for whoever writes them, and the analyzer, which cannot wait, dropped
+  what was not read: a reader held to 40 MB/s got 940 gaps in 300
+  million samples at 100 MHz with 16 channels, with `end=ok` and exit 0.
+  Four channels hide it: their pattern is 4 bits of the counter, and a
+  gap of 16 samples leaves no trace. A debug build, which unpacks four
+  channel samples at a tenth of 400 MB/s, and a `.sr` file, which is
+  written at about 80 MB/s, are such consumers. Now one thread only
+  takes the transfers, as the C core's callback does, and a second makes
+  the packets; what waits between them is held to 512 MiB, past which
+  the capture fails (`end=error:host-too-slow`, exit 1) and says so. The
+  same reader then gets every sample of 200 million (251 MB waiting at
+  the most), and 1.2 GB of samples at 200 MHz into a `.sr` file fail
+  after 129 million of them instead of being written with holes.
 
 Not run: a Linux or Windows host, a SLogic32 U3, the firmware the vendor
 asks for, a signal on the inputs (so not the threshold either), an unplug.
@@ -958,10 +971,10 @@ Where oxrok differs from the C driver, each by choice:
   Linux's 16 MB of usbfs memory gives. Elsewhere it is the C driver's 16.
 - A firmware older than the vendor's software asks for gets a warning at
   the open. The C driver does not look.
-- On a stop, the transfers that completed and were not yet taken are
-  dropped; the C driver still delivers those its queue holds.
-- `q_peak_mb` of the `slogic-report` line is always 0: there is no queue
-  between the transfers and their consumer.
+- The transfers that wait to be made into packets are held to 512 MiB,
+  and a capture that passes it fails: its consumer is slower than the
+  analyzer. The C core's queue has no bound in libsigrok, and grows
+  until the memory is gone.
 
 ## Rigol and Agilent oscilloscopes
 

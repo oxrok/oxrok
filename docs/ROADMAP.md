@@ -930,12 +930,19 @@ oxrok/management.
   repeats the command, nor that a payload reads back as written, as the
   C driver does not; the vendor's web application takes either for a
   setting the analyzer refused.
-- `sipeed-slogic-analyzer` drops, on a stop, the transfers that completed
-  and were not yet taken, where the C driver delivers what its queue
-  holds; and it keeps at most 8 MiB of transfers in flight, where the C
-  driver asks for 16 transfers of up to 2 MiB and halves or waits when
-  the system refuses. `BulkStream` has no way to say a submission was
-  refused, which is what a ring that grows to the system's limit needs.
+- `sipeed-slogic-analyzer` on Linux keeps at most 8 MiB of transfers in
+  flight, where the C driver asks for 16 transfers of up to 2 MiB and
+  halves or waits when the system refuses. `BulkStream` has no way to
+  say a submission was refused, which is what a ring that grows to the
+  system's limit needs.
+- `wch-ch32h417-libusb` takes a transfer and makes its packets on one
+  thread, as `sipeed-slogic-analyzer` did until its analyzer showed what
+  that costs: a consumer slower than the device makes the device drop
+  samples, and the capture still ends well. It sends up to 400 MB/s and
+  a `.sr` file is written at about 80. The other streaming drivers were
+  not read for this; any whose device cannot wait is at the same risk at
+  its own rate. A reader with a bounded backlog in `usb`, shared, would
+  give them all a failure in place of holes.
 - `demo`'s software trigger sends every sample of the triggering call
   before the trigger, on top of the pre-trigger buffer, where libsigrok
   caps the lot at the capture ratio's share (`pre_trigger_append`,

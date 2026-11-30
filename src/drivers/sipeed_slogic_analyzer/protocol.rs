@@ -129,6 +129,10 @@ pub const STREAM_IDLE: Duration = Duration::from_secs(1);
 /// Other systems have no such budget and get the C driver's 16 transfers.
 pub const IN_FLIGHT_BYTES: Option<u64> =
     if cfg!(target_os = "linux") { Some(8 * 1024 * 1024) } else { None };
+/// Bytes of transfers that may wait to be made into packets before the
+/// capture fails for a consumer that cannot keep up. The C core's queue
+/// has no bound in libsigrok and grows until the memory is gone.
+pub const MAX_BACKLOG_BYTES: usize = if cfg!(test) { 8 << 20 } else { 512 << 20 };
 /// The pattern names, by their mode (`slogic_pattern_names[]`).
 pub const PATTERNS: [&str; 3] = ["Normal", "USB connection test", "Emulation"];
 
@@ -1090,6 +1094,9 @@ pub struct Report<'a> {
     pub rearms: u32,
     /// The sample the trigger is at, when it fired.
     pub trigger: Option<u64>,
+    /// The most bytes that waited between the transfers and their
+    /// consumer.
+    pub backlog_peak: usize,
 }
 
 impl Report<'_> {
@@ -1098,8 +1105,7 @@ impl Report<'_> {
         (self.config.samplerate * u64::from(self.config.channels) / 8) as f64 / 1e6
     }
 
-    /// `slogic-report v1 key=value ...`. There is no queue between the
-    /// transfers and their consumer here, so `q_peak_mb` is 0.
+    /// `slogic-report v1 key=value ...`.
     pub fn line(&self) -> String {
         let end = match self.end {
             End::Ok => "ok".to_owned(),
@@ -1118,7 +1124,7 @@ impl Report<'_> {
         format!(
             "slogic-report v1 model={} ch={} rate_mhz={} end={end} samples={}/{} bytes={} \
              mbps={mbps} exp_mbps={:.1} fit_n={} span_ms={:.1} cold_ms={cold} xfer={}x{} \
-             rearms={} trig={trigger} q_peak_mb=0.0",
+             rearms={} trig={trigger} q_peak_mb={:.1}",
             self.model.name.replace(' ', "_"),
             self.config.channels,
             self.config.samplerate as f64 / 1e6,
@@ -1131,6 +1137,7 @@ impl Report<'_> {
             self.size,
             self.ring,
             self.rearms,
+            self.backlog_peak as f64 / 1e6,
         )
     }
 }

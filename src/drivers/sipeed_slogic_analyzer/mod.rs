@@ -39,6 +39,9 @@
 //!   analyzer is started again, where the C driver gives it 50 to 110 ms.
 //! - On Linux at most 8 MiB of transfers are in flight, where the C
 //!   driver asks for up to 32 and takes what the system gives.
+//! - The transfers that wait to be made into packets are held to 512 MiB,
+//!   and a capture that passes it fails: the samples come faster than
+//!   their consumer takes them. The C core's queue has no bound.
 
 #![forbid(unsafe_code)]
 
@@ -346,7 +349,7 @@ impl SlogicDevice {
 
     /// `sipeed_slogic_acquisition_start()` up to the run: the capture as
     /// the analyzer will be told, and what the host makes of its stream.
-    fn capture(&self) -> Result<Capture> {
+    fn capture(&self) -> Result<(Capture, Acc)> {
         let s = &self.settings;
         let spec = self.trigger_spec(self.trigger.as_ref())?;
         let config = Config {
@@ -375,17 +378,18 @@ impl SlogicDevice {
             0
         };
         let size = protocol::pick_size(rate_bytes, need_raw);
-        Ok(Capture {
+        let capture = Capture {
             model: self.model,
             config,
             limit: s.limit_samples,
-            acc,
+            triggered: acc.has_trigger(),
             need_raw,
             size,
             duration_ms: protocol::duration_ms(size, rate_bytes),
             ring: protocol::ring(need_raw, size, protocol::IN_FLIGHT_BYTES),
             rearms: 0,
-        })
+        };
+        Ok((capture, acc))
     }
 }
 
@@ -601,7 +605,7 @@ impl Device for SlogicDevice {
         if self.worker.is_some() {
             return Err(Error::Busy);
         }
-        let capture = self.capture()?;
+        let (capture, acc) = self.capture()?;
         let Some(mut link) = self.link.lock().expect("link lock").take() else {
             return Err(Error::device("device is not open"));
         };
@@ -616,7 +620,7 @@ impl Device for SlogicDevice {
                 let handle = std::thread::Builder::new()
                     .name("sipeed-slogic acquisition".into())
                     .spawn(move || {
-                        let outcome = capture.run(stream, &mut link, &sink, &stop2);
+                        let outcome = capture.run(acc, stream, &mut link, &sink, &stop2);
                         sink.end(outcome);
                         *slot.lock().expect("link lock") = Some(link);
                     })
@@ -641,13 +645,14 @@ impl Device for SlogicDevice {
 }
 
 /// One acquisition (`slogic_capture`): `slogic_capture_start()` in
-/// [`Capture::begin`], `slogic_capture_poll()` on its own thread in
-/// [`Capture::run`].
+/// [`Capture::begin`], the transfer callback and `slogic_capture_poll()`
+/// in [`Capture::run`].
 struct Capture {
     model: &'static Model,
     config: Config,
     limit: u64,
-    acc: Acc,
+    /// The capture waits for a trigger.
+    triggered: bool,
     /// Wire bytes a capture with a limit and no trigger takes; else 0.
     need_raw: u64,
     size: usize,
@@ -668,6 +673,76 @@ enum Left {
     Gone,
     /// It failed.
     Failed(&'static str, Error),
+}
+
+/// The transfers taken from the analyzer and not yet made into packets
+/// (the C core's queue between its transfer callback and its consumer).
+/// The analyzer cannot wait: what is not read from it is lost with no
+/// word, so the thread that takes its transfers must never be held up by
+/// whoever takes the samples, a slow output for one.
+#[derive(Default)]
+struct Backlog {
+    state: Mutex<BacklogState>,
+    ready: std::sync::Condvar,
+}
+
+#[derive(Default)]
+struct BacklogState {
+    transfers: std::collections::VecDeque<Vec<u8>>,
+    bytes: usize,
+    peak: usize,
+    closed: bool,
+}
+
+impl Backlog {
+    /// Adds a transfer. The bytes then waiting.
+    fn push(&self, data: Vec<u8>) -> usize {
+        let mut s = self.state.lock().expect("backlog lock");
+        s.bytes += data.len();
+        s.peak = s.peak.max(s.bytes);
+        s.transfers.push_back(data);
+        self.ready.notify_one();
+        s.bytes
+    }
+
+    /// The next transfer, waited for; `None` once the backlog is closed
+    /// and empty.
+    fn pop(&self) -> Option<Vec<u8>> {
+        let mut s = self.state.lock().expect("backlog lock");
+        loop {
+            if let Some(data) = s.transfers.pop_front() {
+                s.bytes -= data.len();
+                return Some(data);
+            }
+            if s.closed {
+                return None;
+            }
+            s = self.ready.wait(s).expect("backlog lock");
+        }
+    }
+
+    /// No transfer follows.
+    fn close(&self) {
+        self.state.lock().expect("backlog lock").closed = true;
+        self.ready.notify_all();
+    }
+
+    /// The most bytes that ever waited.
+    fn peak(&self) -> usize {
+        self.state.lock().expect("backlog lock").peak
+    }
+}
+
+/// What the two threads of a capture tell each other.
+#[derive(Default)]
+struct Signals {
+    /// The limit is met.
+    done: AtomicBool,
+    /// Nobody takes the packets any more.
+    deaf: AtomicBool,
+    /// The capture was stopped: what still waits is delivered only if no
+    /// trigger is waited for, as in C.
+    stopped: AtomicBool,
 }
 
 impl Capture {
@@ -704,14 +779,14 @@ impl Capture {
             self.size,
             self.ring,
             self.duration_ms,
-            if self.acc.has_trigger() { " triggered" } else { "" }
+            if self.triggered { " triggered" } else { "" }
         );
         Ok(stream)
     }
 
-    /// `rearm()`: a run that brought nothing is started over, once.
+    /// `rearm()`: a run that brought nothing is started over, once. No
+    /// sample was taken yet, so the accounting has nothing to forget.
     fn rearm(&mut self, link: &mut Link) -> Result<Box<dyn BulkStream>> {
-        self.acc.rearm();
         let _ = link.stop(2);
         link.prepare(&self.config).map_err(Error::from)?;
         let stream = self.submit(link)?;
@@ -721,30 +796,73 @@ impl Capture {
         Ok(stream)
     }
 
-    /// Takes transfers until the limit, the stop flag, the analyzer gone
-    /// or its silence. Then the stop, before the transfers still queued
-    /// are cancelled: they keep taking what the analyzer sends while it
-    /// stops, where an analyzer left streaming into an endpoint nobody
-    /// reads resets itself off the bus.
+    /// The capture, on two threads as in C: this one takes the transfers
+    /// as they complete and does nothing that could hold it up, a second
+    /// one makes packets of them ([`Capture::consume`]).
     fn run(
         mut self,
+        mut acc: Acc,
         stream: Box<dyn BulkStream>,
         link: &mut Link,
         sink: &PacketSink,
         stop: &AtomicBool,
     ) -> Result<()> {
         sink.send(Packet::header());
-        let unit = self.acc.unit();
-        let listening = std::cell::Cell::new(true);
-        let mut out = |o: Out<'_>| {
-            let packet = match o {
-                Out::Samples(s) => Packet::logic(unit, s.to_vec()),
-                Out::Trigger => Packet::Trigger,
-            };
-            if !sink.send(packet) {
-                listening.set(false);
+        let backlog = Backlog::default();
+        let signals = Signals::default();
+        let (left, fit) = std::thread::scope(|scope| {
+            let consumer = scope.spawn(|| Self::consume(&mut acc, &backlog, &signals, sink));
+            let r = self.take(stream, link, &backlog, &signals, stop);
+            if matches!(r.0, Left::Stopped) {
+                signals.stopped.store(true, Ordering::SeqCst);
             }
-        };
+            backlog.close();
+            let _ = consumer.join();
+            r
+        });
+        self.finish(left, fit, &acc, backlog.peak())
+    }
+
+    /// The consumer: each transfer through the accounting and out as
+    /// packets, until the backlog is closed and empty.
+    fn consume(acc: &mut Acc, backlog: &Backlog, signals: &Signals, sink: &PacketSink) {
+        let unit = acc.unit();
+        while let Some(data) = backlog.pop() {
+            let waits = acc.has_trigger() && !acc.triggered();
+            if signals.done.load(Ordering::SeqCst)
+                || signals.deaf.load(Ordering::SeqCst)
+                || signals.stopped.load(Ordering::SeqCst) && waits
+            {
+                continue;
+            }
+            let mut out = |o: Out<'_>| {
+                let packet = match o {
+                    Out::Samples(s) => Packet::logic(unit, s.to_vec()),
+                    Out::Trigger => Packet::Trigger,
+                };
+                if !sink.send(packet) {
+                    signals.deaf.store(true, Ordering::SeqCst);
+                }
+            };
+            if acc.feed(&data, &mut out) {
+                signals.done.store(true, Ordering::SeqCst);
+            }
+        }
+    }
+
+    /// Takes transfers until the limit, the stop flag, the analyzer gone
+    /// or its silence. Then the stop, before the transfers still queued
+    /// are cancelled: they keep taking what the analyzer sends while it
+    /// stops, where an analyzer left streaming into an endpoint nobody
+    /// reads resets itself off the bus.
+    fn take(
+        &mut self,
+        stream: Box<dyn BulkStream>,
+        link: &mut Link,
+        backlog: &Backlog,
+        signals: &Signals,
+        stop: &AtomicBool,
+    ) -> (Left, RateFit) {
         // How long a run may bring nothing: until the last transfer of the
         // ring has timed out in C, which then arms the analyzer again, and
         // half a second at least.
@@ -758,7 +876,10 @@ impl Capture {
         let mut last = run_at;
         let mut started = false;
         let left = loop {
-            if stop.load(Ordering::SeqCst) || !listening.get() {
+            if signals.done.load(Ordering::SeqCst) {
+                break Left::Done;
+            }
+            if stop.load(Ordering::SeqCst) || signals.deaf.load(Ordering::SeqCst) {
                 break Left::Stopped;
             }
             if in_flight == 0 {
@@ -778,8 +899,25 @@ impl Capture {
                         in_flight = others;
                         s.set_depth(in_flight);
                     }
-                    if self.acc.feed(&data, &mut out) {
-                        break Left::Done;
+                    let waiting = backlog.push(data);
+                    if waiting > protocol::MAX_BACKLOG_BYTES {
+                        log::error!(
+                            "{} MiB of samples wait to be taken: the analyzer sends them faster \
+                             than they are written.",
+                            waiting >> 20
+                        );
+                        // What waits is not worth its time: samples are
+                        // already lost behind it.
+                        signals.deaf.store(true, Ordering::SeqCst);
+                        break Left::Failed(
+                            "host-too-slow",
+                            Error::Device(format!(
+                                "the analyzer sends samples faster than they are taken ({} MiB \
+                                 were waiting): a lower samplerate, fewer channels or a faster \
+                                 output keeps up",
+                                waiting >> 20
+                            )),
+                        );
                     }
                     continue;
                 }
@@ -822,13 +960,12 @@ impl Capture {
             let _ = link.stop(protocol::STOP_TRIES);
         }
         drop(stream);
-        self.finish(left, fit)
+        (left, fit)
     }
 
     /// How the capture ended, for the caller and for the log: libslogic's
     /// report line, an error when the capture failed.
-    fn finish(&self, left: Left, fit: RateFit) -> Result<()> {
-        let acc = &self.acc;
+    fn finish(&self, left: Left, fit: RateFit, acc: &Acc, backlog_peak: usize) -> Result<()> {
         let (end, outcome) = match left {
             Left::Failed(reason, e) => (End::Error(reason), Err(e)),
             Left::Gone => (End::Error("no-device"), Err(Error::Disconnected)),
@@ -855,6 +992,7 @@ impl Capture {
             ring: self.ring,
             rearms: self.rearms,
             trigger: acc.triggered().then(|| acc.trigger_index()),
+            backlog_peak,
         };
         if let Some((mbps, _)) = fit.get()
             && fit.count() >= 3

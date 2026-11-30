@@ -72,7 +72,11 @@ emu_cases() {
     emu_case "eight channels 40M" --digest --filter '1,3!d' -- -d $W -c logic_channels=8:samplerate=40M --samples $S -O bits
     emu_case "four channels" --digest --filter "$B" -- -d $W -c logic_channels=4 --samples $S -O bits
     emu_case "four channels 80M" --digest --filter '1,3!d' -- -d $W -c logic_channels=4:samplerate=80M --samples $S -O bits
-    emu_case "four channels 1001 samples" --digest --filter '1,3!d' -- -d $W -c logic_channels=4 --samples 1001 -O bits
+    # Recorded, with the default capture. No triggered capture is: the
+    # driver takes transfers on one thread while another looks for the
+    # trigger, so how many it has taken when the trigger is found, which a
+    # recording holds, is theirs to race for.
+    emu_case "four channels 1001 samples" --record --digest --filter '1,3!d' -- -d $W -c logic_channels=4 --samples 1001 -O bits
     emu_case "channels by selection D0" --digest --filter '1,3!d' -- -d $W -C D0 --samples $S -O bits
     emu_case "channels by selection D5" --digest --filter '1,3!d' -- -d $W -C D1,D5 --samples $S -O bits
     emu_case "logic_channels 5" --oracle-differs "api.c:322-325: a channel count that is no mode is replaced by all the channels, with a warning" --expect-fail --stderr --filter "$L; $A" -- -d $W -c logic_channels=5 --samples $S -O bits
@@ -111,7 +115,7 @@ emu_cases() {
     # The trigger is the host's, a single stage; the model sends 16
     # transfers a run so that their number is not the stop's.
     emu_options transfers=16
-    emu_case "trigger D1 rising" --record --digest --filter "$B" -- -d $W -C $CH -t D1=r --samples $S -O bits
+    emu_case "trigger D1 rising" --digest --filter "$B" -- -d $W -C $CH -t D1=r --samples $S -O bits
     emu_case "trigger D2 falling" --digest --filter "$B" -- -d $W -C $CH -t D2=f --samples $S -O bits
     emu_case "trigger D7 edge" --digest --filter "$B" -- -d $W -C $CH -t D7=e --samples $S -O bits
     emu_case "trigger levels" --digest --filter "$B" -- -d $W -C $CH -t D0=1,D1=0,D2=1 --samples $S -O bits

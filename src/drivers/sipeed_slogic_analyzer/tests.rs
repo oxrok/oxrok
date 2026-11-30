@@ -1021,6 +1021,7 @@ fn the_report_is_libslogics_line() {
         ring: 1,
         rearms: 1,
         trigger: None,
+        backlog_peak: 0,
     };
     // The line of the emulator's golden, `two-runs-swallowed.out`.
     assert_eq!(
@@ -1046,12 +1047,39 @@ fn the_report_is_libslogics_line() {
         "rate_mhz=12.5 end=ok samples=1000/1000 bytes=800000 mbps=40.0 exp_mbps=25.0 fit_n=4 \
          span_ms=15.0 cold_ms=2.0"
     ));
-    assert!(report.line().contains("trig=at:100,pre:100"));
+    report.backlog_peak = 6_100_000;
+    assert!(report.line().ends_with("trig=at:100,pre:100 q_peak_mb=6.1"));
     // One transfer is no rate.
     let mut one = RateFit::default();
     one.add(10.0, 5);
     one.add(20.0, 0);
     assert!(one.get().is_none());
+}
+
+#[test]
+fn samples_that_come_faster_than_they_are_taken_fail_the_capture() {
+    // The analyzer cannot wait, so its transfers are taken whoever reads
+    // the packets; here nobody does for a while, and what waits passes the
+    // bound (8 MiB under test).
+    let (mut dev, state) = open_16u3();
+    let (tx, rx) = std::sync::mpsc::sync_channel(2);
+    dev.start(PacketSink::new(tx, 0)).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while state.lock().unwrap().running && Instant::now() < deadline {
+        std::thread::yield_now();
+    }
+    // The analyzer was stopped with nobody having read a packet.
+    assert!(!state.lock().unwrap().running);
+    let packets = until_end(&rx);
+    assert!(failure(&packets).unwrap().contains("faster than they are taken"));
+    dev.stop().unwrap();
+    assert_eq!(taken(&state).last().map(String::as_str), Some("w 0004 0"));
+    // A capture smaller than the bound cannot fail for it.
+    set(&mut dev, Key::LimitSamples, Value::U64(2_000_000)).unwrap();
+    state.lock().unwrap().endless = Some(0);
+    let packets = capture(&mut dev);
+    assert_eq!(failure(&packets), None);
+    assert_eq!(samples(&packets).0.len(), 2_000_000);
 }
 
 #[test]
