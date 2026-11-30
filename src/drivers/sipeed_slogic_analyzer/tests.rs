@@ -426,6 +426,24 @@ fn a_firmware_older_than_the_vendors_software_asks_for_is_told() {
     assert!(!SLOGIC16U3.firmware_is_old("202611120832"));
     assert!(SLOGIC32U3.firmware_is_old("202610120954"));
     assert!(!SLOGIC32U3.firmware_is_old("202610150528"));
+    // The owner is told where the update is, for the analyzer at hand.
+    let advice = SLOGIC16U3.firmware_advice("202512191855").unwrap();
+    assert_eq!(
+        advice,
+        "firmware 202512191855 is older than 202610230557, the oldest this driver is known to \
+         work with: a capture may run with the samplerate or the channels of the one before it. \
+         Update it with the vendor's tool, in a browser, at \
+         https://slogic.sipeed.com/ota/index.html (the firmware files are at \
+         https://dl.sipeed.com/SLogic/SLogic16U3/4_Firmware/)."
+    );
+    assert!(
+        SLOGIC32U3
+            .firmware_advice("202610120954")
+            .unwrap()
+            .contains("https://dl.sipeed.com/SLogic/SLogic32U3/4_Firmware/")
+    );
+    assert_eq!(SLOGIC16U3.firmware_advice("202610230557"), None);
+    assert_eq!(SLOGIC16U3.firmware_advice("not a build time"), None);
     // What is no build time says nothing.
     for serial in ["", "2025", "PyZzCBfPPm6l", "2025121918550"] {
         assert!(!SLOGIC16U3.firmware_is_old(serial), "{serial}");

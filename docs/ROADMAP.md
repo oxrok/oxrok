@@ -928,6 +928,13 @@ oxrok/management.
   and calls it unreliable in current firmware; the competing upstream
   driver (sigrok pull request 299) drains with a 10 ms read and a
   deadline. Both say the same and no more.
+- `sipeed-slogic-analyzer` only warns of a firmware older than it is known
+  to work with, and the capture runs. Such a firmware was seen to run a
+  capture with the samplerate of the one before it, which the bytes'
+  rate of arrival shows (`mbps` against `exp_mbps`): a capture of more
+  than a few transfers whose rate is far from the one set could fail,
+  on any firmware. The threshold wants care: a short capture has no
+  rate to speak of, and a slow host looks the same as a slow analyzer.
 - `sipeed-slogic-analyzer` sends the threshold as the C driver does,
   `volts / 6.66 * 1024`. The vendor's web application measured another
   line on one 16U3, `volts = 0.005166 * count + 0.4318`
