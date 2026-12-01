@@ -3511,9 +3511,9 @@ dependencies = [
 
 [[package]]
 name = "oxrok"
-version = "0.3.0-alpha.2"
+version = "0.3.0-alpha.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e631d89c012124a14fe9f4706a41a4030f2c44e99fd563ab0d0cbbd871c5f461"
+checksum = "4ff185344f62e6b03cd4233d24f71ce11afe364cfb3daadceeffc90216f4a908"
 dependencies = [
  "aes",
  "async-hid",

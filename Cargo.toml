@@ -46,7 +46,7 @@ pollster = "1"
 log = { version = "0.4", features = ["std"] }
 # Pure Rust, with RustPython built in, so no C library and no Python
 # installation are needed.
-oxrok = { version = "=0.3.0-alpha.2", default-features = false, features = ["nusb", "rustpython"] }
+oxrok = { version = "=0.3.0-alpha.3", default-features = false, features = ["nusb", "rustpython"] }
 # The firmware registry: downloads what a device is missing over HTTPS
 # (ureq, rustls), or takes it from the vendor's software.
 oxrok-firmware-fetch = "0.2"
