@@ -242,7 +242,9 @@ fn limits(c: &Capture) -> (u64, u64) {
     let mut samples_max = if c.limit_samples > 0 { c.limit_samples } else { MAX_LIMIT_SAMPLES };
     if !c.external_clock {
         if c.limit_msec == 0 && c.limit_samples > 0 {
-            duration_max = c.limit_samples * 1000 / c.samplerate + 1;
+            // In 128 bits: a limit that stands for "forever" must not wrap.
+            let ms = u128::from(c.limit_samples) * 1000 / u128::from(c.samplerate) + 1;
+            duration_max = u64::try_from(ms).unwrap_or(u64::MAX);
         } else if c.limit_samples == 0 && c.limit_msec > 0 {
             samples_max = c.limit_msec * c.samplerate / 1000;
         }

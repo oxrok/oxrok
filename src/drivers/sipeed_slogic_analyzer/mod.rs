@@ -43,6 +43,10 @@
 //!   driver always picks itself (about 5 ms of samples, 2 MiB at most): on
 //!   one Mac, at the analyzer's full 400 MB/s, samples were lost where a
 //!   transfer ended, and far fewer with transfers of 64 MiB.
+//! - `continuous` can be set, where in C it only says that a capture
+//!   needs no limit: set, the capture runs until it is stopped and the
+//!   sample limit waits; a sample limit set after it ends that. It reads
+//!   true also with no sample limit, which is a capture without end too.
 //! - The transfers that wait to be made into packets are held to 512 MiB,
 //!   and a capture that passes it fails: the samples come faster than
 //!   their consumer takes them. The C core's queue has no bound.
@@ -88,7 +92,7 @@ static CLASSES: [DeviceClass; 1] = [DeviceClass::LogicAnalyzer];
 static SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 /// `devopts[]`, in its order, then what the C driver has not.
 static DEV_OPTIONS: [OptionDesc; 9] = [
-    OptionDesc::new(Key::Continuous, Access::NONE),
+    OptionDesc::new(Key::Continuous, Access::GET_SET),
     OptionDesc::new(Key::LimitSamples, Access::GET_SET),
     OptionDesc::new(Key::PatternMode, Access::GET_SET_LIST),
     OptionDesc::new(Key::Samplerate, Access::GET_SET_LIST),
@@ -198,6 +202,8 @@ fn read_serial(t: &mut dyn Transport) -> String {
 #[derive(Clone, Debug)]
 struct Settings {
     limit_samples: u64,
+    /// The capture runs until it is stopped, whatever the limit.
+    continuous: bool,
     samplerate: u64,
     /// The mode: how many channels are sampled.
     channels: u32,
@@ -208,6 +214,13 @@ struct Settings {
     threshold: (f64, f64),
     /// Bytes of a sample transfer; 0 for the C driver's choice.
     transfer_size: u64,
+}
+
+impl Settings {
+    /// The samples a capture ends at, 0 for one that runs until stopped.
+    fn limit(&self) -> u64 {
+        if self.continuous { 0 } else { self.limit_samples }
+    }
 }
 
 /// One analyzer.
@@ -262,6 +275,7 @@ impl SlogicDevice {
             groups: vec![ChannelGroup::new("LA", (0..all as usize).collect())],
             settings: Settings {
                 limit_samples: 0,
+                continuous: false,
                 samplerate: u64::MAX,
                 channels: all,
                 pattern: 0,
@@ -375,22 +389,24 @@ impl SlogicDevice {
             threshold: f64::midpoint(s.threshold.0, s.threshold.1),
             pattern: s.pattern,
         };
-        log::info!("Need {}x {}ch@{}MHz.", s.limit_samples, s.channels, s.samplerate / 1_000_000);
+        let limit = s.limit();
+        log::info!("Need {}x {}ch@{}MHz.", limit, s.channels, s.samplerate / 1_000_000);
         if self.model.max_rate(s.channels) == 0 || s.samplerate == 0 {
             log::error!("Failed to start the capture (-2).");
             return Err(Error::arg("the analyzer has no such mode"));
         }
-        let pretrigger = if spec.is_some() && s.limit_samples != 0 {
-            s.limit_samples * s.capture_ratio / 100
+        let pretrigger = if spec.is_some() && limit != 0 {
+            (u128::from(limit) * u128::from(s.capture_ratio) / 100) as u64
         } else {
             0
         };
-        let acc = Acc::new(s.channels, s.limit_samples, spec, pretrigger, self.model.first_drop);
+        let acc = Acc::new(s.channels, limit, spec, pretrigger, self.model.first_drop);
         let rate_bytes = s.samplerate * u64::from(s.channels) / 8;
         // Without a trigger a capture with a limit asks for its bytes and
         // no more.
-        let need_raw = if s.limit_samples != 0 && !acc.has_trigger() {
-            protocol::bytes_for_samples(s.channels, s.limit_samples) + self.model.first_drop as u64
+        let need_raw = if limit != 0 && !acc.has_trigger() {
+            protocol::bytes_for_samples(s.channels, limit)
+                .saturating_add(self.model.first_drop as u64)
         } else {
             0
         };
@@ -399,7 +415,7 @@ impl SlogicDevice {
         let capture = Capture {
             model: self.model,
             config,
-            limit: s.limit_samples,
+            limit,
             triggered: acc.has_trigger(),
             need_raw,
             size,
@@ -476,6 +492,7 @@ impl Device for SlogicDevice {
             Key::NumLogicChannels => Value::I32(s.channels as i32),
             Key::PatternMode => Value::Str(protocol::PATTERNS[s.pattern as usize].to_owned()),
             Key::LimitSamples => Value::U64(s.limit_samples),
+            Key::Continuous => Value::Bool(s.limit() == 0),
             Key::CaptureRatio => Value::U64(s.capture_ratio),
             Key::VoltageThreshold => Value::RangeF64(s.threshold.0, s.threshold.1),
             k if *k == TRANSFER_SIZE => Value::U64(s.transfer_size),
@@ -522,7 +539,12 @@ impl Device for SlogicDevice {
                 let mode = protocol::PATTERNS.iter().position(|p| *p == name).ok_or_else(bad)?;
                 self.settings.pattern = mode as u32;
             }
-            Key::LimitSamples => self.settings.limit_samples = value.as_u64().ok_or_else(bad)?,
+            Key::LimitSamples => {
+                self.settings.limit_samples = value.as_u64().ok_or_else(bad)?;
+                // The limit asked for last is the one that holds.
+                self.settings.continuous = false;
+            }
+            Key::Continuous => self.settings.continuous = value.as_bool().ok_or_else(bad)?,
             Key::CaptureRatio => {
                 let ratio = value.as_u64().ok_or_else(bad)?;
                 if ratio > 100 {

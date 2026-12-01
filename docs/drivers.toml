@@ -181,6 +181,7 @@ behaviour = [
   "Samples are taken from the analyzer at its pace whatever the output's: up to 512 MiB wait in memory for a slower output (a .sr file is written at about 80 MB/s), and a capture that needs more fails and says so. A lower samplerate, fewer channels or -O binary keeps up.",
   "A firmware older than the driver is known to work with (202610230557 on a SLogic16 U3, 202610150528 on a SLogic32 U3) gets a warning at the open, with the address of the vendor's update tool (https://slogic.sipeed.com/ota/index.html, in a browser) and of the firmware files: the serial number is the firmware's build time. A SLogic16 U3 with firmware of 2025-12 ran about one capture in nine with the settings of the capture before it.",
   "pattern selects the analyzer's two test patterns in place of the inputs.",
+  "continuous can be set: the capture then runs until it is stopped and the sample limit waits. A sample limit set after it ends that. It reads true also while no sample limit is set.",
   "transfer_size sets the size of the USB transfers of samples (0, the default, for about 5 ms of samples, 2 MiB at most). At the full 400 MB/s, transfer_size=64m took the samples lost on a Mac from about 30 gaps a second to none or one.",
 ]
 limits = [

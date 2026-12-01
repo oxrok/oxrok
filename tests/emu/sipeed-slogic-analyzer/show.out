@@ -6,7 +6,7 @@ sipeed-slogic-analyzer - (480M) SLogic16 U3 [S/N: 202610230648] with 16 channels
 Channel groups:
     LA: channels D0 D1 D2 D3 D4 D5 D6 D7 D8 D9 D10 D11 D12 D13 D14 D15
 Supported configuration options across all channel groups:
-    continuous: on, off
+    continuous: on (current), off
     limit_samples: 0 (current)
     pattern: Normal (current), USB connection test, Emulation
     samplerate - supported samplerates:

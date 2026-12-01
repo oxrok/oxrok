@@ -335,9 +335,11 @@ pub fn unit_size(channels: u32) -> usize {
     if channels <= 8 { 1 } else { channels as usize / 8 }
 }
 
-/// `slogic_bytes_for_samples()`: wire bytes that hold `samples`.
+/// `slogic_bytes_for_samples()`: wire bytes that hold `samples`. A limit
+/// too large for the count (a client's "forever") takes all there is.
 pub fn bytes_for_samples(channels: u32, samples: u64) -> u64 {
-    (samples * u64::from(channels)).div_ceil(8)
+    let bits = u128::from(samples) * u128::from(channels);
+    u64::try_from(bits.div_ceil(8)).unwrap_or(u64::MAX)
 }
 
 /// `pick_size()`: the transfer size for a stream of `rate_bytes` a
