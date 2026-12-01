@@ -1140,12 +1140,21 @@ impl LaApp {
         // The rates of the enabled channels; an answer to an older
         // selection is dropped.
         if let WorkerEvent::Rates { session, enabled, rates } = &ev {
+            let now = self.now();
             let s = self.session.iter_mut().chain(self.parked.iter_mut()).find(|s| s.id == *session);
-            if let (Some(s), Some(rates)) = (s, rates)
-                && s.rates_asked.as_ref() == Some(enabled)
-                && s.on_rates(rates.clone())
-            {
+            if !s.is_some_and(|s| s.on_rates_read(enabled, rates.clone(), now)) {
+                return;
+            }
+            // The rate changed: the settings of that session, which may
+            // be in the background by now.
+            if Some(*session) == current {
                 self.mark_settings_dirty();
+            } else {
+                let parked = std::mem::take(&mut self.parked);
+                if let Some(s) = parked.iter().find(|s| s.id == *session) {
+                    self.mark_settings_dirty_for(s);
+                }
+                self.parked = parked;
             }
             return;
         }
@@ -1891,17 +1900,16 @@ impl LaApp {
     /// Asks the device for its rates when the enabled channels changed:
     /// a device may sample faster with fewer of them.
     fn poll_rates(&mut self) {
+        let now = self.now();
         let Some(s) = self.session.as_mut() else { return };
-        if s.caps.is_none() || s.is_read_only() || s.state.is_busy() {
-            return;
+        if let Some(enabled) = s.rates_due(now) {
+            let session = s.id;
+            self.worker.send(WorkerCmd::ReadRates { session, enabled });
+        } else if let Some(at) = s.rates_retry_at
+            && at > now
+        {
+            self.ui.ctx.request_repaint_after(at - now);
         }
-        if s.rates_asked.as_ref() == Some(&s.settings.enabled) {
-            return;
-        }
-        let enabled = s.settings.enabled.clone();
-        s.rates_asked = Some(enabled.clone());
-        let session = s.id;
-        self.worker.send(WorkerCmd::ReadRates { session, enabled });
     }
 
     fn poll_pins(&mut self) {
