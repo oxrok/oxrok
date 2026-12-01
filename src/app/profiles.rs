@@ -6,8 +6,10 @@ use crate::core::probe::{DeviceKey, Match, ProbeProfile, select};
 use std::path::{Path, PathBuf};
 
 /// Built-in profiles (read-only).
-pub const BUILTIN: &[(&str, &str)] =
-    &[("intronix-logicport.json", include_str!("../../profiles/intronix-logicport.json"))];
+pub const BUILTIN: &[(&str, &str)] = &[
+    ("intronix-logicport.json", include_str!("../../profiles/intronix-logicport.json")),
+    ("sipeed-slogic16u3.json", include_str!("../../profiles/sipeed-slogic16u3.json")),
+];
 
 /// Where the active profile of a session comes from.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -139,7 +141,8 @@ impl ProfileStore {
 #[cfg(all(test, feature = "mock"))]
 mod tests {
     use super::*;
-    use crate::backend::{Backend, MockBackend};
+    use crate::backend::{Backend, ChannelInfo, MockBackend};
+    use crate::core::ChannelId;
 
     fn logicport() -> DeviceInfo {
         let mut d = MockBackend::seeded(1).scan_devices().remove(1);
@@ -161,6 +164,39 @@ mod tests {
             (clk2.wire.as_ref().unwrap().spec.as_str(), p.marker(clk2).unwrap().spec.as_str()),
             ("white", "green")
         );
+    }
+
+    /// An SLogic as the oxrok driver reports it: the link in the vendor,
+    /// every channel listed in any channel mode.
+    fn slogic(model: &str, vendor: &str, channels: usize) -> DeviceInfo {
+        let mut d = MockBackend::seeded(1).scan_devices().remove(1);
+        d.driver = "sipeed-slogic-analyzer".into();
+        d.vendor = vendor.into();
+        d.model = model.into();
+        d.channels = (0..channels)
+            .map(|i| ChannelInfo { id: ChannelId::digital(i as u16), device_name: format!("D{i}") })
+            .collect();
+        d
+    }
+
+    #[test]
+    fn builtin_slogic16u3_profile() {
+        let s = ProfileStore::load(None, &[]);
+        assert!(s.errors.is_empty(), "{:?}", s.errors);
+        for vendor in ["(5G)", "(480M)", ""] {
+            let (p, src) = s.select(&slogic("SLogic16 U3", vendor, 16)).unwrap();
+            assert_eq!((p.name.as_str(), src), ("Sipeed SLogic16 U3", ProfileSource::BuiltIn), "{vendor}");
+        }
+        let (p, _) = s.select(&slogic("SLogic16 U3", "(5G)", 16)).unwrap();
+        assert_eq!(p.channels.len(), 16);
+        for (ch, wire) in
+            [("D0", "green"), ("D1", "yellow"), ("D6", "yellow"), ("D7", "violet"), ("D8", "green"), ("D15", "violet")]
+        {
+            let c = p.channel(ch).unwrap();
+            assert_eq!(c.wire.as_ref().unwrap().spec, wire, "{ch}");
+            assert!(p.marker(c).is_none(), "{ch}: the leads have no markers");
+        }
+        assert!(s.select(&slogic("SLogic32 U3", "(5G)", 32)).is_none(), "not the SLogic32 U3");
     }
 
     #[test]
