@@ -919,7 +919,7 @@ mod tests {
             assert!(CONTINUOUS_LIMIT_SAMPLES.checked_mul(factor).is_some(), "x{factor}");
         }
         // Still more than a day at 1 GS/s.
-        assert!(CONTINUOUS_LIMIT_SAMPLES / 1_000_000_000 > 86_400);
+        const { assert!(CONTINUOUS_LIMIT_SAMPLES / 1_000_000_000 > 86_400) };
     }
 
     /// A firmware error outside a scan (a capture start) is a missing
