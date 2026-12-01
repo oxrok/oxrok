@@ -624,7 +624,12 @@ fn set_limit(dev: &mut dyn OxDevice, plan: &AcquisitionPlan, rate: u64) -> Resul
 }
 
 /// Sample limit used for Continuous mode on drivers without `continuous`.
-const CONTINUOUS_LIMIT_SAMPLES: u64 = 1 << 62;
+///
+/// Days of samples at any rate, and small enough for a driver's own sums
+/// with it (bytes for its channels, a percentage, milliseconds) to stay in
+/// a `u64`: with 2^62 the Sipeed SLogic's byte count wrapped to nothing
+/// and the capture ended after one transfer.
+const CONTINUOUS_LIMIT_SAMPLES: u64 = 1 << 48;
 
 /// Device-side compression, set either way: the setting persists.
 fn set_compression(dev: &mut dyn OxDevice, rle: bool) -> Result<(), BackendError> {
@@ -903,6 +908,18 @@ mod tests {
         let mut dev = Streams::new(false, false);
         set_limit(&mut dev, &AcquisitionPlan::new(AcquisitionLimit::Continuous), 1_000_000).unwrap();
         assert!(dev.continuous);
+    }
+
+    /// What drivers multiply their sample limit by must not wrap it: the
+    /// channels of a sample, a capture ratio in percent, the milliseconds
+    /// of a second.
+    #[test]
+    fn the_continuous_limit_leaves_room_for_a_drivers_sums() {
+        for factor in [64, 100, 1000] {
+            assert!(CONTINUOUS_LIMIT_SAMPLES.checked_mul(factor).is_some(), "x{factor}");
+        }
+        // Still more than a day at 1 GS/s.
+        assert!(CONTINUOUS_LIMIT_SAMPLES / 1_000_000_000 > 86_400);
     }
 
     /// A firmware error outside a scan (a capture start) is a missing
