@@ -125,6 +125,13 @@ pub trait Device: Send {
     fn apply(&mut self, cfg: &DeviceConfig) -> Result<AppliedConfig, BackendError>;
     fn start(&mut self, plan: AcquisitionPlan, sink: Box<dyn SampleSink>) -> Result<(), BackendError>;
     fn stop(&mut self) -> Result<(), BackendError>;
+    /// The sample rates of a capture of the `enabled` channels, on a
+    /// device whose rates follow them: fewer channels may sample faster
+    /// (Sipeed SLogic). `None` when they are not known now (a capture
+    /// runs); a device whose rates never change gives the same ones.
+    fn rates_for(&mut self, _enabled: &[ChannelId]) -> Option<Rates> {
+        Some(self.capabilities().samplerates.clone())
+    }
     /// The options with fresh values, for the read-only rows.
     fn read_options(&mut self) -> Vec<OptionGroup> {
         self.capabilities().options.clone()

@@ -1137,6 +1137,27 @@ impl LaApp {
             }
             return;
         }
+        // The rates of the enabled channels; an answer to an older
+        // selection is dropped.
+        if let WorkerEvent::Rates { session, enabled, rates } = &ev {
+            let now = self.now();
+            let s = self.session.iter_mut().chain(self.parked.iter_mut()).find(|s| s.id == *session);
+            if !s.is_some_and(|s| s.on_rates_read(enabled, rates.clone(), now)) {
+                return;
+            }
+            // The rate changed: the settings of that session, which may
+            // be in the background by now.
+            if Some(*session) == current {
+                self.mark_settings_dirty();
+            } else {
+                let parked = std::mem::take(&mut self.parked);
+                if let Some(s) = parked.iter().find(|s| s.id == *session) {
+                    self.mark_settings_dirty_for(s);
+                }
+                self.parked = parked;
+            }
+            return;
+        }
         // The read-only rows' values.
         if let WorkerEvent::Options { session, groups } = &ev {
             let s = self.session.iter_mut().chain(self.parked.iter_mut()).find(|s| s.id == *session);
@@ -1876,6 +1897,21 @@ impl LaApp {
         Duration::from_millis(self.settings.waveform.wire_status_interval_ms.clamp(20, 1000) as u64)
     }
 
+    /// Asks the device for its rates when the enabled channels changed:
+    /// a device may sample faster with fewer of them.
+    fn poll_rates(&mut self) {
+        let now = self.now();
+        let Some(s) = self.session.as_mut() else { return };
+        if let Some(enabled) = s.rates_due(now) {
+            let session = s.id;
+            self.worker.send(WorkerCmd::ReadRates { session, enabled });
+        } else if let Some(at) = s.rates_retry_at
+            && at > now
+        {
+            self.ui.ctx.request_repaint_after(at - now);
+        }
+    }
+
     fn poll_pins(&mut self) {
         let now = self.now();
         let every = self.wire_status_interval();
@@ -2014,6 +2050,7 @@ impl eframe::App for LaApp {
         self.intercept_quit(&ctx);
         self.drain_events();
         self.poll_devices();
+        self.poll_rates();
         self.poll_pins();
         self.poll_capture();
         self.sync_analyzer_pause();

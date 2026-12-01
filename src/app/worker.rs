@@ -32,6 +32,11 @@ pub enum WorkerCmd {
     ReadOptions {
         session: SessionId,
     },
+    /// The sample rates with these channels enabled.
+    ReadRates {
+        session: SessionId,
+        enabled: Vec<crate::core::ChannelId>,
+    },
     /// The live pins.
     ReadPins {
         session: SessionId,
@@ -70,6 +75,13 @@ pub enum WorkerEvent {
     Options {
         session: SessionId,
         groups: Vec<crate::backend::OptionGroup>,
+    },
+    /// The rates asked for with `enabled`; `None` when the device could
+    /// not say.
+    Rates {
+        session: SessionId,
+        enabled: Vec<crate::core::ChannelId>,
+        rates: Option<crate::backend::Rates>,
     },
     /// `took`: how long the read kept the worker busy (back-off).
     Pins {
@@ -163,6 +175,10 @@ impl Worker {
                         WorkerCmd::ReadOptions { session } => {
                             w.device(session).map(|d| WorkerEvent::Options { session, groups: d.read_options() })
                         }
+                        WorkerCmd::ReadRates { session, enabled } => w.device(session).map(|d| {
+                            let rates = d.rates_for(&enabled);
+                            WorkerEvent::Rates { session, enabled, rates }
+                        }),
                         WorkerCmd::ReadPins { session, config } => {
                             let t0 = std::time::Instant::now();
                             let result = match w.device(session) {

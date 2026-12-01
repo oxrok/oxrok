@@ -23,6 +23,8 @@ pub const ROW_SNAP: f32 = 5.0;
 pub const DEFAULT_TIME_SCALE: f64 = 1.0;
 /// Channels enabled per type on a new device.
 const DEFAULT_ENABLED_PER_TYPE: usize = 2;
+/// How long a device that could not say its rates is left alone.
+pub const RATES_RETRY: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// A Repeat run.
 #[derive(Clone, Debug, Default)]
@@ -123,6 +125,11 @@ pub struct Session {
     /// Wire Status: on, the last pins read, a read in flight and
     /// when the last one ended.
     pub wire_status: bool,
+    /// The enabled channels the device's rates were last asked for: the
+    /// rate menu follows them where the device's rates do.
+    pub rates_asked: Option<Vec<ChannelId>>,
+    /// The device could not say its rates: not asked again before this.
+    pub rates_retry_at: Option<std::time::Duration>,
     pub pins: Option<LivePins>,
     pub pins_pending: bool,
     pub pins_read_at: Option<std::time::Duration>,
@@ -247,6 +254,8 @@ impl Session {
             rows,
             buses: Vec::new(),
             wire_status: false,
+            rates_asked: None,
+            rates_retry_at: None,
             pins: None,
             pins_pending: false,
             pins_read_at: None,
@@ -367,6 +376,9 @@ impl Session {
             self.settings.mode = crate::core::capture::CaptureMode::Timed;
         }
         self.caps = Some(caps);
+        // The device opens with its own channels enabled, not ours.
+        self.rates_asked = None;
+        self.rates_retry_at = None;
         let rates = self.rates();
         if !rates.contains(&self.settings.sample_rate)
             && let Some(r) = default_sample_rate(&rates)
@@ -393,6 +405,57 @@ impl Session {
             values.retain(|id, _| known(scope, id));
         }
         self.settings.device_options.retain(|_, v| !v.is_empty());
+    }
+
+    /// The enabled channels to ask the device's rates for, when they are
+    /// not the ones last asked for and the device can be asked now.
+    pub fn rates_due(&mut self, now: std::time::Duration) -> Option<Vec<ChannelId>> {
+        if self.caps.is_none() || self.is_read_only() || self.state.is_busy() {
+            return None;
+        }
+        if self.rates_asked.as_ref() == Some(&self.settings.enabled) || self.rates_retry_at.is_some_and(|t| now < t) {
+            return None;
+        }
+        self.rates_retry_at = None;
+        self.rates_asked = Some(self.settings.enabled.clone());
+        self.rates_asked.clone()
+    }
+
+    /// The answer to [`Session::rates_due`]; true when the rate changed.
+    /// One to a selection that is no longer the enabled channels is
+    /// dropped: its rates could take a rate the present channels have.
+    /// With no rates (the device could not say: it captures for another
+    /// session) the same channels are asked for again, after a while.
+    pub fn on_rates_read(&mut self, enabled: &[ChannelId], rates: Option<Rates>, now: std::time::Duration) -> bool {
+        if self.rates_asked.as_deref() != Some(enabled) {
+            return false;
+        }
+        let Some(rates) = rates else {
+            self.rates_asked = None;
+            self.rates_retry_at = Some(now + RATES_RETRY);
+            return false;
+        };
+        self.settings.enabled == enabled && self.on_rates(rates)
+    }
+
+    /// The device's rates for the enabled channels came. A rate they no
+    /// longer have gives way to the next one below it; true when it did.
+    pub fn on_rates(&mut self, rates: Rates) -> bool {
+        let Some(caps) = self.caps.as_mut() else { return false };
+        caps.samplerates = rates;
+        let rates = self.rates();
+        let rate = self.settings.sample_rate;
+        if rates.is_empty() || rates.contains(&rate) {
+            return false;
+        }
+        let below = rates.iter().copied().filter(|r| *r < rate).max();
+        match below.or_else(|| rates.iter().copied().min()) {
+            Some(r) => {
+                self.settings.sample_rate = r;
+                true
+            }
+            None => false,
+        }
     }
 
     /// An option's value for the next capture.
@@ -1024,6 +1087,76 @@ mod tests {
         s.remove_bus(0);
         assert!(s.buses.is_empty());
         assert_eq!(idents(&s)[..7], ["D4", "D5", "D1", "D2", "D3", "D7", "D0"]);
+    }
+
+    #[test]
+    fn the_rate_follows_the_rates_of_the_enabled_channels() {
+        let b = MockBackend::seeded(1);
+        let dev = b.open(&mock16().id).unwrap();
+        let mut s = Session::new(0, mock16(), None, 1000.0);
+        s.on_opened(dev.capabilities().clone());
+        // More rates: the one chosen stays.
+        assert!(!s.on_rates(Rates::List(vec![1_000_000, 8_000_000, 400_000_000, 800_000_000])));
+        assert_eq!(s.settings.sample_rate, 8_000_000);
+        assert_eq!(s.rates().first(), Some(&800_000_000));
+        // A rate that is gone gives way to the next one below.
+        s.settings.sample_rate = 800_000_000;
+        assert!(s.on_rates(Rates::List(vec![1_000_000, 100_000_000, 200_000_000])));
+        assert_eq!(s.settings.sample_rate, 200_000_000);
+        // None below: the lowest there is.
+        s.settings.sample_rate = 500_000;
+        assert!(s.on_rates(Rates::List(vec![1_000_000, 100_000_000])));
+        assert_eq!(s.settings.sample_rate, 1_000_000);
+        // A device reopened is asked again.
+        s.rates_asked = Some(Vec::new());
+        s.on_opened(dev.capabilities().clone());
+        assert_eq!(s.rates_asked, None);
+    }
+
+    #[test]
+    fn rates_are_asked_once_for_a_selection_and_old_answers_dropped() {
+        let d = ChannelId::digital;
+        let ms = std::time::Duration::from_millis;
+        let b = MockBackend::seeded(1);
+        let dev = b.open(&mock16().id).unwrap();
+        let mut s = Session::new(0, mock16(), None, 1000.0);
+        // Not before the device is open.
+        assert_eq!(s.rates_due(ms(0)), None);
+        s.on_opened(dev.capabilities().clone());
+        let wide: Vec<ChannelId> = (0..16).map(d).collect();
+        let narrow = vec![d(0), d(1)];
+        let slow = Rates::List(vec![8_000_000, 200_000_000]);
+        let fast = Rates::List(vec![8_000_000, 200_000_000, 800_000_000]);
+        // Once for a selection.
+        s.settings.enabled = narrow.clone();
+        assert_eq!(s.rates_due(ms(0)), Some(narrow.clone()));
+        assert_eq!(s.rates_due(ms(1)), None);
+        assert!(!s.on_rates_read(&narrow, Some(fast.clone()), ms(2)));
+        s.settings.sample_rate = 800_000_000;
+        // All the channels, and back to two before the answer: the answer
+        // for all of them must not take the 800 MS/s that two have.
+        s.settings.enabled = wide.clone();
+        assert_eq!(s.rates_due(ms(3)), Some(wide.clone()));
+        s.settings.enabled = narrow.clone();
+        assert!(!s.on_rates_read(&wide, Some(slow.clone()), ms(4)));
+        assert_eq!(s.settings.sample_rate, 800_000_000);
+        assert_eq!(s.rates_due(ms(5)), Some(narrow.clone()));
+        // An answer to a selection asked before the last one is dropped too.
+        assert!(!s.on_rates_read(&wide, Some(slow.clone()), ms(6)));
+        assert!(!s.on_rates_read(&narrow, Some(fast), ms(7)));
+        assert_eq!(s.settings.sample_rate, 800_000_000);
+        // The device could not say: asked again, but not at once.
+        s.settings.enabled = wide.clone();
+        assert_eq!(s.rates_due(ms(10)), Some(wide.clone()));
+        assert!(!s.on_rates_read(&wide, None, ms(11)));
+        assert_eq!(s.rates_due(ms(12)), None);
+        assert_eq!(s.rates_due(ms(11) + RATES_RETRY), Some(wide.clone()));
+        assert!(s.on_rates_read(&wide, Some(slow), ms(2000)));
+        assert_eq!(s.settings.sample_rate, 200_000_000);
+        // Not while a capture runs.
+        s.settings.enabled = narrow;
+        s.state = CaptureState::Recording;
+        assert_eq!(s.rates_due(ms(3000)), None);
     }
 
     #[test]

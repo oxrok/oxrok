@@ -493,6 +493,23 @@ impl crate::backend::Device for OxrokDevice {
         Ok(AppliedConfig { enabled, sample_rate, threshold, options, rejected })
     }
 
+    /// The channels are enabled as a capture would, and the rates listed
+    /// again: a driver lists those of its settings.
+    fn rates_for(&mut self, enabled: &[ChannelId]) -> Option<crate::backend::Rates> {
+        self.reap();
+        if self.acquisition.is_some() {
+            return None;
+        }
+        let channels = self.channels.clone();
+        let dev = self.dev().ok()?;
+        for (id, pos) in &channels {
+            dev.enable_channel(*pos, enabled.contains(id)).ok()?;
+        }
+        let rates = caps::samplerates(dev.as_ref());
+        self.caps.samplerates = rates.clone();
+        Some(rates)
+    }
+
     fn start(&mut self, plan: AcquisitionPlan, sink: Box<dyn SampleSink>) -> Result<(), BackendError> {
         self.reap();
         if self.acquisition.is_some() {
