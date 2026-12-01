@@ -1,6 +1,6 @@
 [package]
 name = "oxrok-ui"
-version = "0.3.0-alpha.2"
+version = "0.3.0-alpha.3"
 edition = "2024"
 rust-version = "1.95"
 # Decided 2026-10-19: GPL-3.0-or-later, matching the sigrok stack it ports.
