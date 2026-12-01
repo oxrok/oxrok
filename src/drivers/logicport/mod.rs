@@ -900,9 +900,13 @@ impl FillLimits {
         let mut prefill = None;
         let mut postfill = Duration::ZERO;
         if p.rle && !p.external_clock && limit_samples > 0 {
-            let pre = limit_samples * p.capture_ratio / 100;
+            // In 128 bits: a limit that stands for "forever" must not wrap.
+            let pre = (u128::from(limit_samples) * u128::from(p.capture_ratio) / 100) as u64;
             let post = limit_samples - pre;
-            let us = |n: u64| Duration::from_micros((n * 1_000_000 / p.rate.samplerate).max(1));
+            let us = |n: u64| {
+                let us = u128::from(n) * 1_000_000 / u128::from(p.rate.samplerate);
+                Duration::from_micros(u64::try_from(us).unwrap_or(u64::MAX).max(1))
+            };
             prefill = Some(us(pre));
             postfill = us(post);
         }

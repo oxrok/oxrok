@@ -976,6 +976,9 @@ fn transfers_are_sized_as_the_c_drivers() {
     assert_eq!(protocol::xfer_timeout(5, 15), Duration::from_millis(110));
     assert_eq!(protocol::bytes_for_samples(4, 1001), 501);
     assert_eq!(protocol::bytes_for_samples(16, 1000), 2000);
+    // A limit that stands for "forever" does not wrap to a short capture.
+    assert_eq!(protocol::bytes_for_samples(4, 1 << 62), 1 << 61);
+    assert_eq!(protocol::bytes_for_samples(16, u64::MAX), u64::MAX);
     assert_eq!(protocol::unit_size(4), 1);
     assert_eq!(protocol::unit_size(32), 4);
     // 1.7 V, 0 and the 6 V a threshold is held to.
@@ -1142,6 +1145,61 @@ fn samples_that_come_faster_than_they_are_taken_fail_the_capture() {
     let packets = capture(&mut dev);
     assert_eq!(failure(&packets), None);
     assert_eq!(samples(&packets).0.len(), 2_000_000);
+}
+
+#[test]
+fn continuous_runs_past_the_limit_until_a_limit_is_set() {
+    let (mut dev, state) = open_16u3();
+    let continuous = |dev: &SlogicDevice| dev.get(&Key::Continuous, None).unwrap();
+    // No limit yet: a capture would not end.
+    assert_eq!(continuous(&dev), Value::Bool(true));
+    set(&mut dev, Key::LimitSamples, Value::U64(10)).unwrap();
+    assert_eq!(continuous(&dev), Value::Bool(false));
+    // Continuous: the limit waits, and the capture runs until the stop.
+    set(&mut dev, Key::Continuous, Value::Bool(true)).unwrap();
+    assert_eq!(continuous(&dev), Value::Bool(true));
+    assert_eq!(dev.get(&Key::LimitSamples, None).unwrap(), Value::U64(10));
+    let (tx, rx) = std::sync::mpsc::sync_channel(1 << 16);
+    dev.start(PacketSink::new(tx, 0)).unwrap();
+    let mut seen = 0;
+    while seen < 100 {
+        match rx.recv_timeout(Duration::from_secs(20)).unwrap().1 {
+            Packet::Logic(l) => seen += l.data.len() / l.unit_size,
+            Packet::End | Packet::Failed(_) => panic!("the capture ended at {seen} samples"),
+            _ => {}
+        }
+    }
+    dev.stop().unwrap();
+    // Off, the limit holds again; and a limit set ends it too.
+    set(&mut dev, Key::Continuous, Value::Bool(false)).unwrap();
+    state.lock().unwrap().endless = Some(0);
+    assert_eq!(samples(&capture(&mut dev)).0.len(), 10);
+    set(&mut dev, Key::Continuous, Value::Bool(true)).unwrap();
+    set(&mut dev, Key::LimitSamples, Value::U64(20)).unwrap();
+    assert_eq!(continuous(&dev), Value::Bool(false));
+    state.lock().unwrap().endless = Some(0);
+    assert_eq!(samples(&capture(&mut dev)).0.len(), 20);
+    assert!(set(&mut dev, Key::Continuous, Value::U64(1)).is_err());
+}
+
+#[test]
+fn a_limit_that_stands_for_forever_is_not_a_short_capture() {
+    // 2^62 samples of 4 channels are 2^64 bits: the count of their bytes
+    // once wrapped to none, and the capture ended after one transfer.
+    let (mut dev, _state) = open_16u3();
+    set(&mut dev, Key::NumLogicChannels, Value::I32(4)).unwrap();
+    set(&mut dev, Key::LimitSamples, Value::U64(1 << 62)).unwrap();
+    let (tx, rx) = std::sync::mpsc::sync_channel(1 << 16);
+    dev.start(PacketSink::new(tx, 0)).unwrap();
+    let mut seen = 0;
+    while seen < 200_000 {
+        match rx.recv_timeout(Duration::from_secs(20)).unwrap().1 {
+            Packet::Logic(l) => seen += l.data.len() / l.unit_size,
+            Packet::End | Packet::Failed(_) => panic!("the capture ended at {seen} samples"),
+            _ => {}
+        }
+    }
+    dev.stop().unwrap();
 }
 
 #[test]

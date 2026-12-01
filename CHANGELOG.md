@@ -6,6 +6,23 @@ release may change the library API.
 
 ## [Unreleased]
 
+### Added
+
+- `sipeed-slogic-analyzer`: `continuous` can be set. Set, a capture runs
+  until it is stopped whatever the sample limit; a sample limit set after
+  it ends that. A client that offers a continuous mode through the key
+  (oxrok-ui) now uses it on a SLogic.
+
+### Fixed
+
+- `sipeed-slogic-analyzer`: a sample limit large enough for the count of
+  its bytes to pass 64 bits (2^62 samples with 4 channels, which oxrok-ui
+  sets for a continuous capture) no longer ends the capture after one
+  transfer with "the capture ended with 65528 of 4611686018427387904
+  samples". The pre-trigger share of such a limit no longer wraps either.
+- `intronix-logicport`, `sysclk-lwla`: the pre-trigger share and the
+  duration of a very large sample limit no longer wrap.
+
 ## [0.3.0-alpha.3] - 2026-11-30
 
 The third pre-release of 0.3.0, four days after the second. It brings one
