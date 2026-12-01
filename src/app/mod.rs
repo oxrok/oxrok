@@ -1137,6 +1137,18 @@ impl LaApp {
             }
             return;
         }
+        // The rates of the enabled channels; an answer to an older
+        // selection is dropped.
+        if let WorkerEvent::Rates { session, enabled, rates } = &ev {
+            let s = self.session.iter_mut().chain(self.parked.iter_mut()).find(|s| s.id == *session);
+            if let (Some(s), Some(rates)) = (s, rates)
+                && s.rates_asked.as_ref() == Some(enabled)
+                && s.on_rates(rates.clone())
+            {
+                self.mark_settings_dirty();
+            }
+            return;
+        }
         // The read-only rows' values.
         if let WorkerEvent::Options { session, groups } = &ev {
             let s = self.session.iter_mut().chain(self.parked.iter_mut()).find(|s| s.id == *session);
@@ -1876,6 +1888,22 @@ impl LaApp {
         Duration::from_millis(self.settings.waveform.wire_status_interval_ms.clamp(20, 1000) as u64)
     }
 
+    /// Asks the device for its rates when the enabled channels changed:
+    /// a device may sample faster with fewer of them.
+    fn poll_rates(&mut self) {
+        let Some(s) = self.session.as_mut() else { return };
+        if s.caps.is_none() || s.is_read_only() || s.state.is_busy() {
+            return;
+        }
+        if s.rates_asked.as_ref() == Some(&s.settings.enabled) {
+            return;
+        }
+        let enabled = s.settings.enabled.clone();
+        s.rates_asked = Some(enabled.clone());
+        let session = s.id;
+        self.worker.send(WorkerCmd::ReadRates { session, enabled });
+    }
+
     fn poll_pins(&mut self) {
         let now = self.now();
         let every = self.wire_status_interval();
@@ -2014,6 +2042,7 @@ impl eframe::App for LaApp {
         self.intercept_quit(&ctx);
         self.drain_events();
         self.poll_devices();
+        self.poll_rates();
         self.poll_pins();
         self.poll_capture();
         self.sync_analyzer_pause();
