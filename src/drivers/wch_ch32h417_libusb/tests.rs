@@ -21,17 +21,33 @@ struct BoardState {
     params_status: u8,
     /// What the sample stream gives, in order; then silence.
     transfers: VecDeque<Result<Vec<u8>>>,
+    /// Interface 0 is claimed through one of the board's handles: a claim
+    /// through another fails busy, as the host's would, until that
+    /// handle releases it or is dropped.
+    claimed: bool,
 }
 
+/// One open handle of the board.
 struct Board {
     info: UsbDeviceInfo,
     serial: &'static str,
     bcd_usb: u16,
     state: Arc<Mutex<BoardState>>,
+    /// This handle holds the claim.
+    holds: bool,
 }
 
 fn board(serial: &'static str, bcd_usb: u16) -> (Box<dyn Transport>, Arc<Mutex<BoardState>>) {
     let state = Arc::new(Mutex::new(BoardState { key: Some(7), ..BoardState::default() }));
+    (handle(serial, bcd_usb, &state), state)
+}
+
+/// Another handle of the board whose state is `state`.
+fn handle(
+    serial: &'static str,
+    bcd_usb: u16,
+    state: &Arc<Mutex<BoardState>>,
+) -> Box<dyn Transport> {
     let info = UsbDeviceInfo {
         vendor_id: ID.vendor,
         product_id: ID.product,
@@ -40,7 +56,15 @@ fn board(serial: &'static str, bcd_usb: u16) -> (Box<dyn Transport>, Arc<Mutex<B
         ports: vec![1, 4],
         ..UsbDeviceInfo::default()
     };
-    (Box::new(Board { info, serial, bcd_usb, state: Arc::clone(&state) }), state)
+    Box::new(Board { info, serial, bcd_usb, state: Arc::clone(state), holds: false })
+}
+
+impl Drop for Board {
+    fn drop(&mut self) {
+        if self.holds {
+            self.state.lock().unwrap().claimed = false;
+        }
+    }
 }
 
 /// The transfers since the last call.
@@ -62,10 +86,19 @@ impl Transport for Board {
         Ok(self.bcd_usb)
     }
     fn claim_interface(&mut self, interface: u8) -> Result<()> {
-        self.state.lock().unwrap().log.push(format!("claim {interface}"));
+        let mut s = self.state.lock().unwrap();
+        s.log.push(format!("claim {interface}"));
+        if s.claimed && !self.holds {
+            return Err(Error::Busy);
+        }
+        s.claimed = true;
+        self.holds = true;
         Ok(())
     }
     fn release_interface(&mut self, _interface: u8) -> Result<()> {
+        if std::mem::take(&mut self.holds) {
+            self.state.lock().unwrap().claimed = false;
+        }
         Ok(())
     }
     fn reset(&mut self) -> Result<()> {
@@ -223,10 +256,11 @@ fn rising(channel: usize) -> Trigger {
 }
 
 #[test]
-fn the_scan_reads_the_serial_claims_and_drains() {
+fn the_scan_reads_the_serial_and_claims_nothing() {
     let (t, state) = board("B5E339E33906", 0x0300);
     let dev = Ch32h417Device::from_transport(t).unwrap();
-    assert_eq!(taken(&state), ["string 0x0300", "string 0x0303", "claim 0", "answer none"]);
+    assert_eq!(taken(&state), ["string 0x0300", "string 0x0303"]);
+    assert!(!state.lock().unwrap().claimed);
     let info = dev.info();
     assert_eq!(
         (info.vendor.as_str(), info.model.as_str(), info.serial.as_str()),
@@ -235,6 +269,34 @@ fn the_scan_reads_the_serial_claims_and_drains() {
     assert_eq!(info.conn.as_deref(), Some("usb/3-1.4"));
     assert_eq!(dev.channels().len(), 16);
     assert_eq!(dev.channel_groups().len(), 1);
+}
+
+/// A frontend keeps the devices a scan gave while it scans again: the
+/// second scan must find the board too, and keep nothing of it either.
+/// A scan that kept the interface claimed made the second one fail busy,
+/// and the board dropped out of oxrok-ui's list every other scan.
+#[test]
+fn a_rescan_while_a_scanned_device_lives_finds_the_board_again() {
+    let (t, state) = board("b5e339e33906", 0x0300);
+    let info = t.info().clone();
+    drop(t);
+    let scan = || scan_on(None, vec![info.clone()], |_| Ok(handle("b5e339e33906", 0x0300, &state)));
+    let first = scan();
+    assert_eq!(first.len(), 1);
+    assert!(!state.lock().unwrap().claimed, "the scan left the board claimed");
+    assert_eq!(Arc::strong_count(&state), 1, "the scanned device holds a handle of the board");
+    let second = scan();
+    assert_eq!(second.len(), 1, "a rescan with the first device alive lost the board");
+    assert_eq!(first[0].info().serial, second[0].info().serial);
+    assert_eq!(taken(&state), ["string 0x0300", "string 0x0303", "string 0x0300", "string 0x0303"]);
+    // While one is open, a scan still lists the board, from its strings.
+    let mut opened =
+        Ch32h417Device::from_transport(handle("b5e339e33906", 0x0300, &state)).unwrap();
+    opened.open().unwrap();
+    assert!(state.lock().unwrap().claimed);
+    assert_eq!(scan().len(), 1);
+    opened.close().unwrap();
+    assert!(!state.lock().unwrap().claimed, "the close left the board claimed");
 }
 
 #[test]
@@ -281,7 +343,8 @@ fn the_open_takes_the_links_rates_and_the_key_count() {
     let mut dev = Ch32h417Device::from_transport(t).unwrap();
     taken(&state);
     dev.open().unwrap();
-    assert_eq!(taken(&state), ["a4", "answer b4"]);
+    // The open claims and drains, then asks for the key count.
+    assert_eq!(taken(&state), ["claim 0", "answer none", "a4", "answer b4"]);
     assert_eq!(dev.get(&Key::Samplerate, None).unwrap(), Value::U64(200_000_000));
     assert_eq!(dev.get(&USB_VERSION, None).unwrap(), Value::U64(3));
     assert_eq!(

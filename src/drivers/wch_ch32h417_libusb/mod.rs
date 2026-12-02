@@ -38,6 +38,10 @@
 //!   raw ADC bytes and sends the samples before it as logic.
 //! - ADC samples belong to the input `adc_channel` selects. The C driver
 //!   sends one sample for each enabled analog channel's two.
+//! - The scan reads the serial number and closes the board again; the
+//!   open claims interface 0. The C driver's scan claims it and keeps the
+//!   handle until the close, so a frontend's rescan while the board is
+//!   listed fails to claim it and the board drops out of the list.
 
 #![forbid(unsafe_code)]
 
@@ -208,31 +212,45 @@ impl Driver for Ch32h417Driver {
                 other => return Err(Error::UnknownKey(other.id().to_owned())),
             }
         }
-        let mut devices: Vec<Box<dyn Device>> = Vec::new();
-        for info in crate::usb::find_devices(&[ID])? {
-            if let Some(c) = &conn
-                && !conn_matches(c, &info)
-            {
+        Ok(scan_on(conn.as_deref(), crate::usb::find_devices(&[ID])?, crate::usb::open))
+    }
+}
+
+/// The scan of the boards `found`, each opened with `open` for its serial
+/// number and closed again: nothing stays claimed or open, so a rescan
+/// while a scanned device is kept finds the board again.
+fn scan_on(
+    conn: Option<&str>,
+    found: Vec<UsbDeviceInfo>,
+    mut open: impl FnMut(&UsbDeviceInfo) -> Result<Box<dyn Transport>>,
+) -> Vec<Box<dyn Device>> {
+    let mut devices: Vec<Box<dyn Device>> = Vec::new();
+    for info in found {
+        if let Some(c) = conn
+            && !conn_matches(c, &info)
+        {
+            continue;
+        }
+        let mut t = match open(&info) {
+            Ok(t) => t,
+            Err(e) => {
+                log::debug!("Failed to open device on {}: {e}", info.conn());
                 continue;
             }
-            let t = match crate::usb::open(&info) {
-                Ok(t) => t,
-                Err(e) => {
-                    log::debug!("Failed to open device on {}: {e}", info.conn());
-                    continue;
-                }
-            };
-            match Ch32h417Device::from_transport(t) {
-                Ok(dev) => {
-                    log::info!("Found CH32H417 device, connection id '{}'", connection_id(&info));
-                    devices.push(Box::new(dev));
-                }
-                Err(e) => log::debug!("Device on {}: {e}", info.conn()),
+        };
+        match Ch32h417Device::probe(t.as_mut()) {
+            Ok(mut dev) => {
+                // The listed device, which the open can open again (a
+                // replay's transport knows no handle).
+                dev.usb = info.clone();
+                log::info!("Found CH32H417 device, connection id '{}'", connection_id(&info));
+                devices.push(Box::new(dev));
             }
+            Err(e) => log::debug!("Device on {}: {e}", info.conn()),
         }
-        log::info!("Found {} CH32H417 device(s)", devices.len());
-        Ok(devices)
     }
+    log::info!("Found {} CH32H417 device(s)", devices.len());
+    devices
 }
 
 /// The id the C driver gives a device (`usb_get_port_path()`):
@@ -303,8 +321,10 @@ pub struct Ch32h417Device {
     /// The link is USB 2: `bcdUSB` below 3.00, learnt at the open.
     usb2: bool,
     trigger: Option<Trigger>,
-    /// The link the scan left claimed, until the open takes it.
-    pending: Option<Link>,
+    /// The transport [`Ch32h417Device::from_transport`] was given, not
+    /// claimed, until the open takes it. A scanned device has none: its
+    /// open opens the board again.
+    pending: Option<Box<dyn Transport>>,
     /// The open link; an acquisition holds it while it runs.
     link: Arc<Mutex<Option<Link>>>,
     link_stop_reason: Arc<AtomicU64>,
@@ -331,22 +351,31 @@ fn set_up(mut t: Box<dyn Transport>) -> Result<Link> {
 }
 
 impl Ch32h417Device {
-    /// A device on an open transport, as the scan makes one: the serial
-    /// number read and matched to a board, the interface claimed, the
-    /// answer endpoint drained. Also for a replayed recording.
+    /// A device on an open transport: the serial number read and matched
+    /// to a board, nothing claimed; the open claims the interface and
+    /// drains the answer endpoint on this transport. For a replayed
+    /// recording, and the tests.
     pub fn from_transport(mut transport: Box<dyn Transport>) -> Result<Self> {
+        let mut dev = Self::probe(transport.as_mut())?;
+        dev.pending = Some(transport);
+        Ok(dev)
+    }
+
+    /// A device as the scan makes one: the serial number read through
+    /// `transport` and matched to a board, nothing claimed, and nothing
+    /// kept of the transport, which the caller drops.
+    fn probe(transport: &mut dyn Transport) -> Result<Self> {
         let usb = transport.info().clone();
         if usb.id() != ID {
             return Err(Error::arg("not a CH32H417 logic analyzer"));
         }
-        let serial = read_serial(transport.as_mut());
+        let serial = read_serial(transport);
         log::debug!("USB serial: {serial}");
         let Some(profile) = Profile::of_serial(&serial) else {
             return Err(Error::Arg(format!(
                 "serial number '{serial}' is of no board the driver knows"
             )));
         };
-        let link = set_up(transport)?;
         let mut channels: Vec<Channel> = (0..LOGIC_CHANNELS).map(Channel::logic).collect();
         let mut groups = vec![ChannelGroup::new("Logic", (0..LOGIC_CHANNELS).collect())];
         if profile.adc {
@@ -385,7 +414,7 @@ impl Ch32h417Device {
             },
             usb2: false,
             trigger: None,
-            pending: Some(link),
+            pending: None,
             link: Arc::new(Mutex::new(None)),
             link_stop_reason: Arc::new(AtomicU64::new(LINK_STOP_NONE)),
             version: Mutex::new(0),
@@ -729,16 +758,17 @@ impl Device for Ch32h417Device {
         })
     }
 
-    /// `dev_open()`: the link the scan left, or the device opened again;
-    /// the rates of the link it is on, the fastest of them selected; and
-    /// the key count as it stands.
+    /// `dev_open()`: the board opened again (or the transport
+    /// `from_transport` was given), interface 0 claimed and the answer
+    /// endpoint drained; the rates of the link it is on, the fastest of
+    /// them selected; and the key count as it stands.
     fn open(&mut self) -> Result<()> {
         if self.link.lock().expect("link lock").is_some() {
             return Ok(());
         }
         let mut link = match self.pending.take() {
-            Some(link) => link,
-            None => set_up(crate::usb::open(&self.usb)?).inspect_err(|_| {
+            Some(t) => set_up(t)?,
+            None => crate::usb::open(&self.usb).and_then(set_up).inspect_err(|_| {
                 log::error!("Failed to open device on {}", self.usb.conn());
             })?,
         };

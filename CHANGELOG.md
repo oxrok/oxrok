@@ -22,6 +22,15 @@ release may change the library API.
   samples". The pre-trigger share of such a limit no longer wraps either.
 - `intronix-logicport`, `sysclk-lwla`: the pre-trigger share and the
   duration of a very large sample limit no longer wrap.
+- `wch-ch32h417-libusb`: the WeAct Studio Logic Analyzer V2 no longer
+  drops out of oxrok-ui's device list every other scan while it is
+  plugged in. The scan kept interface 0 claimed in the device it
+  returned, so a rescan with that device still listed could not claim
+  it and found nothing. The scan now reads the serial number and closes
+  the board again, and the open claims it. The C driver keeps the claim
+  from its scan.
+- `sipeed-slogic-analyzer`: the scan no longer keeps the analyzer open
+  in the device it returns; the open opens it again.
 
 ## [0.3.0-alpha.3] - 2026-11-30
 

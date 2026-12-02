@@ -499,6 +499,16 @@ The models are plain Rust with no I/O for this reason; see
 
 ### Harness and CI
 
+- No check runs a driver's scan twice in one process, which is what a
+  frontend does (oxrok-ui every 2 s, the MCP server's `scan`) and what
+  showed the WeAct V2's held claim (AGENTS.md, "Driver scans"). One
+  run of the MCP server per emulated model, calling `scan` twice with
+  the first scan's devices kept, would catch a held claim or serial
+  port in every driver with a model, as far as the emulator's devices
+  refuse a second claim as hardware does (not checked yet). The unit tests of
+  `wch-ch32h417-libusb` and `sipeed-slogic-analyzer` check it for those
+  two only.
+
 - The trigger benchmark (`examples/trigger_bench.rs`) runs by hand
   only: shared runners are too noisy for a throughput floor. A quiet
   runner, or a ratio against a baseline loop measured in the same run,
@@ -945,6 +955,24 @@ oxrok/management.
   differs there too.
 
 ## Driver behaviour
+
+- Three scans still keep what they opened in the device they return,
+  against AGENTS.md, "Driver scans"; each makes a frontend's rescan
+  fail while the device is listed (or may, for the HID handle), so the
+  device drops out of oxrok-ui's list every other scan:
+  - `raspberrypi-pico` keeps the serial port (`raspberrypi_pico/mod.rs`,
+    the scan's `PicoDevice::new(dev, conn, port)`), where the C driver
+    closes it at the end of its scan. The open's reopen takes the
+    default `serialcomm`, not the scan's, so the device needs the
+    scan's parameters first; and only the replay test, which builds the
+    device on a port, covers the open.
+  - `oxla` keeps the serial port (`oxla/mod.rs`, the scan's
+    `with_params(.., Some(port))`). Its open without one loads the
+    bitstream, so a scan that drops the port changes what the open
+    does; it needs its own path for a board already probed.
+  - `dcttech-usbrelay` keeps the HID handle (`UsbRelayDevice::dev`) and
+    has no open of its own, where the C driver closes it in the scan and
+    opens it again in `dev_open`.
 
 - `sipeed-slogic-analyzer` leaves out the SLogic8 U2 and the SLogic Combo
   8 (`359f:3000`, `359f:0300`), which the C driver in the oracle runs

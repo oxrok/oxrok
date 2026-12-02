@@ -11,6 +11,8 @@
 device vid=359f pid=3031 version=0002 manufacturer="Sipeed" product="SLogic16 U3" serial="202610230648" interfaces=0:ff:ff:ff strings=1,2,3 speed=high
 ctl_in 00 06 0300 0000 4 -> 04030904
 ctl_in 00 06 0303 0409 255 -> 1a03320030003200360031003000320033003000360034003800
+# oxrok usb fixture 1
+device vid=359f pid=3031 version=0002 manufacturer="Sipeed" product="SLogic16 U3" serial="202610230648" interfaces=0:ff:ff:ff speed=high
 claim 0 -> ok
 ctl_out 40 01 0004 0000 00{4} -> ok
 ctl_out 02 01 0000 0082 - -> ok

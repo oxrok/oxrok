@@ -35,6 +35,25 @@ upstream never merged goes to that fork first, then the pin moves. When a change
 with `EMU_BLESS=1 sh tools/diffcli.sh --emu-model MODEL`, read each
 diff, and say in the commit message why they changed.
 
+## Driver scans
+
+A driver's scan must not keep a device claimed, opened or otherwise held
+once it returns. It opens what it needs, reads it (strings, serial
+number, identity), drops or closes all of it, and returns devices that
+hold nothing; `Device::open` opens and claims again. Frontends rescan
+while a device is listed and not open (oxrok-ui every 2 s, the MCP
+server's `scan`), with the last scan's devices still alive. A claimed
+interface or an open serial port (serialport opens a tty exclusive)
+kept from one scan makes the next fail busy, as can another handle on
+some systems: it finds nothing, the device drops out of the list, and the scan after finds it
+again. The WeAct Studio Logic Analyzer V2 (`wch-ch32h417-libusb`)
+flapped in oxrok-ui that way. Only `from_transport`, for a replay or a
+test, keeps the transport it is given. Test the scan path: the scanned
+device holds no handle, and a second scan with the first's devices
+alive finds the same devices (`wch_ch32h417_libusb/tests.rs`). A C
+driver that keeps its handle from the scan is a difference to note in
+the module documentation, not a sequence to port.
+
 ## Vendor firmware
 
 Never commit vendor firmware to this repo or any other: FX2 firmware,

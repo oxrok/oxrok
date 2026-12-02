@@ -138,7 +138,9 @@ impl Driver for SlogicDriver {
 
     /// `scan()`: every analyzer, or with `conn=` (`VID.PID` or
     /// `BUS.ADDRESS`) those it names. Each is opened for its serial
-    /// number, with no interface claimed.
+    /// number and its link's speed, with no interface claimed, and closed
+    /// again: the open opens it anew, so a rescan while a scanned device
+    /// is kept is not refused the device.
     fn scan(&self, options: &[(Key, Value)]) -> Result<Vec<Box<dyn Device>>> {
         let mut conn = None;
         for (key, value) in options {
@@ -169,7 +171,13 @@ impl Driver for SlogicDriver {
                 if wanted.is_some_and(|w| !w.matches(&info)) {
                     continue;
                 }
-                let found = crate::usb::open(&info).and_then(SlogicDevice::from_transport);
+                let found = crate::usb::open(&info).and_then(|mut t| {
+                    let mut dev = SlogicDevice::probe(t.as_mut())?;
+                    // The listed device, which the open can open again (a
+                    // replay's transport knows no handle).
+                    dev.usb = info.clone();
+                    Ok(dev)
+                });
                 match found {
                     Ok(dev) => devices.push(Box::new(dev)),
                     Err(e) => {
@@ -233,7 +241,9 @@ pub struct SlogicDevice {
     groups: Vec<ChannelGroup>,
     settings: Settings,
     trigger: Option<Trigger>,
-    /// The transport the scan opened, until the open takes it.
+    /// The transport [`SlogicDevice::from_transport`] was given, until
+    /// the open takes it. A scanned device has none: its open opens the
+    /// analyzer again.
     pending: Option<Box<dyn Transport>>,
     /// The open link; an acquisition holds it while it runs.
     link: Arc<Mutex<Option<Link>>>,
@@ -246,16 +256,25 @@ struct Worker {
 }
 
 impl SlogicDevice {
-    /// A device on an open transport, as the scan makes one: the serial
-    /// number read, the link's speed taken from the host, nothing claimed.
-    /// Also for a replayed recording.
+    /// A device on an open transport: the serial number read, the link's
+    /// speed taken from the host, nothing claimed; the open takes the
+    /// transport. For a replayed recording, and the tests.
     pub fn from_transport(mut transport: Box<dyn Transport>) -> Result<Self> {
+        let mut dev = Self::probe(transport.as_mut())?;
+        dev.pending = Some(transport);
+        Ok(dev)
+    }
+
+    /// A device as the scan makes one: the serial number read through
+    /// `transport` and the link's speed taken from the host, nothing
+    /// claimed, and nothing kept of the transport, which the caller drops.
+    fn probe(transport: &mut dyn Transport) -> Result<Self> {
         let usb = transport.info().clone();
         let model = Some(usb.vendor_id)
             .filter(|v| *v == protocol::VENDOR_ID)
             .and_then(|_| Model::of_product(usb.product_id))
             .ok_or_else(|| Error::arg("not an SLogic16 U3 or SLogic32 U3"))?;
-        let serial = read_serial(transport.as_mut());
+        let serial = read_serial(transport);
         let speed = transport.link_speed();
         let all = model.channels();
         let mut dev = SlogicDevice {
@@ -284,7 +303,7 @@ impl SlogicDevice {
                 transfer_size: 0,
             },
             trigger: None,
-            pending: Some(transport),
+            pending: None,
             link: Arc::new(Mutex::new(None)),
             worker: None,
         };

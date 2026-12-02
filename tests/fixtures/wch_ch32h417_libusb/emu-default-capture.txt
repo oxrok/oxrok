@@ -8,9 +8,11 @@
 # arg: 1000
 # arg: -O
 # arg: bits
-device vid=1a86 pid=5537 version=0100 manufacturer="oxrok-emu" product="CH32H417 Logic Analyzer" serial="b5e339e33906e19c7f6416064c" interfaces=0:ff:00:00 strings=1,2,3 usb=0200
+device vid=1a86 pid=5537 version=0100 manufacturer="oxrok-emu" product="CH32H417 Logic Analyzer" serial="b5e339e33906e19c7f6416064c" interfaces=0:ff:00:00 strings=1,2,3
 ctl_in 00 06 0300 0000 4 -> 04030904
 ctl_in 00 06 0303 0409 255 -> 360362003500650033003300390065003300330039003000360065003100390063003700660036003400310036003000360034006300
+# oxrok usb fixture 1
+device vid=1a86 pid=5537 version=0100 manufacturer="oxrok-emu" product="CH32H417 Logic Analyzer" serial="b5e339e33906e19c7f6416064c" interfaces=0:ff:00:00 usb=0200
 claim 0 -> ok
 bulk_in 81 32 -> err timeout
 bulk_out 01 a400{63} -> 64
