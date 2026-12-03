@@ -1,6 +1,6 @@
 [package]
 name = "oxrok-ui"
-version = "0.3.0-alpha.4"
+version = "0.3.0-alpha.5"
 edition = "2024"
 rust-version = "1.95"
 # Decided 2026-10-19: GPL-3.0-or-later, matching the sigrok stack it ports.
@@ -46,7 +46,7 @@ pollster = "1"
 log = { version = "0.4", features = ["std"] }
 # Pure Rust, with RustPython built in, so no C library and no Python
 # installation are needed.
-oxrok = { version = "=0.3.0-alpha.3", default-features = false, features = ["nusb", "rustpython"] }
+oxrok = { version = "=0.3.0-alpha.5", default-features = false, features = ["nusb", "rustpython"] }
 # The firmware registry: downloads what a device is missing over HTTPS
 # (ureq, rustls), or takes it from the vendor's software.
 oxrok-firmware-fetch = "0.2"
