@@ -6,6 +6,13 @@ release may change the library API.
 
 ## [Unreleased]
 
+## [0.3.0-alpha.5] - 2026-12-03
+
+The fifth pre-release of 0.3.0, three days after the third. It lets
+`sipeed-slogic-analyzer` set `continuous`, and fixes the wrap of a very
+large sample limit in that driver, in `intronix-logicport` and in
+`sysclk-lwla`.
+
 ### Added
 
 - `sipeed-slogic-analyzer`: `continuous` can be set. Set, a capture runs
