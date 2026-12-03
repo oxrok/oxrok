@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "name": "Sipeed SLogic16 U3",
+  "match": {
+    "driver": "sipeed-slogic-analyzer",
+    "model": "SLogic16 U3",
+    "channels": 16
+  },
+  "groups": [
+    {
+      "name": "D0–D7",
+      "channels": [
+        "D0",
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7"
+      ],
+      "wires": [
+        "green",
+        "yellow",
+        "blue",
+        "orange",
+        "grey",
+        "brown",
+        "yellow",
+        "violet"
+      ]
+    },
+    {
+      "name": "D8–D15",
+      "channels": [
+        "D8",
+        "D9",
+        "D10",
+        "D11",
+        "D12",
+        "D13",
+        "D14",
+        "D15"
+      ],
+      "wires": [
+        "green",
+        "yellow",
+        "blue",
+        "orange",
+        "grey",
+        "brown",
+        "yellow",
+        "violet"
+      ]
+    }
+  ]
+}
