@@ -6,6 +6,12 @@ release may change the library API.
 
 ## [Unreleased]
 
+### Added
+
+- The Fedora package (COPR) ships `oxrok-ui` as a sub-package: the
+  Rust/egui logic analyzer, built on oxrok, runs the protocol decoders
+  on the built-in RustPython, so no Python installation is needed.
+
 ## [0.3.0-alpha.6] - 2026-12-04
 
 The sixth pre-release of 0.3.0, a day after the fifth. No changes to
