@@ -71,6 +71,31 @@ stack in Rust: one binary that drives the devices of libsigrok's drivers
 on the system's Python. The command line follows sigrok-cli. The udev rules
 in %{_udevrulesdir} give the seated user access to the USB devices.
 
+%package ui
+Summary:        A Rust/egui logic analyzer, built on oxrok
+# The GUI's build libraries: the X11/Wayland input stacks and the Vulkan
+# provider the wgpu backend compiles against.
+BuildRequires:  libxkbcommon-devel
+BuildRequires:  wayland-devel
+BuildRequires:  libxcb-devel
+BuildRequires:  vulkan-loader-devel
+# The decoders run on the built-in RustPython, so no system Python is
+# needed; the decoder scripts still come from libsigrokdecode.
+%if 0%{?rhel}
+Recommends:     libsigrokdecode
+%else
+Requires:       libsigrokdecode
+%endif
+# The Vulkan loader the wgpu backend loads, and a software ICD to render
+# with when there is no GPU.
+Requires:       vulkan-loader
+Recommends:     mesa
+
+%description ui
+oxrok-ui is a Rust/egui logic analyzer, built on oxrok. It drives the
+same libsigrok drivers as the command line and runs the protocol decoders
+on the built-in RustPython, so no Python installation is needed.
+
 %prep
 %autosetup -n oxrok-%{upstream_version}-vendored -p1
 %cargo_prep -v vendor
@@ -82,6 +107,9 @@ export PYO3_PYTHON=%{python3}
 # parallelism follow the memory the builder has.
 %constrain_build -m 6144
 %cargo_build -f python
+# The UI is a separate binary with its own feature set (the oxrok backend
+# with the built-in RustPython decoders); it is not the -f python build.
+%cargo_build -p oxrok-ui
 %cargo_vendor_manifest
 %cargo_license_summary -f python
 %{cargo_license -f python} > LICENSE.dependencies
@@ -91,6 +119,9 @@ export PYO3_PYTHON=%{python3}
 %cargo_install -f python
 install -Dpm 0644 contrib/60-oxrok.rules %{buildroot}%{_udevrulesdir}/60-oxrok.rules
 install -Dpm 0644 contrib/61-oxrok-uaccess.rules %{buildroot}%{_udevrulesdir}/61-oxrok-uaccess.rules
+# %%cargo_install only installs the crate in the current directory, so the
+# workspace member's binary is taken from the build output by hand.
+install -Dpm 0755 target/rpm/oxrok-ui %{buildroot}%{_bindir}/oxrok-ui
 
 %check
 # The test suite needs the emulator and the bundled decoders; the binary
@@ -104,6 +135,9 @@ install -Dpm 0644 contrib/61-oxrok-uaccess.rules %{buildroot}%{_udevrulesdir}/61
 %{_bindir}/oxrok
 %{_udevrulesdir}/60-oxrok.rules
 %{_udevrulesdir}/61-oxrok-uaccess.rules
+
+%files ui
+%{_bindir}/oxrok-ui
 
 %changelog
 %autochangelog
