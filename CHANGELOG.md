@@ -6,6 +6,21 @@ release may change the library API.
 
 ## [Unreleased]
 
+## [0.3.0-alpha.6] - 2026-12-04
+
+The sixth pre-release of 0.3.0, a day after the fifth. No changes to
+the oxrok crate. The UI (oxrok-ui) moves into this repository, and the
+release carries its packages (macOS .dmg, Linux AppImage, Windows
+installer) alongside the oxrok archives, where before they were in the
+separate oxrok-ui repository.
+
+### Changed
+
+- The UI (oxrok-ui) is now a workspace member in `ui/`, released
+  together with oxrok. The GitHub release carries its packages (macOS
+  .dmg, Linux AppImage, Windows installer) alongside the oxrok
+  archives; before, they were in the separate oxrok-ui repository.
+
 ## [0.3.0-alpha.5] - 2026-12-03
 
 The fifth pre-release of 0.3.0, three days after the third. It lets
