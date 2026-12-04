@@ -325,6 +325,11 @@ skills and `track.py` are in
   checked on Linux, the attestation, the draft. A run started again on
   a tag that already has a release fails only in its last job, after
   the whole build.
+- The merged lockfile keeps `gpu-allocator` on `windows 0.62.2` by hand
+  (its 0.61.3 resolution, pulled by `async-hid`'s pin, breaks the
+  Windows build against `wgpu-hal`'s 0.62): a `cargo update` reverts
+  it and the Windows package job fails again. Drop the edit when
+  `wgpu`/`gpu-allocator`/`async-hid` agree on one `windows` version.
 - Publishing to crates.io is by hand, after the GitHub release.
   Trusted publishing (OIDC, no stored token) from the workflow needs a
   one-time setup on crates.io and a decision on what happens when that

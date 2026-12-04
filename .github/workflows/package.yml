@@ -261,12 +261,12 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
-          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' ../Cargo.toml | head -1)
           packaging/linux/appimage.sh target/release/oxrok-ui "$VERSION" dist
       - name: Self-test
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: ui/dist/*.AppImage --self-test
+        run: dist/*.AppImage --self-test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
@@ -312,7 +312,7 @@ jobs:
         run: |
           export PATH="$PATH:/c/Program Files (x86)/Inno Setup 6"
           export DECODERS="build/libsigrokdecode-libsigrokdecode-$SRD_VERSION/decoders"
-          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' ../Cargo.toml | head -1)
           packaging/windows/build.sh "$VERSION" dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
