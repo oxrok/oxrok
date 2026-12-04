@@ -148,7 +148,8 @@ bundle:
 	@src="$(OXROK_SRC)"; \
 	if [ ! -f "$$src/Cargo.toml" ]; then echo "oxrok's source not found through '$(CARGO) metadata' (run '$(CARGO) fetch' first)"; exit 1; fi; \
 	work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
-	cp -R "$$src" "$$work/oxrok"; \
+	mkdir -p "$$work/oxrok"; \
+	(cd "$$src" && tar --exclude=.git --exclude=target -cf - .) | tar -xf - -C "$$work/oxrok"; \
 	(cd "$$work/oxrok" && CARGO_TARGET_DIR=$(TARGET_DIR) $(CARGO) build --release --no-default-features --features cli,nusb,rustpython)
 	python3 packaging/macos/bundle.py --bin "$(TARGET_DIR)/release/oxrok-ui" --cli "$(TARGET_DIR)/release/oxrok" --version $(VERSION) --out dist $(if $(SIGN_IDENTITY),--sign "$(SIGN_IDENTITY)") \
 		$(if $(NOTARY_PROFILE),--notary-profile "$(NOTARY_PROFILE)") \

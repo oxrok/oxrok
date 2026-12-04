@@ -2,7 +2,14 @@
 # workflow) and for every published release. Each job runs the app's
 # --self-test on the result and uploads it as an artifact; for a release,
 # the attach job then puts the three packages on the release, each with a
-# .sha256.
+# .sha256. The packages attach after the release is published: the oxrok
+# archives are in the draft (release.yml), these join it on publication.
+#
+# The app is the ui/ workspace member: the build steps run there, so the
+# Makefile's and the packaging scripts' relative paths (vendor/, target/,
+# dist/, packaging/) work as before. The build output is ui/target, kept
+# out of the shared workspace target by CARGO_TARGET_DIR where the script
+# does not set it itself.
 #
 # macOS, in the oxrok organization, is three jobs, so that the signing keys
 # are never in the job that runs the build (the crates' build scripts,
@@ -48,13 +55,14 @@ jobs:
   macos:
     if: github.event_name == 'release' || inputs.macos
     runs-on: macos-15
+    defaults:
+      run:
+        working-directory: ui
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
-        with:
-          toolchain: stable
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: brew install libsigrokdecode
       - run: make firmware-deps
@@ -62,7 +70,7 @@ jobs:
       # For macos-sign: the app as `make bundle` left it. A tar, as an
       # artifact's zip loses the file modes.
       - if: github.repository_owner == 'oxrok'
-        run: tar -C dist -cf macos-app.tar Oxrok.app
+        run: tar -C ui/dist -cf macos-app.tar Oxrok.app
       - if: github.repository_owner == 'oxrok'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -73,7 +81,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos
-          path: dist/*.dmg
+          path: ui/dist/*.dmg
 
   # The Developer ID signature and Apple's notarization. The keys are five
   # organization secrets, given to the one step that uses them:
@@ -112,7 +120,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/packaging/dmg"
           for file in bundle.py dmg/background.png dmg/background@2x.png; do
             gh api -H "Accept: application/vnd.github.raw" \
-              "repos/$GITHUB_REPOSITORY/contents/packaging/macos/$file?ref=$GITHUB_SHA" > "$RUNNER_TEMP/packaging/$file"
+              "repos/$GITHUB_REPOSITORY/contents/ui/packaging/macos/$file?ref=$GITHUB_SHA" > "$RUNNER_TEMP/packaging/$file"
           done
       - name: Sign, notarize and staple
         env:
@@ -225,13 +233,18 @@ jobs:
     if: github.event_name == 'release' || inputs.linux
     # The oldest supported runner, so the AppImage runs on older glibc.
     runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: ui
+    env:
+      # The AppImage script reads target/ from here; keep the build out of
+      # the shared workspace target.
+      CARGO_TARGET_DIR: target
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
-        with:
-          toolchain: stable
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Dependencies
         run: |
@@ -253,11 +266,11 @@ jobs:
       - name: Self-test
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: dist/*.AppImage --self-test
+        run: ui/dist/*.AppImage --self-test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
-          path: dist/*.AppImage
+          path: ui/dist/*.AppImage
 
   windows:
     if: github.event_name == 'release' || inputs.windows
@@ -265,9 +278,13 @@ jobs:
     defaults:
       run:
         shell: msys2 {0}
+        working-directory: ui
     env:
       SRD_VERSION: 0.5.3
       SRD_SHA256: 65b4e6ce0519ffec0b1d61ff4beb8243ba68d1e02e3f92f2a34d9ab670e9236f
+      # The installer script reads target/ from here; keep the build out of
+      # the shared workspace target.
+      CARGO_TARGET_DIR: target
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -300,7 +317,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
-          path: dist/*-setup.exe
+          path: ui/dist/*-setup.exe
 
   # A published release gets the packages that were built. The only job
   # that can write to the repository: it builds nothing and runs nothing

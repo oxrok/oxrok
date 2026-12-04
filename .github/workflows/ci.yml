@@ -84,7 +84,7 @@ jobs:
       - run: python3 -I tools/ci/test_changes.py
       - run: python3 -I tools/ci/test_release.py
       - run: python3 -I tools/ci/test_firmware.py
-      - run: cargo clippy --workspace --all-targets --all-features --locked
+      - run: cargo clippy --workspace --exclude ui --all-targets --all-features --locked
 
   # Fails on a dependency with a licence deny.toml does not allow, for any
   # feature on any platform, or one that is not from crates.io. See
@@ -130,7 +130,7 @@ jobs:
           tool: nextest
       # The ci profile (.config/nextest.toml): a failed test gets one more
       # try, and the run leaves a JUnit report.
-      - run: cargo nextest run --profile ci --workspace --all-features --locked --no-fail-fast
+      - run: cargo nextest run --profile ci --workspace --exclude ui --all-features --locked --no-fail-fast
       # The tests that needed the second try, as warnings and in the summary.
       - if: always()
         shell: bash
@@ -144,7 +144,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
-      - run: cargo test --workspace --doc --locked
+      - run: cargo test --workspace --exclude ui --doc --locked
 
   msrv:
     name: msrv
@@ -165,7 +165,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # rustpython needs 1.96, for its parser.
-      - run: cargo check --workspace --features python,libusb --locked
+      - run: cargo check --workspace --exclude ui --features python,libusb --locked
 
   # The suite under each Python feature, in nextest slices. The longest
   # single test (decoder_uart_rest's amulet_ascii regression, about four

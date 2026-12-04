@@ -44,6 +44,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # Changes to these select nothing: no code the slow jobs run.
 IGNORED_PREFIXES = (
+    # The UI: its own workflow (ui.yml), and nothing here depends on it.
+    "ui/",
     "docs/",
     "examples/",
     "hil/",

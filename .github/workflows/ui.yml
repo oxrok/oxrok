@@ -1,4 +1,10 @@
-name: CI
+# The UI's tier: its own file, so the oxrok tier's selection (tools/ci/
+# changes.py) and runner setup stay as they are. The ui/ package is
+# excluded from the oxrok tier's workspace commands.
+#
+# A pull request runs the macOS jobs only; the full matrix runs on push
+# to main. The toolchain is the root rust-toolchain.toml's.
+name: UI
 
 on:
   push:
@@ -14,16 +20,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ github.event_name == 'pull_request'
+             && fromJSON('["macos-latest"]')
+             || fromJSON('["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: ui
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
-        with:
-          toolchain: stable
-          components: rustfmt, clippy
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Linux GUI and software-rendering deps
         if: runner.os == 'Linux'
@@ -31,7 +39,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev \
             libxcb-xfixes0-dev mesa-vulkan-drivers
-      - run: cargo fmt --all --check
+      - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       - name: Upload snapshot diffs
@@ -50,16 +58,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ github.event_name == 'pull_request'
+             && fromJSON('["macos-latest"]')
+             || fromJSON('["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: ui
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
-        with:
-          toolchain: stable
-          components: clippy
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Linux GUI and software-rendering deps
         if: runner.os == 'Linux'

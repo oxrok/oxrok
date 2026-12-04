@@ -58,3 +58,13 @@ Upstream pull requests worth porting are tracked on the
 (issues labelled `upstream`), managed from
 [oxrok/management](https://github.com/oxrok/management), whose
 AGENTS.md has the triage rules.
+
+## The UI, in ui/
+
+The oxrok-ui crate (a Rust/egui app) is a workspace member in `ui/`,
+with its own notes in `ui/AGENTS.md` (bench hardware, test targets) and
+its own CI (`ui.yml`) and packaging (`package.yml`). Its version and its
+oxrok dependency follow the workspace version: a release commit bumps the
+root, and `ui/Cargo.toml` never needs a release edit. The oxrok tier's
+workspace commands exclude `ui`; the UI's own tier runs the macOS jobs on
+a pull request, the full matrix on push to main.
