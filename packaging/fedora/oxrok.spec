@@ -109,7 +109,9 @@ export PYO3_PYTHON=%{python3}
 %cargo_build -f python
 # The UI is a separate binary with its own feature set (the oxrok backend
 # with the built-in RustPython decoders); it is not the -f python build.
-%cargo_build -p oxrok-ui
+# The cargo-rpm-macros %%cargo_build has no -p (workspace member), so
+# build it directly with the same environment the macro uses.
+%{__cargo} build %{?_smp_mflags} -Z avoid-dev-deps --profile rpm -p oxrok-ui
 %cargo_vendor_manifest
 %cargo_license_summary -f python
 %{cargo_license -f python} > LICENSE.dependencies
