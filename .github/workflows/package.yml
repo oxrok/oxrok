@@ -68,9 +68,11 @@ jobs:
       - run: make firmware-deps
       - run: make bundle
       # For macos-sign: the app as `make bundle` left it. A tar, as an
-      # artifact's zip loses the file modes.
+      # artifact's zip loses the file modes. The job's working directory is
+      # ui/, but upload-artifact's path and macos-sign read from the repo
+      # root, so the tarball is written there by absolute path.
       - if: github.repository_owner == 'oxrok'
-        run: tar -C ui/dist -cf macos-app.tar Oxrok.app
+        run: tar -C "$GITHUB_WORKSPACE/ui/dist" -cf "$GITHUB_WORKSPACE/macos-app.tar" Oxrok.app
       - if: github.repository_owner == 'oxrok'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
