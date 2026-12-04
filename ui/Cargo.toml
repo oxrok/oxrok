@@ -4,7 +4,9 @@ name = "oxrok-ui"
 # this never needs a release edit.
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+# 1.96, not the workspace's 1.95: its rustpython feature pulls the ruff
+# crates, which need 1.96.
+rust-version = "1.96"
 # Decided 2026-10-19: GPL-3.0-or-later, matching the sigrok stack it ports.
 # Full text in LICENSE.
 license.workspace = true

@@ -45,6 +45,7 @@ exceptions = [
     { allow = ["GPL-3.0-or-later"], crate = "oxrok-emu" },
     { allow = ["GPL-3.0-or-later"], crate = "oxrok-firmware-fetch" },
     { allow = ["GPL-3.0-or-later"], crate = "oxrok-hil" },
+    { allow = ["GPL-3.0-or-later"], crate = "oxrok-ui" },
     # Weak copyleft, through rustpython. The LGPL-3.0 is the GPL-3.0 with
     # extra permissions, so these link into a GPL binary, whose source
     # the release publishes in full. -only pins the binary to GPL-3.0 in
