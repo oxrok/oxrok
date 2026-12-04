@@ -125,7 +125,7 @@ workspace = true
 
 [workspace]
 resolver = "3"
-members = ["hil/oxrok-hil", "emu"]
+members = ["ui", "hil/oxrok-hil", "emu"]
 # cargo-fuzz targets, on nightly, with a workspace of their own (fuzz/README.md).
 exclude = ["fuzz"]
 
@@ -160,6 +160,14 @@ cast_possible_truncation = "allow"
 cast_precision_loss = "allow"
 cast_sign_loss = "allow"
 cast_possible_wrap = "allow"
+
+[profile.dev]
+# The mock generator and the store run per sample; keep debug builds fast
+# enough for real-time capture (the ui's, originally).
+opt-level = 2
+
+[profile.dev.package."*"]
+opt-level = 2
 
 [profile.release]
 lto = "thin"
