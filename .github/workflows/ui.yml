@@ -30,7 +30,11 @@ env:
 
 jobs:
   # UI and unit tests on the mock backend (RUST-001: no device backend needed).
+  # The name carries the UI prefix: in the flat PR check rollup the workflow
+  # name is not shown, so "check (macos-latest)" would read as the oxrok
+  # tier's. The run view already groups it under the UI workflow.
   check:
+    name: UI check
     strategy:
       fail-fast: false
       matrix:
@@ -68,7 +72,10 @@ jobs:
             **/tests/snapshots/*.new.png
 
   # The oxrok backend and decoders with the demo driver (roadmap §3, §6).
+  # Named "UI oxrok backend" (not just "oxrok") so the rollup does not read
+  # it as the oxrok tier's own test.
   oxrok:
+    name: UI oxrok backend
     strategy:
       fail-fast: false
       matrix:
