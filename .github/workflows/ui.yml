@@ -2,6 +2,11 @@
 # changes.py) and runner setup stay as they are. The ui/ package is
 # excluded from the oxrok tier's workspace commands.
 #
+# It runs only when the UI can be affected: a change under ui/, or the
+# root workspace manifest (a release bump, or anything that changes what
+# the UI inherits), or the toolchain pin its CI installs. Otherwise, on
+# demand (Actions → UI → Run workflow).
+#
 # A pull request runs the macOS jobs only; the full matrix runs on push
 # to main. The toolchain is the root rust-toolchain.toml's.
 name: UI
@@ -9,7 +14,16 @@ name: UI
 on:
   push:
     branches: [main]
+    paths:
+      - ui/**
+      - Cargo.toml
+      - rust-toolchain.toml
   pull_request:
+    paths:
+      - ui/**
+      - Cargo.toml
+      - rust-toolchain.toml
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always

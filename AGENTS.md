@@ -66,5 +66,6 @@ with its own notes in `ui/AGENTS.md` (bench hardware, test targets) and
 its own CI (`ui.yml`) and packaging (`package.yml`). Its version and its
 oxrok dependency follow the workspace version: a release commit bumps the
 root, and `ui/Cargo.toml` never needs a release edit. The oxrok tier's
-workspace commands exclude `ui`; the UI's own tier runs the macOS jobs on
-a pull request, the full matrix on push to main.
+workspace commands exclude `ui`; the UI's own tier runs when `ui/`, the
+root `Cargo.toml` or the toolchain pin change (macOS jobs on a pull
+request, the full matrix on push to main, on demand otherwise).

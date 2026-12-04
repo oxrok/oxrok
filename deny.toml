@@ -35,6 +35,9 @@ allow = [
     "Unicode-3.0",
     "Unicode-DFS-2016",
     "Unlicense",
+    # Font licences, notice-only: the default fonts epaint bundles.
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
     "Zlib",
 ]
 # A crate's bundled text has to look like what it declares to this degree.
@@ -58,6 +61,9 @@ exceptions = [
     # Secondary Licenses" notice, so MPL-2.0 section 3.3 allows combining
     # it with the GPL. The source is in the vendored tarball.
     { allow = ["MPL-2.0"], crate = "serialport" },
+    # File-level copyleft, through dirs (the UI). Same as serialport: no
+    # "Incompatible With Secondary Licenses" notice.
+    { allow = ["MPL-2.0"], crate = "option-ext" },
 ]
 
 # Crates with no `license` field, their licence file read by hand. If
