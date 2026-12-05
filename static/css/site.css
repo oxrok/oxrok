@@ -621,7 +621,8 @@ footer a:hover { color: var(--fg); }
   .devtable td:first-child { padding-bottom: 0.35rem; }
   .devtable td:not(:first-child) {
     display: grid;
-    grid-template-columns: 7rem 1fr;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    overflow-wrap: anywhere;
     gap: 0.6rem;
     align-items: baseline;
     justify-items: start;
