@@ -379,6 +379,19 @@ fn the_scan_reads_the_serial_and_claims_nothing() {
     }
 }
 
+/// The scan's device keeps nothing of the analyzer: a frontend that keeps
+/// it while it scans again must find the analyzer free.
+#[test]
+fn a_scanned_device_holds_no_handle() {
+    let (mut t, state) = analyzer(&SLOGIC16U3, Some(Speed::Super));
+    let dev = SlogicDevice::probe(t.as_mut()).unwrap();
+    drop(t);
+    assert!(dev.pending.is_none());
+    assert_eq!(Arc::strong_count(&state), 1, "the scanned device holds the analyzer");
+    assert_eq!(dev.info().serial, SERIAL);
+    assert_eq!(dev.info().vendor, "(5G)");
+}
+
 fn blank() -> State {
     let (_, state) = analyzer(&SLOGIC16U3, None);
     Arc::try_unwrap(state).ok().expect("one owner").into_inner().unwrap()
