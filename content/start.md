@@ -19,7 +19,7 @@ Supported hardware drivers:
   ...</pre>
 </div>
 
-164 driver ids, most of them multimeters.
+197 driver ids, most of them multimeters.
 
 ## 2. Scan and show
 
@@ -48,7 +48,7 @@ picks the output format.
 <div class="term">
   <button class="copy" type="button">copy</button>
   <pre><span class="prompt">$</span> <span class="cmd">oxrok -d demo --samples 4 -O bits</span>
-oxrok 0.3.0-alpha.1
+oxrok 0.3.0-alpha.6
 Acquisition with 8/13 channels at 200 kHz
 A0: -10.0000 V DC
 A0: -10.0000 V DC

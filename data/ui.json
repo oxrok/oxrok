@@ -1,7 +1,7 @@
 {
   "ui": {
-    "version": "0.3.0-alpha.2",
-    "source": "/tmp/claude-1000/-home-fedora-website/7136d1eb-7239-40cd-9b66-b56082791c5f/scratchpad/rel/ui/docs/screenshots",
+    "version": "0.3.0-alpha.6",
+    "source": "../oxrok/ui/docs/screenshots",
     "files": {
       "analyzers.png": {
         "sha256": "6c7846bf9d7cc3740c1f2a72460bd9c81f3e40b10215263a57dc668acea061bb",

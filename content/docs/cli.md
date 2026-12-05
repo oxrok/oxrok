@@ -5,11 +5,24 @@ title: The oxrok command line
 `oxrok` takes the sigrok-cli flags for the common flows and prints the same
 output, byte for byte after the first header line (which names the tool).
 
+## Subcommands
+
+Two, for what the sigrok-cli flags have no room for:
+
+- `oxrok firmware` — `list`, `fetch`, `import` and `info`, for the vendor
+  firmware the drivers upload. The [install page](/install/) covers where it
+  comes from and where it goes.
+- `oxrok mcp` — a Model Context Protocol server over stdio, for LLM agents:
+  the drivers, the captures and the decoders as tools. `--read-only` serves
+  only what changes nothing, `--no-hardware` drops the tools that open a
+  device, and `--list-tools` prints what the server would offer.
+
 ## Options
 
 ```
 -V, --version                 Show version and support list
 -L, --list-supported         List supported devices/modules/decoders
+    --udev-rules             Print udev rules for the USB devices the drivers open (Linux)
 -l, --loglevel <LEVEL>       Set loglevel (0-5, default 2)
     --strict                 Treat warnings as errors: stop and exit with failure
 -d, --driver <DRIVER>        The driver to use, with scan options: driver[:key=value]...
@@ -86,5 +99,3 @@ after it: such a run exits 0.
 - `-T` (transform modules), `--list-supported-wiki`, the `gnuplot` and `scale`
   options of the `csv` output.
 - The `csv` input and the other long-tail input modules.
-- The other libsigrok hardware drivers: the rest of the serial instruments come
-  next, the rest after them.

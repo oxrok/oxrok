@@ -14,7 +14,7 @@ type: docs
 
 ## 连接
 
-`conn=` 指定端口或设备：一个 `/dev/ttyUSB0`、一个 `tcp://` 地址，或一个 USB `bus.address`。在 Linux 上，没有 udev 规则时 USB 设备仅 root 可用——为设备的 `VID:PID` 添加一条 `MODE="0666"` 的规则即可。macOS 和 Windows 无需额外配置，只需参考[仓库中的 USB 文档](https://github.com/oxrok/oxrok/blob/main/docs/USB.md#troubleshooting)。
+`conn=` 指定端口或设备：一个 `/dev/ttyUSB0`、一个 `tcp://` 地址，或一个 USB `bus.address`。在 Linux 上，没有 udev 规则时 USB 设备仅 root 可用，而 oxrok 附带了这些规则：`oxrok --udev-rules` 会打印驱动所用设备的规则，`contrib/` 中是需要安装的文件。详见[安装页面]({{< relref "install" >}})。macOS 和 Windows 无需额外配置，只需参考[仓库中的 USB 文档](https://github.com/oxrok/oxrok/blob/main/docs/USB.md#troubleshooting)。
 
 ## 行为异常的驱动：录制与回放
 

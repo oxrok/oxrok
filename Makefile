@@ -6,15 +6,16 @@
 # with what it reads), generates the per-driver page stubs, builds with
 # Hugo, and indexes with Pagefind.
 #
-# The UI screenshots come from the oxrok-ui checkout, UI (the sibling
-# ../ui). They are regenerated on every UI release; `make ui` copies them
-# into static/ui/ and records which release they came from in data/ui.json.
-# To keep them in sync after a UI release: `make ui`, then commit
-# static/ui/ and data/ui.json. The build runs it too, so the deployed site
-# carries the release's screenshots.
+# The UI screenshots come from the UI, UI: a workspace member of the oxrok
+# repository at ui/ since 0.3.0-alpha.6, so it is inside $(OXROK), not beside
+# it. They are regenerated on every release; `make ui` copies them into
+# static/ui/ and records which release they came from in data/ui.json. To keep
+# them in sync after a release: `make ui`, then commit static/ui/ and
+# data/ui.json. The build runs it too, so the deployed site carries the
+# release's screenshots.
 
 OXROK := ../oxrok
-UI ?= ../ui
+UI ?= $(OXROK)/ui
 HUGO ?= hugo
 PAGEFIND ?= pagefind
 

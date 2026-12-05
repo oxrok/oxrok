@@ -54,4 +54,4 @@ title: 图形界面
 - **保存 / 打开**——`Ctrl/Cmd+S` / `Ctrl/Cmd+O`（`.oxrok`）
 - **全部快捷键**——`?`（可搜索）；任意命令——`Ctrl/Cmd+K`
 
-截图在每次发布时重新生成，来自与 oxrok 对齐的 [oxrok-ui 仓库](https://github.com/oxrok/ui)。
+截图在每次发布时重新生成，来自 oxrok 仓库中的 [`ui/`](https://github.com/oxrok/oxrok/tree/main/ui)。UI 是该仓库的 workspace 成员，与 oxrok 一起发布。

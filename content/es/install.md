@@ -2,14 +2,14 @@
 title: Instalar
 ---
 
-Un solo binario, compilado solo con `cargo`, con compilaciones estáticas para Linux, macOS y Windows. La última versión es 0.3.0-alpha.1, una versión preliminar, así que fija la versión.
+Un solo binario, compilado solo con `cargo`, con compilaciones estáticas para Linux, macOS y Windows. La última versión es 0.3.0-alpha.6, una versión preliminar, así que fija la versión.
 
 ## Desde crates.io
 
 Con Rust 1.95 o más reciente:
 
 ```
-cargo install oxrok --version 0.3.0-alpha.1 --locked
+cargo install oxrok --version 0.3.0-alpha.6 --locked
 ```
 
 Sin la versión, cargo instala la última versión estable, 0.2.0. O, desde un checkout, que incluye lo fusionado desde entonces:
@@ -22,11 +22,27 @@ Los archivos binarios, cuando una versión los incluye, están en la [página de
 
 ## En Linux
 
-Un dispositivo USB es solo de root sin una regla de udev, y oxrok todavía no incluye reglas. Una regla con `MODE="0666"` para el `VID:PID` del dispositivo funciona. macOS y Windows no necesitan nada más allá de las [notas USB]({{< relref "docs/usb" >}}).
+Un dispositivo USB es solo de root sin una regla de udev, y oxrok incluye esas reglas. `oxrok --udev-rules` imprime las reglas para los dispositivos USB y HID que abren los drivers, generadas desde los ids de los propios drivers; `contrib/60-oxrok.rules` es esa salida. Por sí solas no conceden nada: etiquetan el dispositivo con `ID_OXROK=1`, así que instala ese archivo junto con uno de `contrib/61-oxrok-uaccess.rules` (el usuario conectado, mediante logind) o `contrib/61-oxrok-plugdev.rules` (grupo `plugdev`) en `/etc/udev/rules.d/`. Los puertos serie detrás de un cable USB no están ahí: los cubre el grupo del tty, `dialout` o `uucp`. macOS y Windows no necesitan nada más allá de las [notas USB]({{< relref "docs/usb" >}}).
+
+En Fedora, el [repositorio COPR](https://copr.fedorainfracloud.org/coprs/mangelajo/oxrok/) tiene `oxrok` y `oxrok-ui`, con las reglas de udev y los decodificadores en el CPython del sistema:
+
+```
+sudo dnf copr enable mangelajo/oxrok
+sudo dnf install oxrok
+```
 
 ## Firmware
 
-Los drivers que cargan firmware lo buscan donde lo hace libsigrok (`SIGROK_FIRMWARE_DIR`, `sigrok-firmware` en los directorios de datos), probando primero los nombres de oxrok en cada paso. oxrok no incluye ninguno.
+Los drivers que cargan firmware lo buscan donde lo hace libsigrok (`SIGROK_FIRMWARE_DIR`, `sigrok-firmware` en los directorios de datos), probando primero los nombres de oxrok en cada paso, y en el directorio de firmware del usuario (`~/.local/share/oxrok-firmware` por defecto, o `OXROK_FIRMWARE_INSTALL_DIR`). No se incluye firmware, pero oxrok lo obtiene:
+
+```
+oxrok firmware list     # qué carga cada driver y si está instalado
+oxrok firmware fetch    # descargar, extraer e instalar: paquetes, archivos o ids de driver
+oxrok firmware import   # desde instaladores, archivos o carpetas que ya tengas
+oxrok firmware info     # de dónde viene uno
+```
+
+`fetch` necesita la feature `firmware-download`, que la feature `cli` por defecto ya incluye, así que el paquete de crates.io y los archivos de las versiones la tienen.
 
 ## Características
 

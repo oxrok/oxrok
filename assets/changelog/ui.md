@@ -1,3 +1,11 @@
+## [0.3.0-alpha.6] - 2026-12-04
+
+The sixth pre-release of 0.3.0, a day after the fifth. The oxrok crate does not change; the UI moves into the oxrok repository.
+
+### Changed
+
+- The UI (oxrok-ui) is now a workspace member in `ui/`, released together with oxrok. The GitHub release carries its packages (macOS `.dmg`, Linux AppImage, Windows installer) alongside the oxrok archives; before, they were in the separate oxrok-ui repository.
+
 ## [0.3.0-alpha.2] - 2026-11-14
 
 The second pre-release of 0.3.0, built on oxrok `0.3.0-alpha.1`. It is the first with the packages attached: a signed and notarized macOS `.dmg`, a Linux AppImage and a Windows installer, each with a `.sha256`.

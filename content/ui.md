@@ -60,5 +60,6 @@ panel.
 - **Save / open** — `Ctrl/Cmd+S` / `Ctrl/Cmd+O` (`.oxrok`)
 - **All shortcuts** — `?` (with search); any command — `Ctrl/Cmd+K`
 
-The screenshots are regenerated on every release and come from the
-[oxrok-ui repository](https://github.com/oxrok/ui), aligned with oxrok.
+The screenshots are regenerated on every release and come from
+[`ui/` in the oxrok repository](https://github.com/oxrok/oxrok/tree/main/ui).
+The UI is a workspace member there, released together with oxrok.
