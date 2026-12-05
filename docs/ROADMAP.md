@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: 2026-12-05. `v0.2.0` is the stable release and `v0.3.0-alpha.7`
+Status: 2026-12-05. `v0.2.0` is the stable release and `v0.3.0-alpha.8`
 the newest pre-release, both on GitHub and crates.io. All 87 of
 libsigrok's `src/hardware` drivers are ported. Native decoder porting is
 complete: all 111 decoders of libsigrokdecode 0.5.3 are native.

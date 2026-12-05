@@ -6,6 +6,21 @@ release may change the library API.
 
 ## [Unreleased]
 
+## [0.3.0-alpha.8] - 2026-12-05
+
+The eighth pre-release of 0.3.0, on the same day as the seventh. It
+changes nothing in the crates or in oxrok-ui: it is the first release
+published to crates.io by the release workflow instead of by hand.
+
+### Changed
+
+- Publishing a GitHub release now publishes `oxrok` and `oxrok-ui` to
+  crates.io from the `crates.io` workflow, through crates.io trusted
+  publishing; no token is kept in the repository. A version already on
+  crates.io is skipped, so the workflow can be run again by hand.
+- `docs/RELEASING.md` covers the whole release, from the release pull
+  request to the website update.
+
 ## [0.3.0-alpha.7] - 2026-12-05
 
 The seventh pre-release of 0.3.0, a day after the sixth. The WeAct
