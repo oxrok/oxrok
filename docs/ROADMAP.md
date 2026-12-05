@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: 2026-12-04. `v0.2.0` is the stable release and `v0.3.0-alpha.6`
+Status: 2026-12-05. `v0.2.0` is the stable release and `v0.3.0-alpha.7`
 the newest pre-release, both on GitHub and crates.io. All 87 of
 libsigrok's `src/hardware` drivers are ported. Native decoder porting is
 complete: all 111 decoders of libsigrokdecode 0.5.3 are native.
@@ -1208,7 +1208,7 @@ What each driver still needs from a device:
   second endpoint the unit's interface has.
 
 - `wch-ch32h417-libusb` (the WeAct Studio Logic Analyzer V2, issue 116)
-  on the board (ordered 2026-11-22): whether the firmware answers a
+  captures on a V2 board (2026-12-05). Still to record from it: whether the firmware answers a
   start or a stop (the model assumes not), the answers' length (32
   bytes assumed), `bcdUSB` on a USB 2 port (2.00 assumed), which eight
   inputs a byte a sample holds, the descriptor's strings, the
