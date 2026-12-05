@@ -41,7 +41,7 @@ other = "La pila de sigrok, en Rust"
 [home_lede]
 other = "Una biblioteca, drivers y una herramienta de línea de comandos para analizadores lógicos, osciloscopios y multímetros. Se compila solo con <code>cargo</code>, no enlaza ninguna biblioteca C de sigrok y acepta las opciones, formatos de archivo, ids de driver e ids de decodificador de sigrok-cli."
 [home_tag]
-other = "Experimental. La mayoría de los drivers nunca se han ejecutado en hardware real."
+other = "{{ . }} drivers ya verificados en hardware real"
 [home_cta_start]
 other = "Empezar"
 [home_cta_devices]
