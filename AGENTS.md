@@ -163,8 +163,9 @@ tag=$(git ls-remote --tags ... 'v*' | ... \
 
 ## On an oxrok release
 
-The site builds against the newest `v*` tag of oxrok, so a new tag
-changes it at the next build, and `tools/check.py` fails that build
+The site builds against the newest `v*` tag of oxrok (or `main`, when
+that tag lacks a file the site data needs: the deploy log says which),
+so a new tag changes it at the next build, and `tools/check.py` fails that build
 until `assets/changelog/ui.md` has the release's UI notes. Do this as
 soon as the release is published (the oxrok side is in
 [RELEASING.md](https://github.com/oxrok/oxrok/blob/main/docs/RELEASING.md),
@@ -181,7 +182,8 @@ soon as the release is published (the oxrok side is in
 3. The release's UI notes at the top of `assets/changelog/ui.md`. See
    "Changelog" below.
 4. Anything else the release makes false: counts in prose (such as
-   `start.md`'s driver ids, the count in `docs/drivers.toml`), and
+   `start.md`'s driver ids and count, against the tag's `oxrok -L` and
+   the hardware statuses in its `docs/drivers.toml`), and
    pages that describe how to install.
 5. Build against the tag (`make`, with `../oxrok` at the tag) and merge
    once CI passes. The deploy then shows the release.
