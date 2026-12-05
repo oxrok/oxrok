@@ -171,14 +171,19 @@ Trusted publishing is set up once per crate, in its crates.io settings
   keeping the tag, and re-run the failed job. `crates.io` refuses it
   too, as it has no `SHA256SUMS`.
 - **A package is missing from the release.** Re-run the failed jobs of
-  that `Package` run; `attach` puts what was built on the release.
+  that `Package` run; `attach` puts what was built on the release. The
+  unsigned macOS app is kept for a day only: past that, a failed
+  `macos-sign` cannot download it, so re-run all the jobs of the run
+  instead, which builds it again.
 - **`crates.io` fails.** Read the step: a trusted publishing setup that
   does not match fails at the token; a crate that does not build fails
   at its publish. Run the workflow again by hand with the tag once it is
   fixed: a version already published is skipped.
 - **An emulator job of the release pull request fails with "could not
-  put the tty back".** The harness lost the emulated serial device
-  (#89), not the change: re-run the failed jobs.
+  put the tty back".** This is usually the harness losing the emulated
+  serial device (#89): re-run the failed jobs. If it fails again in the
+  same place, look at the change before going on, as a tool that breaks
+  the device fails the same way.
 
 ## A test build
 
@@ -190,7 +195,7 @@ tag, attested or released.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-gh attestation verify oxrok-<version>-<target>.tar.gz --repo oxrok/oxrok \
+gh attestation verify oxrok-<version>-<target>.tar.gz --repo oxrok/oxrok  # .zip on Windows \
   --signer-workflow oxrok/oxrok/.github/workflows/release.yml \
   --source-ref refs/tags/v<version>
 ```
