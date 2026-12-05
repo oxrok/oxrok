@@ -121,9 +121,35 @@ def model_stats(name):
         m = re.search(r"total\s+([\d.]+)%", gcov.read_text())
         if m:
             pct = float(m.group(1))
-    show = d / "show.out"
-    show_text = show.read_text() if show.is_file() else ""
-    return {"model": name, "cases": cases, "pct": pct, "show": show_text}
+    return {"model": name, "cases": cases, "pct": pct}
+
+
+# The `--show` golden a driver's page prints: the one drivers.toml names
+# (`show = "<model>/<case>"`), else `show.out` of the first model that has
+# one, else a model's `<name>-show.out` (fx2-show, la16-show), else its
+# first `show-<name>.out` (show-dps5005). Cases of an error or of a
+# device that answers badly are not taken.
+SHOW_SKIP = re.compile(r"without|no-such|refused|garbage|silent|late|junk|no-values|flashed|stock|error")
+
+
+def pick_show(key, entry, models):
+    named = entry.get("show")
+    if named:
+        f = repo / "tests" / "emu" / f"{named}.out"
+        if not f.is_file():
+            errors.append(f"{key}: show golden tests/emu/{named}.out is missing")
+            return "", ""
+        return named, f.read_text()
+    for m in models:
+        f = repo / "tests" / "emu" / m / "show.out"
+        if f.is_file():
+            return f"{m}/show", f.read_text()
+    for pattern in ("*-show.out", "show-*.out"):
+        for m in models:
+            for f in sorted((repo / "tests" / "emu" / m).glob(pattern)):
+                if not SHOW_SKIP.search(f.stem):
+                    return f"{m}/{f.stem}", f.read_text()
+    return "", ""
 
 
 # 6. the demo capture, taken from a real run
@@ -143,6 +169,7 @@ for key, e in entries.items():
             errors.append(f"{key}: libsigrok driver {lib!r} not in the list")
         seen_libsigrok.add(lib)
     emu = [model_stats(m) for m in e.get("emu", [])]
+    show_from, show_text = pick_show(key, e, e.get("emu", []))
     emu = [m for m in emu if m]
     unknown = [m for m in e.get("emu", []) if not (repo / "tests" / "emu" / m).is_dir()]
     if unknown:
@@ -185,7 +212,10 @@ for key, e in entries.items():
             "firmware": fw,
             "cases": sum(m["cases"] for m in emu),
             "coverage": [{"model": m["model"], "pct": m["pct"]} for m in emu if m["pct"] is not None],
-            "show": emu[0]["show"] if emu and emu[0]["show"] else "",
+            "show": show_text,
+            # The golden it came from, as <model>/<case>: the page says
+            # which emulated device and configuration printed it.
+            "show_from": show_from,
         }
     )
 

@@ -19,6 +19,9 @@
 #     with "-" made "_". tools/site-data fails if the directory is missing.
 # emu: the tests/emu model directories whose cases and gcov belong to this
 #     driver. A family names every model directory it spans.
+# show: the tests/emu golden, as <model>/<case>, whose `--show` output
+#     the driver's page prints. Without it, show.out of the first emu
+#     model that has one, else a named show case (tools/site-data).
 # evidence: what unit, what was run, when (hardware and stand-in rows).
 # behaviour and limits: plain lines, in oxrok's terms. No line names what
 # libsigrok gets wrong; where oxrok differs from sigrok-cli a user needs to
@@ -448,6 +451,7 @@ vendor = "Devantech"
 models = ["ETH008"]
 status = ["emulated"]
 emu = ["devantech-eth008"]
+show = "devantech-eth008/show-board-19"
 evidence = []
 behaviour = []
 limits = [
@@ -578,6 +582,7 @@ vendor = "Hantek"
 models = ["DSO2090", "DSO2091", "DSO21160", "DSO21162"]
 status = ["emulated"]
 emu = ["hantek-dso"]
+show = "hantek-dso/2090-show"
 evidence = []
 behaviour = []
 limits = []
