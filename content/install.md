@@ -21,15 +21,69 @@ a checkout, which has what was merged since:
 cargo install --path . --locked
 ```
 
-Binary archives, where a release has them, are on the repository's
-[Releases page](https://github.com/oxrok/oxrok/releases). Each file has a
-`.sha256`. One archive per target: Linux x86_64 and aarch64 (static, musl),
-macOS x86_64 and arm64, Windows x86_64. It has `oxrok` built with
-`rustpython`, libsigrokdecode 0.5.3's `decoders/` to keep next to it, and the
-notices. There is also one source tarball, with every crate vendored, so that
-`make dist` works in it with no network. No firmware is in either.
+## Release downloads {#downloads}
 
-## On Linux
+Each release's page on GitHub has the files below; the latest is
+[0.3.0-alpha.6](https://github.com/oxrok/oxrok/releases/tag/v0.3.0-alpha.6).
+Older releases are on the [Releases page](https://github.com/oxrok/oxrok/releases).
+
+| file | what |
+|---|---|
+| `oxrok-<version>-x86_64-unknown-linux-musl.tar.gz` | command line, Linux x86_64 (static) |
+| `oxrok-<version>-aarch64-unknown-linux-musl.tar.gz` | command line, Linux aarch64 (static) |
+| `oxrok-<version>-x86_64-apple-darwin.tar.gz` | command line, macOS on Intel |
+| `oxrok-<version>-aarch64-apple-darwin.tar.gz` | command line, macOS on Apple silicon |
+| `oxrok-<version>-x86_64-pc-windows-msvc.zip` | command line, Windows x86_64 |
+| `oxrok-<version>-vendored.tar.xz` | source, with every crate vendored |
+| `Oxrok-UI-<version>-macos-arm64.dmg` | the UI, macOS on Apple silicon, signed and notarized |
+| `Oxrok-UI-<version>-linux-x86_64.AppImage` | the UI, Linux x86_64, glibc 2.35 (Ubuntu 22.04) or newer |
+| `Oxrok-UI-<version>-windows-x86_64-setup.exe` | the UI, Windows x86_64 installer |
+
+A command-line archive has `oxrok` built with `rustpython`, libsigrokdecode
+0.5.3's `decoders/` to keep next to it, and the notices. The source tarball
+builds with `make dist` and no network. None of them has firmware (see
+[Firmware](#firmware)).
+
+Every file has a `.sha256` next to it, and `SHA256SUMS` lists the archives
+and the source tarball. Those are also attested, so GitHub can confirm they
+were built by the release workflow from the tag:
+
+```
+sha256sum -c oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz.sha256
+gh attestation verify oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz -R oxrok/oxrok
+```
+
+The command-line binaries are not notarized: if macOS refuses to run one
+downloaded with a browser, `xattr -d com.apple.quarantine oxrok` clears the
+download flag. The Windows installer is not code-signed, so SmartScreen asks
+before running it (More info, then Run anyway).
+
+## Fedora, CentOS Stream and RHEL {#copr}
+
+The [COPR repository](https://copr.fedorainfracloud.org/coprs/mangelajo/oxrok/)
+has two packages:
+
+- `oxrok`, the command line, with the decoders on the system's CPython. It
+  installs the [udev rules](#linux) for the seated user, and pulls in
+  `libsigrokdecode` and the fx2lafw firmware.
+- `oxrok-ui`, the UI, with the decoders on its built-in RustPython.
+
+```
+sudo dnf copr enable mangelajo/oxrok
+sudo dnf install oxrok oxrok-ui
+```
+
+It has Fedora 44, 45 and Rawhide, CentOS Stream 10 and RHEL 10 with EPEL, on
+x86_64 and aarch64. On CentOS Stream and RHEL, enable
+[EPEL](https://docs.fedoraproject.org/en-US/epel/) first; `dnf copr` comes from
+`dnf-plugins-core`. EPEL 10 has no `libsigrokdecode`, so there only the native
+decoders run until you add the Python ones (see [Features](#features)).
+
+The repository is built from every commit on `main`, not only from releases,
+so it can be ahead of the latest release: `.main.<n>.g<commit>` at the end of
+the package's release means `<n>` commits after the version it names.
+
+## On Linux {#linux}
 
 A USB device is root only without a udev rule, and oxrok ships them.
 `oxrok --udev-rules` prints the rules for the USB and HID devices the drivers
@@ -41,16 +95,10 @@ output. They grant nothing by themselves — they tag the device with
 in there: the tty's own group, `dialout` or `uucp`, covers them. macOS and
 Windows need nothing beyond the [USB notes](/docs/usb/).
 
-On Fedora the [COPR repository](https://copr.fedorainfracloud.org/coprs/mangelajo/oxrok/)
-has `oxrok` and `oxrok-ui`, with the udev rules and the decoders on the
-system's CPython:
+The [COPR packages](#copr) install these rules
+for you.
 
-```
-sudo dnf copr enable mangelajo/oxrok
-sudo dnf install oxrok
-```
-
-## Firmware
+## Firmware {#firmware}
 
 Drivers that upload firmware look for it where libsigrok does
 (`SIGROK_FIRMWARE_DIR`, `sigrok-firmware` under the data directories), with
@@ -68,7 +116,7 @@ oxrok firmware info     # where one comes from
 `fetch` needs the `firmware-download` feature, which the default `cli` feature
 pulls in, so the crates.io package and the release archives have it.
 
-## Features
+## Features {#features}
 
 | feature | what | needs |
 |---|---|---|

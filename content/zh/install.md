@@ -18,20 +18,56 @@ cargo install oxrok --version 0.3.0-alpha.6 --locked
 cargo install --path . --locked
 ```
 
-有二进制归档的版本，位于仓库的 [Releases 页面](https://github.com/oxrok/oxrok/releases)。每个文件都有对应的 `.sha256`。每个目标平台一个归档：Linux x86_64 与 aarch64（静态，musl）、macOS x86_64 与 arm64、Windows x86_64。其中包含使用 `rustpython` 构建的 `oxrok`、需要放在其旁边的 libsigrokdecode 0.5.3 的 `decoders/` 目录，以及版权声明。另外还有一个源码 tar 包，其中包含了所有 crate 的本地副本，因此无需联网即可在其内运行 `make dist`。两者都不包含固件。
+## 发布版下载 {#downloads}
 
-## 在 Linux 上
+每个版本在 GitHub 上的发布页面都提供以下文件；最新版本是 [0.3.0-alpha.6](https://github.com/oxrok/oxrok/releases/tag/v0.3.0-alpha.6)。更早的版本见 [Releases 页面](https://github.com/oxrok/oxrok/releases)。
 
-没有 udev 规则时，USB 设备仅 root 可用，而 oxrok 附带了这些规则。`oxrok --udev-rules` 会打印驱动自行打开的 USB 和 HID 设备所需的规则，由驱动自身的 id 生成；`contrib/60-oxrok.rules` 就是该输出。这些规则本身不授予任何权限——它们只是给设备打上 `ID_OXROK=1` 标签——因此需要把该文件与 `contrib/61-oxrok-uaccess.rules`（通过 logind 授予当前登录的用户）或 `contrib/61-oxrok-plugdev.rules`（plugdev 组）之一一并安装到 `/etc/udev/rules.d/`。通过 USB 线连接的串口不在其中：tty 自身的组（`dialout` 或 `uucp`）已经覆盖。macOS 和 Windows 无需额外配置，只需参考 [USB 说明]({{< relref "docs/usb" >}})。
+| 文件 | 内容 |
+|---|---|
+| `oxrok-<版本>-x86_64-unknown-linux-musl.tar.gz` | 命令行，Linux x86_64（静态） |
+| `oxrok-<版本>-aarch64-unknown-linux-musl.tar.gz` | 命令行，Linux aarch64（静态） |
+| `oxrok-<版本>-x86_64-apple-darwin.tar.gz` | 命令行，Intel 芯片的 macOS |
+| `oxrok-<版本>-aarch64-apple-darwin.tar.gz` | 命令行，Apple 芯片的 macOS |
+| `oxrok-<版本>-x86_64-pc-windows-msvc.zip` | 命令行，Windows x86_64 |
+| `oxrok-<版本>-vendored.tar.xz` | 源码，包含所有 crate 的本地副本 |
+| `Oxrok-UI-<版本>-macos-arm64.dmg` | 图形界面，Apple 芯片的 macOS，已签名并经过公证 |
+| `Oxrok-UI-<版本>-linux-x86_64.AppImage` | 图形界面，Linux x86_64，需要 glibc 2.35（Ubuntu 22.04）或更新版本 |
+| `Oxrok-UI-<版本>-windows-x86_64-setup.exe` | 图形界面，Windows x86_64 安装程序 |
 
-在 Fedora 上，[COPR 仓库](https://copr.fedorainfracloud.org/coprs/mangelajo/oxrok/) 提供 `oxrok` 和 `oxrok-ui`，其中包含 udev 规则，解码器使用系统的 CPython：
+命令行归档包含使用 `rustpython` 构建的 `oxrok`、需要放在其旁边的 libsigrokdecode 0.5.3 的 `decoders/` 目录，以及版权声明。源码 tar 包无需联网即可用 `make dist` 构建。以上文件都不包含固件（见[固件](#firmware)）。
+
+每个文件旁边都有对应的 `.sha256`，`SHA256SUMS` 列出了各归档和源码 tar 包。这些文件还带有构建证明（attestation），GitHub 可以确认它们是由发布工作流从对应标签构建的：
+
+```
+sha256sum -c oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz.sha256
+gh attestation verify oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz -R oxrok/oxrok
+```
+
+命令行二进制没有经过公证：如果 macOS 拒绝运行用浏览器下载的二进制，`xattr -d com.apple.quarantine oxrok` 可以清除下载标记。Windows 安装程序没有代码签名，因此 SmartScreen 会在运行前询问（点击“更多信息”，然后“仍要运行”）。
+
+## Fedora、CentOS Stream 和 RHEL {#copr}
+
+[COPR 仓库](https://copr.fedorainfracloud.org/coprs/mangelajo/oxrok/) 提供两个软件包：
+
+- `oxrok`：命令行，解码器使用系统的 CPython。它会为当前登录的用户安装 [udev 规则](#linux)，并引入 `libsigrokdecode` 和 fx2lafw 固件。
+- `oxrok-ui`：图形界面，解码器使用其内置的 RustPython。
 
 ```
 sudo dnf copr enable mangelajo/oxrok
-sudo dnf install oxrok
+sudo dnf install oxrok oxrok-ui
 ```
 
-## 固件
+支持 Fedora 44、45 和 Rawhide，CentOS Stream 10，以及带 EPEL 的 RHEL 10，架构为 x86_64 和 aarch64。在 CentOS Stream 和 RHEL 上，请先启用 [EPEL](https://docs.fedoraproject.org/en-US/epel/)；`dnf copr` 命令来自 `dnf-plugins-core`。EPEL 10 没有 `libsigrokdecode`，因此在那里只有原生解码器可用，直到你另行添加 Python 解码器（见[功能特性](#features)）。
+
+该仓库由 `main` 分支的每次提交构建，而不仅仅是发布版本，因此可能领先于最新发布版本：软件包 release 末尾的 `.main.<n>.g<提交>` 表示在其所标版本之后的第 `<n>` 个提交。
+
+## 在 Linux 上 {#linux}
+
+没有 udev 规则时，USB 设备仅 root 可用，而 oxrok 附带了这些规则。`oxrok --udev-rules` 会打印驱动自行打开的 USB 和 HID 设备所需的规则，由驱动自身的 id 生成；`contrib/60-oxrok.rules` 就是该输出。这些规则本身不授予任何权限——它们只是给设备打上 `ID_OXROK=1` 标签——因此需要把该文件与 `contrib/61-oxrok-uaccess.rules`（通过 logind 授予当前登录的用户）或 `contrib/61-oxrok-plugdev.rules`（plugdev 组）之一一并安装到 `/etc/udev/rules.d/`。通过 USB 线连接的串口不在其中：tty 自身的组（`dialout` 或 `uucp`）已经覆盖。macOS 和 Windows 无需额外配置，只需参考 [USB 说明]({{< relref "docs/usb" >}})。
+
+[COPR 软件包](#copr)会为你安装这些规则。
+
+## 固件 {#firmware}
 
 需要上传固件的驱动会按照 libsigrok 的方式查找固件（`SIGROK_FIRMWARE_DIR`、数据目录下的 `sigrok-firmware`），每一步都优先使用 oxrok 的文件名，此外还会查找用户的固件目录（默认为 `~/.local/share/oxrok-firmware`，也可用 `OXROK_FIRMWARE_INSTALL_DIR` 指定）。oxrok 不附带固件，但可以获取：
 
@@ -44,7 +80,7 @@ oxrok firmware info     # 某个固件来自哪里
 
 `fetch` 需要 `firmware-download` 特性，默认的 `cli` 特性已包含它，因此 crates.io 的包和发布归档都有。
 
-## 功能特性
+## 功能特性 {#features}
 
 | 特性 | 作用 | 需要 |
 |---|---|---|
