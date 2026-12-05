@@ -5,7 +5,7 @@
     <h1>{{ T "home_h1" }}</h1>
     <p class="lede">{{ T "home_lede" | safeHTML }}</p>
     <div class="hero-meta">
-      <span class="tag">{{ T "home_tag" }}</span>
+      <span class="tag">{{ T "home_tag" $m.hardware }}</span>
       <span class="ver">v{{ $m.version }}</span>
     </div>
     <div class="cta">

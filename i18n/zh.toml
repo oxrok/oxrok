@@ -41,7 +41,7 @@ other = "用 Rust 实现的 sigrok 技术栈"
 [home_lede]
 other = "用于逻辑分析仪、示波器和万用表的库、驱动和命令行工具。只需 <code>cargo</code> 即可构建，不链接任何 C 语言的 sigrok 库，并沿用 sigrok-cli 的参数、文件格式、驱动 id 和协议解码器 id。"
 [home_tag]
-other = "实验性项目。大多数驱动从未在真实硬件上运行过。"
+other = "{{ . }} 个驱动已在真实硬件上验证"
 [home_cta_start]
 other = "开始使用"
 [home_cta_devices]
