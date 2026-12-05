@@ -161,6 +161,31 @@ tag=$(git ls-remote --tags ... 'v*' | ... \
   | sed 's/-/~/' | sort -V | tail -n1 | sed 's/~/-/')
 ```
 
+## On an oxrok release
+
+The site builds against the newest `v*` tag of oxrok, so a new tag
+changes it at the next build, and `tools/check.py` fails that build
+until `assets/changelog/ui.md` has the release's UI notes. Do this as
+soon as the release is published (the oxrok side is in
+[RELEASING.md](https://github.com/oxrok/oxrok/blob/main/docs/RELEASING.md),
+"After the release"), as one pull request named
+`site: update for oxrok <version>`:
+
+1. The hand-written versions: grep `content/` for the old version and
+   replace every copy (`install.md` and `start.md` in every language:
+   the install commands, the release link, the verification examples).
+   See "Version references" below.
+2. `make ui` against the oxrok checkout at the tag, which writes
+   `data/ui.json` and copies the screenshots; commit both, keeping
+   `source` as `../oxrok/ui/docs/screenshots`.
+3. The release's UI notes at the top of `assets/changelog/ui.md`. See
+   "Changelog" below.
+4. Anything else the release makes false: counts in prose (such as
+   `start.md`'s driver ids, the count in `docs/drivers.toml`), and
+   pages that describe how to install.
+5. Build against the tag (`make`, with `../oxrok` at the tag) and merge
+   once CI passes. The deploy then shows the release.
+
 ## Version references (cli and ui)
 
 Version strings live in two places and both must be updated on release:
