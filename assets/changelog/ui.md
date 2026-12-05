@@ -1,3 +1,7 @@
+## [0.3.0-alpha.8] - 2026-12-05
+
+The eighth pre-release of 0.3.0, on the same day as the seventh. The UI does not change: the release is the first whose crates are published to crates.io by oxrok's release workflow.
+
 ## [0.3.0-alpha.7] - 2026-12-05
 
 The seventh pre-release of 0.3.0, a day after the sixth. The WeAct Studio Logic Analyzer V2 (`wch-ch32h417-libusb`) has now run on the board, and two fixes for it are in: it no longer drops out of oxrok-ui's device list, and oxrok-ui can start a capture on it. The Fedora package now includes oxrok-ui.
