@@ -14,36 +14,36 @@ defaultContentLanguage = "en"
 defaultContentLanguageInSubdir = false
 
 [languages.en]
-languageCode = "en"
-languageName = "English"
+locale = "en"
+label = "English"
 contentDir = "content"
 weight = 1
 
 [languages.zh]
-languageCode = "zh-Hans"
-languageName = "简体中文"
+locale = "zh-Hans"
+label = "简体中文"
 contentDir = "content/zh"
 weight = 2
 
 [languages.es]
-languageCode = "es"
-languageName = "Español"
+locale = "es"
+label = "Español"
 contentDir = "content/es"
 weight = 3
 
 # [languages.ja]
-# languageCode = "ja"
-# languageName = "日本語"
+# locale = "ja"
+# label = "日本語"
 # weight = 4
 #
 # [languages.fr]
-# languageCode = "fr"
-# languageName = "Français"
+# locale = "fr"
+# label = "Français"
 # weight = 5
 #
 # [languages.de]
-# languageCode = "de"
-# languageName = "Deutsch"
+# locale = "de"
+# label = "Deutsch"
 # weight = 6
 
 [params]

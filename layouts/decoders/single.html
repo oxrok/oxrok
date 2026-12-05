@@ -1,5 +1,5 @@
 {{ define "main" }}
-{{ $decs := .Site.Data.decoders.decoders }}
+{{ $decs := hugo.Data.decoders.decoders }}
 {{ $d := dict }}
 {{ range $decs }}
   {{ if eq .id $.Params.key }}{{ $d = . }}{{ end }}
@@ -26,7 +26,7 @@
   <p class="dmeta">{{ T "decpage_chain" }}</p>
   {{ end }}
 
-  {{ range .Site.Data.decoders.examples }}
+  {{ range hugo.Data.decoders.examples }}
   {{ if in .chain $d.id }}
   <h3>{{ T (printf "dec_ex_%s_h" .key) }}</h3>
   {{ partial "decoder-example.html" (dict "ex" . "ctx" $) }}

@@ -1,5 +1,5 @@
 {{ define "main" }}
-{{ $data := .Site.Data }}
+{{ $data := hugo.Data }}
 {{ $drivers := $data.drivers.drivers }}
   <h1>{{ .Title }}</h1>
   {{ $intro := printf "<a href=\"%s\">%s</a>" (relLangURL "testing/") (T "devices_intro_link") }}
