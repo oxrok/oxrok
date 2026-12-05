@@ -24,15 +24,15 @@ La página de cada versión en GitHub tiene los archivos siguientes; la última 
 
 | archivo | qué es |
 |---|---|
-| `oxrok-<versión>-x86_64-unknown-linux-musl.tar.gz` | línea de comandos, Linux x86_64 (estático) |
-| `oxrok-<versión>-aarch64-unknown-linux-musl.tar.gz` | línea de comandos, Linux aarch64 (estático) |
-| `oxrok-<versión>-x86_64-apple-darwin.tar.gz` | línea de comandos, macOS en Intel |
-| `oxrok-<versión>-aarch64-apple-darwin.tar.gz` | línea de comandos, macOS en Apple silicon |
-| `oxrok-<versión>-x86_64-pc-windows-msvc.zip` | línea de comandos, Windows x86_64 |
-| `oxrok-<versión>-vendored.tar.xz` | código fuente, con todas las crates incluidas |
-| `Oxrok-UI-<versión>-macos-arm64.dmg` | la interfaz, macOS en Apple silicon, firmada y notarizada |
-| `Oxrok-UI-<versión>-linux-x86_64.AppImage` | la interfaz, Linux x86_64, glibc 2.35 (Ubuntu 22.04) o posterior |
-| `Oxrok-UI-<versión>-windows-x86_64-setup.exe` | la interfaz, instalador para Windows x86_64 |
+| `oxrok-<version>-x86_64-unknown-linux-musl.tar.gz` | línea de comandos, Linux x86_64 (estático) |
+| `oxrok-<version>-aarch64-unknown-linux-musl.tar.gz` | línea de comandos, Linux aarch64 (estático) |
+| `oxrok-<version>-x86_64-apple-darwin.tar.gz` | línea de comandos, macOS en Intel |
+| `oxrok-<version>-aarch64-apple-darwin.tar.gz` | línea de comandos, macOS en Apple silicon |
+| `oxrok-<version>-x86_64-pc-windows-msvc.zip` | línea de comandos, Windows x86_64 |
+| `oxrok-<version>-vendored.tar.xz` | código fuente, con todas las crates incluidas |
+| `Oxrok-UI-<version>-macos-arm64.dmg` | la interfaz, macOS en Apple silicon, firmada y notarizada |
+| `Oxrok-UI-<version>-linux-x86_64.AppImage` | la interfaz, Linux x86_64, glibc 2.35 (Ubuntu 22.04) o posterior |
+| `Oxrok-UI-<version>-windows-x86_64-setup.exe` | la interfaz, instalador para Windows x86_64 |
 
 Un archivo de línea de comandos incluye `oxrok` compilado con `rustpython`, el directorio `decoders/` de libsigrokdecode 0.5.3 para tener junto a él, y las notas legales. El tarball de código fuente se compila con `make dist` sin red. Ninguno incluye firmware (ver [Firmware](#firmware)).
 
@@ -40,7 +40,9 @@ Cada archivo tiene un `.sha256` al lado, y `SHA256SUMS` lista los archivos de l�
 
 ```
 sha256sum -c oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz.sha256
-gh attestation verify oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz -R oxrok/oxrok
+gh attestation verify oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz -R oxrok/oxrok \
+  --signer-workflow oxrok/oxrok/.github/workflows/release.yml \
+  --source-ref refs/tags/v0.3.0-alpha.6
 ```
 
 Los binarios de línea de comandos no están notarizados: si macOS se niega a ejecutar uno descargado con un navegador, `xattr -d com.apple.quarantine oxrok` quita la marca de descarga. El instalador de Windows no tiene firma de código, así que SmartScreen pregunta antes de ejecutarlo (Más información, luego Ejecutar de todas formas).

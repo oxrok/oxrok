@@ -50,7 +50,9 @@ were built by the release workflow from the tag:
 
 ```
 sha256sum -c oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz.sha256
-gh attestation verify oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz -R oxrok/oxrok
+gh attestation verify oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz -R oxrok/oxrok \
+  --signer-workflow oxrok/oxrok/.github/workflows/release.yml \
+  --source-ref refs/tags/v0.3.0-alpha.6
 ```
 
 The command-line binaries are not notarized: if macOS refuses to run one

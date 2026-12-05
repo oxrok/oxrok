@@ -24,15 +24,15 @@ cargo install --path . --locked
 
 | 文件 | 内容 |
 |---|---|
-| `oxrok-<版本>-x86_64-unknown-linux-musl.tar.gz` | 命令行，Linux x86_64（静态） |
-| `oxrok-<版本>-aarch64-unknown-linux-musl.tar.gz` | 命令行，Linux aarch64（静态） |
-| `oxrok-<版本>-x86_64-apple-darwin.tar.gz` | 命令行，Intel 芯片的 macOS |
-| `oxrok-<版本>-aarch64-apple-darwin.tar.gz` | 命令行，Apple 芯片的 macOS |
-| `oxrok-<版本>-x86_64-pc-windows-msvc.zip` | 命令行，Windows x86_64 |
-| `oxrok-<版本>-vendored.tar.xz` | 源码，包含所有 crate 的本地副本 |
-| `Oxrok-UI-<版本>-macos-arm64.dmg` | 图形界面，Apple 芯片的 macOS，已签名并经过公证 |
-| `Oxrok-UI-<版本>-linux-x86_64.AppImage` | 图形界面，Linux x86_64，需要 glibc 2.35（Ubuntu 22.04）或更新版本 |
-| `Oxrok-UI-<版本>-windows-x86_64-setup.exe` | 图形界面，Windows x86_64 安装程序 |
+| `oxrok-<version>-x86_64-unknown-linux-musl.tar.gz` | 命令行，Linux x86_64（静态） |
+| `oxrok-<version>-aarch64-unknown-linux-musl.tar.gz` | 命令行，Linux aarch64（静态） |
+| `oxrok-<version>-x86_64-apple-darwin.tar.gz` | 命令行，Intel 芯片的 macOS |
+| `oxrok-<version>-aarch64-apple-darwin.tar.gz` | 命令行，Apple 芯片的 macOS |
+| `oxrok-<version>-x86_64-pc-windows-msvc.zip` | 命令行，Windows x86_64 |
+| `oxrok-<version>-vendored.tar.xz` | 源码，包含所有 crate 的本地副本 |
+| `Oxrok-UI-<version>-macos-arm64.dmg` | 图形界面，Apple 芯片的 macOS，已签名并经过公证 |
+| `Oxrok-UI-<version>-linux-x86_64.AppImage` | 图形界面，Linux x86_64，需要 glibc 2.35（Ubuntu 22.04）或更新版本 |
+| `Oxrok-UI-<version>-windows-x86_64-setup.exe` | 图形界面，Windows x86_64 安装程序 |
 
 命令行归档包含使用 `rustpython` 构建的 `oxrok`、需要放在其旁边的 libsigrokdecode 0.5.3 的 `decoders/` 目录，以及版权声明。源码 tar 包无需联网即可用 `make dist` 构建。以上文件都不包含固件（见[固件](#firmware)）。
 
@@ -40,7 +40,9 @@ cargo install --path . --locked
 
 ```
 sha256sum -c oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz.sha256
-gh attestation verify oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz -R oxrok/oxrok
+gh attestation verify oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz -R oxrok/oxrok \
+  --signer-workflow oxrok/oxrok/.github/workflows/release.yml \
+  --source-ref refs/tags/v0.3.0-alpha.6
 ```
 
 命令行二进制没有经过公证：如果 macOS 拒绝运行用浏览器下载的二进制，`xattr -d com.apple.quarantine oxrok` 可以清除下载标记。Windows 安装程序没有代码签名，因此 SmartScreen 会在运行前询问（点击“更多信息”，然后“仍要运行”）。
