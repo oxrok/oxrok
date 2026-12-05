@@ -37,6 +37,14 @@
 
   {{ if $d.show }}
   <h2>{{ T "dpage_capabilities" }}</h2>
+  {{/* One emulated device in one configuration (tools/site-data's
+       show_from names the golden): say so, as rates and options often
+       depend on the channels enabled and the link. */}}
+  {{ $ref := cond (ne $data.drivers.meta.version "") (printf "v%s" $data.drivers.meta.version) "main" }}
+  {{ if $d.show_from }}
+  {{ $golden := printf "<a href=\"%s/blob/%s/tests/emu/%s.out\"><code>%s</code></a>" .Site.Params.repo $ref $d.show_from $d.show_from }}
+  <p class="note">{{ replace (T "dpage_show_note") "{golden}" $golden | safeHTML }}{{ if eq $d.connection "usb" }} {{ T "dpage_show_usb" }}{{ end }}</p>
+  {{ end }}
   <div class="term"><pre>{{ $d.show }}</pre></div>
   {{ end }}
 
