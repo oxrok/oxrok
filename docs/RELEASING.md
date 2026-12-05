@@ -2,11 +2,24 @@
 
 A release is a version in `Cargo.toml`, a dated section of
 `CHANGELOG.md`, a `v<version>` tag, a GitHub release with the archives
-of [README.md](../README.md#release-artefacts), and the crate on
-crates.io. The tag starts the `Release binaries` workflow
-(`.github/workflows/release.yml`), which builds everything and leaves a
-draft release. Publishing the draft is done by hand; it publishes the
-crates.
+of [README.md](../README.md#release-artefacts) and the UI's packages,
+and the `oxrok` and `oxrok-ui` crates on crates.io. The tag starts the
+`Release binaries` workflow (`.github/workflows/release.yml`), which
+builds everything and leaves a draft release. Publishing the draft is
+the one step done by hand after the tag: it starts the workflows that
+attach the UI's packages and publish the crates.
+
+## In short
+
+1. A `Release <version>` pull request ([1](#1-the-release-commit)),
+   merged once its checks pass.
+2. An annotated `v<version>` tag on the merge commit, pushed
+   ([2](#2-the-tag)). `Release binaries` runs, about 25 minutes.
+3. The draft read and published ([4](#4-publish-the-draft)). `Package`
+   attaches the UI's packages (about 25 minutes) and `crates.io`
+   publishes both crates (a few minutes).
+4. The rest ([6](#6-after-the-release)): the website, the issues the
+   release closes.
 
 No release is public before it has every archive: the draft is filled in
 one step, after the source tarball has built with no network and every
@@ -24,14 +37,19 @@ One pull request, named `Release <version>`, as every other change to
 - The version, everywhere it is written: `Cargo.toml` (the workspace
   package and the `oxrok` workspace dependency), `Cargo.lock`
   (`cargo check`), the `cargo install` lines of `README.md` and of the
-  crate documentation in `src/lib.rs`, the status line of
+  crate documentation in `src/lib.rs` and of `ui/README.md` (the UI's
+  version and the oxrok it is built on), the status line of
   `docs/ROADMAP.md`, `%global upstream_version` and `Version:` in
   `packaging/fedora/oxrok.spec` (RPM writes a pre-release with a tilde:
   `0.3.0~alpha.1`), and the fixtures that print it (`grep -rl "^oxrok
   <old version>" tests/fixtures`).
-- `cargo publish --dry-run --locked` packages and builds the crate. It
-  refuses a tree with files git does not know; do not pass
-  `--allow-dirty`, which would publish them.
+- `cargo publish --dry-run --locked -p oxrok` packages and builds the
+  crate. It refuses a tree with files git does not know; do not pass
+  `--allow-dirty`, which would publish them. `oxrok-ui` cannot be
+  dry-run before that `oxrok` version is on crates.io.
+
+`ui/Cargo.toml` takes the workspace version and needs no edit. The UI's
+notes are its entries in the same `CHANGELOG.md`.
 
 `python3 -I tools/ci/release.py --tag v<version>` says whether the tag
 would pass the workflow's first job: the tag is `v` and the version of
@@ -67,17 +85,30 @@ creates the release as a draft with every file, in one step. It refuses
 a tag that has a release already, draft or published: a release is never
 written twice.
 
-A run takes 30 to 55 minutes, most of it the macOS x86_64 build and
+A run takes 25 to 55 minutes, most of it the macOS x86_64 build and
 waiting for runners.
 
 ## 4. Publish the draft
 
 Read the draft on the releases page: the notes, six archives, six
-`.sha256` files and `SHA256SUMS`. Then publish it there, or:
+`.sha256` files and `SHA256SUMS`. Download one archive and check it
+([Checking a download](#checking-a-download)), and run it:
+`oxrok --version` names the version. Then publish it there, or:
 
 ```sh
 gh release edit v<version> --draft=false
 ```
+
+Publishing starts two workflows, on the `release: published` event:
+
+- `Package` (`.github/workflows/package.yml`) builds the UI's packages,
+  each running its self-test, and attaches them with their `.sha256`:
+  `Oxrok-UI-<version>-macos-arm64.dmg` (signed and notarized),
+  `Oxrok-UI-<version>-linux-x86_64.AppImage` and
+  `Oxrok-UI-<version>-windows-x86_64-setup.exe`. About 25 minutes.
+- `crates.io` ([5](#5-cratesio)).
+
+A pre-release is never marked "Latest" on GitHub; only a release is.
 
 ## 5. crates.io
 
@@ -104,6 +135,21 @@ Trusted publishing is set up once per crate, in its crates.io settings
 (Trusted Publishing): GitHub, repository `oxrok/oxrok`, workflow
 `crates.yml`, environment `crates-io`.
 
+## 6. After the release
+
+- **The website.** oxrok.dev builds against the newest `v*` tag, and
+  its checks fail once that tag's UI notes are missing from the site.
+  Update it as soon as the release is published: a pull request on
+  oxrok/oxrok-website as its `AGENTS.md` says ("Version references"
+  and "Changelog"): the versions in `install.md` and `start.md` in every
+  language, `make ui`, and the release's UI notes at the top of
+  `assets/changelog/ui.md`.
+- **COPR.** Nothing to do: Packit builds every commit on `main` into
+  `mangelajo/oxrok`, the release commit included.
+- **Issues.** Comment on the issues the release fixes or ships, with the
+  version, and close them; drop `hw:needs-test` where the release
+  records the hardware run.
+
 ## When something fails
 
 - **The first job refuses the tag.** Nothing was built or published. If
@@ -122,7 +168,17 @@ Trusted publishing is set up once per crate, in its crates.io settings
   and the tag in place of the branch.
 - **A release was published by hand before the workflow finished.** The
   `draft release` job fails and attaches nothing. Delete that release,
-  keeping the tag, and re-run the failed job.
+  keeping the tag, and re-run the failed job. `crates.io` refuses it
+  too, as it has no `SHA256SUMS`.
+- **A package is missing from the release.** Re-run the failed jobs of
+  that `Package` run; `attach` puts what was built on the release.
+- **`crates.io` fails.** Read the step: a trusted publishing setup that
+  does not match fails at the token; a crate that does not build fails
+  at its publish. Run the workflow again by hand with the tag once it is
+  fixed: a version already published is skipped.
+- **An emulator job of the release pull request fails with "could not
+  put the tty back".** The harness lost the emulated serial device
+  (#89), not the change: re-run the failed jobs.
 
 ## A test build
 
@@ -134,9 +190,13 @@ tag, attested or released.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-gh attestation verify oxrok-<version>-<target>.tar.gz --repo oxrok/oxrok
+gh attestation verify oxrok-<version>-<target>.tar.gz --repo oxrok/oxrok \
+  --signer-workflow oxrok/oxrok/.github/workflows/release.yml \
+  --source-ref refs/tags/v<version>
 ```
 
 The second says that the file was built by this repository's release
-workflow, and from which commit. Releases up to 0.3.0-alpha.1 have the
+workflow from that tag. `SHA256SUMS` and the attestation cover the
+archives and the source tarball; the UI's packages have their
+`.sha256` files. Releases up to 0.3.0-alpha.1 have the
 `.sha256` files only.
