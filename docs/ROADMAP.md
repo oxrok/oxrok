@@ -330,10 +330,13 @@ skills and `track.py` are in
   Windows build against `wgpu-hal`'s 0.62): a `cargo update` reverts
   it and the Windows package job fails again. Drop the edit when
   `wgpu`/`gpu-allocator`/`async-hid` agree on one `windows` version.
-- Publishing to crates.io is by hand, after the GitHub release.
-  Trusted publishing (OIDC, no stored token) from the workflow needs a
-  one-time setup on crates.io and a decision on what happens when that
-  publish fails after the release is public: it cannot be undone.
+- `crates.yml` publishes both crates when a release is published,
+  through trusted publishing, and has not run yet. Each crate needs the
+  one-time setup in its crates.io settings (RELEASING.md) before the
+  next release, or the job fails and the crates go out by hand. A
+  publish that fails after the release is public leaves the release
+  without its crate until the workflow is run again on the tag; a
+  failure in the crate itself waits for the next version.
 
 Static binaries, the release archives, `make dist`, notices and
 `cargo publish` already work, and [RELEASING.md](RELEASING.md) has the

@@ -5,8 +5,8 @@ A release is a version in `Cargo.toml`, a dated section of
 of [README.md](../README.md#release-artefacts), and the crate on
 crates.io. The tag starts the `Release binaries` workflow
 (`.github/workflows/release.yml`), which builds everything and leaves a
-draft release; publishing the draft and the crate are done by hand, in
-that order.
+draft release. Publishing the draft is done by hand; it publishes the
+crates.
 
 No release is public before it has every archive: the draft is filled in
 one step, after the source tarball has built with no network and every
@@ -81,17 +81,28 @@ gh release edit v<version> --draft=false
 
 ## 5. crates.io
 
-By hand, last, from a clean checkout of the tag:
+Publishing the release starts the `crates.io` workflow
+(`.github/workflows/crates.yml`), which publishes `oxrok` and then
+`oxrok-ui` from the tag, through crates.io's trusted publishing: no token
+is stored. A published crate version cannot be replaced, only yanked, so
+the crates follow the release a person has read, not the tag.
+`tests/package.rs` pins what the `oxrok` crate may contain.
+
+A version already on crates.io is skipped, so after a failure the
+workflow can be run again by hand (Actions, `crates.io`, `Run workflow`,
+with the tag) and publishes what is missing. Without the workflow, from a
+clean checkout of the tag:
 
 ```sh
 git switch --detach v<version>
 git status --short        # nothing
-cargo publish --locked
+cargo publish --locked -p oxrok
+cargo publish --locked -p oxrok-ui
 ```
 
-It is not automated, on purpose: a published crate version cannot be
-replaced, only yanked, so it goes out once the GitHub release is seen to
-be right. `tests/package.rs` pins what the crate may contain.
+Trusted publishing is set up once per crate, in its crates.io settings
+(Trusted Publishing): GitHub, repository `oxrok/oxrok`, workflow
+`crates.yml`, environment `crates-io`.
 
 ## When something fails
 

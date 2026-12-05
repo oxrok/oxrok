@@ -57,6 +57,8 @@ IGNORED_PREFIXES = (
     "tools/third-party/",
     "tools/attribution.d/",
     ".github/workflows/release.yml",
+    # Publishes to crates.io when a release is published: no job of ci.yml.
+    ".github/workflows/crates.yml",
     # cargo deny check advisories, on a schedule: no job of ci.yml.
     ".github/workflows/advisories.yml",
     ".github/workflows/nightly.yml",
