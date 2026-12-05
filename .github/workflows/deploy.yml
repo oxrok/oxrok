@@ -81,29 +81,73 @@ jobs:
         with:
           key: oxrok
 
-      # Pinned to the version the site was built and checked with.
-      - uses: peaceiris/actions-hugo@16361eb4acea8698b220b76c0d4e84e1fd22c61d # v2.6.0
-        with:
-          hugo-version: "0.162.1"
-          extended: true
+      # Hugo and Pagefind, pinned to the versions the site was built and
+      # checked with. Both are downloaded from their GitHub releases with
+      # retries, checked against the published checksums, and cached, so a
+      # build rarely downloads at all (peaceiris/actions-hugo's download
+      # often failed with a 504).
+      #
+      # Pagefind is the extended build: the standard one does not segment
+      # Chinese, so /zh/ search only matched whole whitespace-separated runs.
+      - name: Tool versions
+        id: tools
+        run: |
+          echo "hugo=0.162.1" >>"$GITHUB_OUTPUT"
+          echo "pagefind=1.6.0" >>"$GITHUB_OUTPUT"
+          echo "dir=$RUNNER_TEMP/tools" >>"$GITHUB_OUTPUT"
 
-      - name: Pagefind
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: tools-cache
+        with:
+          path: ${{ steps.tools.outputs.dir }}
+          key: tools-hugo-${{ steps.tools.outputs.hugo }}-pagefind-extended-${{ steps.tools.outputs.pagefind }}
+
+      - name: Hugo and Pagefind
+        if: steps.tools-cache.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          HUGO: ${{ steps.tools.outputs.hugo }}
+          PAGEFIND: ${{ steps.tools.outputs.pagefind }}
+          DIR: ${{ steps.tools.outputs.dir }}
         run: |
-          gh release download v1.6.0 --repo Pagefind/pagefind \
-            --pattern 'pagefind-v1.6.0-x86_64-unknown-linux-musl.tar.gz' \
-            || curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
-                 https://github.com/Pagefind/pagefind/releases/download/v1.6.0/pagefind-v1.6.0-x86_64-unknown-linux-musl.tar.gz \
-                 -o pagefind-v1.6.0-x86_64-unknown-linux-musl.tar.gz
-          tar -xzf pagefind-v1.6.0-x86_64-unknown-linux-musl.tar.gz
-          chmod +x pagefind
-          ./pagefind --version
+          set -euo pipefail
+          mkdir -p "$DIR" && cd "$DIR"
+          # fetch <repo> <tag> <asset>...: gh, retried, then curl.
+          fetch() {
+            repo=$1 tag=$2; shift 2
+            for f in "$@"; do
+              for i in 1 2 3 4 5; do
+                gh release download "$tag" --repo "$repo" --pattern "$f" --clobber && break
+                curl -fsSL --retry 3 --retry-all-errors \
+                  "https://github.com/$repo/releases/download/$tag/$f" -o "$f" && break
+                [ "$i" = 5 ] && { echo "could not download $f"; exit 1; }
+                sleep $((i * 5))
+              done
+            done
+          }
+          h=hugo_extended_${HUGO}_linux-amd64.tar.gz
+          fetch gohugoio/hugo "v$HUGO" "$h" "hugo_${HUGO}_checksums.txt"
+          grep " $h\$" "hugo_${HUGO}_checksums.txt" | sha256sum -c -
+          tar -xzf "$h" hugo
+          p=pagefind_extended-v${PAGEFIND}-x86_64-unknown-linux-musl.tar.gz
+          fetch Pagefind/pagefind "v$PAGEFIND" "$p" "$p.sha256"
+          echo "$(awk '{print $1}' "$p.sha256")  $p" | sha256sum -c -
+          tar -xzf "$p" pagefind_extended
+          rm -f -- *.tar.gz *.txt *.sha256
+
+      - name: Put the tools on PATH
+        env:
+          DIR: ${{ steps.tools.outputs.dir }}
+        run: |
+          chmod +x "$DIR/hugo" "$DIR/pagefind_extended"
+          echo "$DIR" >>"$GITHUB_PATH"
+          "$DIR/hugo" version
+          "$DIR/pagefind_extended" --version
 
       # make runs data, pages, docs, hugo, pagefind, and the checks
       # (tools/check.py): generated data valid, every driver has a status,
       # no broken links, no page over budget, no libsigrok-bug mentions.
-      - run: make OXROK="$GITHUB_WORKSPACE/oxrok" PAGEFIND=./pagefind
+      - run: make OXROK="$GITHUB_WORKSPACE/oxrok" PAGEFIND=pagefind_extended
 
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:

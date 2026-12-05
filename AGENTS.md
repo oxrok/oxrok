@@ -63,21 +63,21 @@ When adding or editing translated content, remember these — each one bit us:
   defaultContentLanguageInSubdir = false   # English stays at /
 
   [languages.en]
-  languageCode = "en"
-  languageName = "English"
+  locale = "en"
+  label = "English"
   contentDir = "content"
   weight = 1
 
   [languages.zh]
-  languageCode = "zh-Hans"
-  languageName = "简体中文"
+  locale = "zh-Hans"
+  label = "简体中文"
   contentDir = "content/zh"
   weight = 2
   ```
 
   Without the explicit `contentDir`, Hugo (0.169) renders sub-pages in the wrong
-  language. (`languageCode`/`languageName` are deprecated in favor of
-  `locale`/`label` since 0.158, but still work — a clean-up task, not urgent.)
+  language. Use `locale`/`label`, not `languageCode`/`languageName` (deprecated
+  since 0.158); in templates they are `.Language.Locale` and `.Language.Label`.
 
 - **Sectioned content needs an explicit `type` in front matter**, or it falls
   back to `_default` templates. `content/zh/devices/` is not type `devices`; it's
@@ -143,7 +143,12 @@ Same for any string fed into JS that uses `{placeholder}` replacement.
   <html lang="{{ .Site.Language.Lang }}">
   ```
 
-  (`hreflang` still uses `.Language.LanguageCode` = `zh-Hans` for SEO.)
+  (`hreflang` still uses `.Language.Locale` = `zh-Hans` for SEO.)
+
+- CI runs the **extended** Pagefind binary (`pagefind_extended`). The
+  standard one does not segment Chinese, so `/zh/` search only matched whole
+  whitespace-separated runs. Use the extended one locally too when checking
+  Chinese search.
 
 ### CI tag selection (deploy.yml)
 
@@ -213,8 +218,11 @@ once, in English, and are not translated; only the stubs are.
 
 - `make` = `ui data pages docs hugo pagefind check` (see `Makefile`). Local
   builds need the `../oxrok` checkout — the UI is inside it at `ui/` — plus
-  `hugo` and `pagefind`. Note that a current Hugo cannot build the site:
-  `.Site.Data` was removed in 0.156, and CI pins 0.162.1.
+  `hugo` and `pagefind`. CI pins Hugo 0.162.1; the templates use only
+  current APIs (`hugo.Data`, `hugo.Sites`, not the `.Site.Data` and
+  `.Site.Sites` that newer Hugo removed), so a current Hugo builds the site
+  too, with no warnings. Keep it that way: treat a deprecation warning in the
+  build log as a bug.
 - `tools/check.py` verifies: generated data is valid, every driver has a status,
   no broken internal links, no page over 100 KB, no "libsigrok bug" mentions,
   UI screenshots match their manifest, and the changelogs have the releases
@@ -222,9 +230,10 @@ once, in English, and are not translated; only the stubs are.
 - Verify a change locally with `hugo` then `pagefind -s public` then
   `python3 tools/check.py` before pushing.
 
-## Known flakiness
+## CI tools
 
-The Hugo download step (`peaceiris/actions-hugo@v2`) intermittently 504s in CI.
-It has built-in retries but still fails often; `gh run rerun <id> --failed`
-usually gets it through. Hardening that step (cached/pinned Hugo binary) is an
-open TODO.
+Hugo and Pagefind are downloaded in `deploy.yml` from their GitHub releases
+(retried, checked against the published checksums) and cached by version, so
+most builds download nothing. Their versions are in the "Tool versions" step;
+bump them there. (This replaced `peaceiris/actions-hugo`, whose download
+often failed with a 504.)
