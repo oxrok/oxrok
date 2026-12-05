@@ -391,7 +391,11 @@ impl Session {
         let caps = self.caps.as_ref().unwrap();
         let valid = match (&self.settings.logic_threshold, &caps.thresholds) {
             (Some(ThresholdChoice::Preset(id)), Some(t)) => t.options.iter().any(|o| &o.id == id),
-            (Some(ThresholdChoice::Custom(_)), Some(t)) => t.custom.is_some(),
+            // A remembered level must still lie on the range the device
+            // lists, not merely have one: an out-of-range level is refused.
+            (Some(ThresholdChoice::Custom(v)), Some(t)) => {
+                t.custom.as_ref().is_some_and(|r| (r.min..=r.max).contains(v))
+            }
             _ => false,
         };
         if !valid {

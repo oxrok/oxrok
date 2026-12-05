@@ -426,8 +426,12 @@ pub(crate) fn thresholds(dev: &dyn Device) -> (Option<ThresholdCaps>, Option<cra
             _ => None,
         };
         if let Some(range) = as_range(&pairs) {
+            // A device can report a current level outside the range it
+            // lists — the WeAct V2's unset threshold reads 0 V — and the
+            // capture's set is then refused; keep the current on the range.
+            let current = now.map(|(a, b)| ThresholdChoice::Custom(range.snap((a + b) / 2.0)));
             let caps = ThresholdCaps { options: Vec::new(), custom: Some(range) };
-            return (Some(caps), now.map(|(a, b)| ThresholdChoice::Custom((a + b) / 2.0)));
+            return (Some(caps), current);
         }
         let options = pairs
             .iter()
@@ -494,5 +498,78 @@ mod tests {
         assert_eq!(value(&ConfValue::Float(1.4), Some(&Value::U64(0))), Value::U64(1));
         assert_eq!(value(&ConfValue::UInt(3), Some(&Value::Str(String::new()))), Value::Str("3".into()));
         assert_eq!(value(&ConfValue::Pair(1.0, 2.0), None), Value::RangeF64(1.0, 2.0));
+    }
+
+    /// The WeAct V2 lists a voltage threshold of 0.6-1.5 V, but reports
+    /// its unset current as 0 V. The current must come back kept on the
+    /// range: sent as it stands the capture's set is refused ("Input Level
+    /// value out of range: -5 (must be 10-33)").
+    #[test]
+    fn an_out_of_range_current_threshold_is_kept_on_the_range() {
+        use oxrok::core::{Access, Channel, DeviceClass, DeviceInfo, PacketSink};
+
+        struct V2 {
+            info: DeviceInfo,
+        }
+
+        impl Device for V2 {
+            fn info(&self) -> &DeviceInfo {
+                &self.info
+            }
+            fn classes(&self) -> &[DeviceClass] {
+                &[]
+            }
+            fn channels(&self) -> &[Channel] {
+                &[]
+            }
+            fn enable_channel(&mut self, _: usize, _: bool) -> oxrok::core::Result<()> {
+                Ok(())
+            }
+            fn rename_channel(&mut self, _: usize, _: &str) -> oxrok::core::Result<()> {
+                Ok(())
+            }
+            fn options(&self, _: Option<&str>) -> oxrok::core::Result<Vec<OptionDesc>> {
+                Ok(vec![OptionDesc::new(Key::VoltageThreshold, Access::GET_SET_LIST)])
+            }
+            fn get(&self, key: &Key, _: Option<&str>) -> oxrok::core::Result<Value> {
+                match key {
+                    Key::VoltageThreshold => Ok(Value::RangeF64(0.0, 0.0)),
+                    other => Err(oxrok::core::Error::UnknownKey(other.id().to_owned())),
+                }
+            }
+            fn set(&mut self, _: &Key, _: &Value, _: Option<&str>) -> oxrok::core::Result<()> {
+                Ok(())
+            }
+            fn list(&self, key: &Key, _: Option<&str>) -> oxrok::core::Result<ValueList> {
+                match key {
+                    Key::VoltageThreshold => {
+                        Ok(ValueList::RangeF64(oxrok::core::option::min_max_step_thresholds(0.6, 1.5, 0.05)))
+                    }
+                    other => Err(oxrok::core::Error::UnknownKey(other.id().to_owned())),
+                }
+            }
+            fn start(&mut self, _: PacketSink) -> oxrok::core::Result<()> {
+                Ok(())
+            }
+            fn stop(&mut self) -> oxrok::core::Result<()> {
+                Ok(())
+            }
+        }
+
+        let dev = V2 {
+            info: DeviceInfo {
+                driver: "wch-ch32h417-libusb",
+                vendor: String::new(),
+                model: String::new(),
+                version: String::new(),
+                serial: String::new(),
+                conn: None,
+            },
+        };
+        let (caps, current) = thresholds(&dev);
+        let range = caps.unwrap().custom.unwrap();
+        assert_eq!((range.min, range.max, range.step), (0.6, 1.5, 0.05));
+        // 0 V is below the range: the current is kept on it, not sent raw.
+        assert_eq!(current, Some(crate::core::device::ThresholdChoice::Custom(0.6)));
     }
 }
