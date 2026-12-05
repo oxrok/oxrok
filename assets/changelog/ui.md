@@ -1,3 +1,16 @@
+## [0.3.0-alpha.7] - 2026-12-05
+
+The seventh pre-release of 0.3.0, a day after the sixth. The WeAct Studio Logic Analyzer V2 (`wch-ch32h417-libusb`) has now run on the board, and two fixes for it are in: it no longer drops out of oxrok-ui's device list, and oxrok-ui can start a capture on it. The Fedora package now includes oxrok-ui.
+
+### Added
+
+- The Fedora package (COPR) ships `oxrok-ui` as a sub-package: the Rust/egui logic analyzer, built on oxrok, runs the protocol decoders on the built-in RustPython, so no Python installation is needed.
+
+### Fixed
+
+- The UI (oxrok-ui) no longer fails to begin a capture on a device whose current logic threshold lies outside the range it lists. The WeAct Studio Logic Analyzer V2 reports its unset threshold as 0 V while listing 0.6-1.5 V; the UI showed and sent that 0 V, which the board refuses ("voltage_threshold Input Level value out of range"). The current is now kept on the range the device lists, and a remembered threshold is kept only while it lies on that range.
+- `wch-ch32h417-libusb` and `sipeed-slogic-analyzer`: a scan no longer keeps the device claimed. oxrok-ui scans again every 2 s while it keeps the last scan's devices, so the next scan found the board busy and the WeAct Studio Logic Analyzer V2 flapped in and out of the device list. A scan now only reads the serial number; the open claims the board.
+
 ## [0.3.0-alpha.6] - 2026-12-04
 
 The sixth pre-release of 0.3.0, a day after the fifth. The oxrok crate does not change; the UI moves into the oxrok repository.

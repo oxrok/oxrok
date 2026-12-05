@@ -2,14 +2,14 @@
 title: 安装
 ---
 
-单个二进制，仅用 `cargo` 构建，为 Linux、macOS 和 Windows 提供静态构建。最新版本是 0.3.0-alpha.6，这是一个预发布版本，所以请固定版本号。
+单个二进制，仅用 `cargo` 构建，为 Linux、macOS 和 Windows 提供静态构建。最新版本是 0.3.0-alpha.7，这是一个预发布版本，所以请固定版本号。
 
 ## 从 crates.io 安装
 
 需要 Rust 1.95 或更新版本：
 
 ```
-cargo install oxrok --version 0.3.0-alpha.6 --locked
+cargo install oxrok --version 0.3.0-alpha.7 --locked
 ```
 
 不指定版本号时，cargo 会安装最近的稳定版本 0.2.0。或者，从源码检出安装（包含合并之后的内容）：
@@ -20,7 +20,7 @@ cargo install --path . --locked
 
 ## 发布版下载 {#downloads}
 
-每个版本在 GitHub 上的发布页面都提供以下文件；最新版本是 [0.3.0-alpha.6](https://github.com/oxrok/oxrok/releases/tag/v0.3.0-alpha.6)。更早的版本见 [Releases 页面](https://github.com/oxrok/oxrok/releases)。
+每个版本在 GitHub 上的发布页面都提供以下文件；最新版本是 [0.3.0-alpha.7](https://github.com/oxrok/oxrok/releases/tag/v0.3.0-alpha.7)。更早的版本见 [Releases 页面](https://github.com/oxrok/oxrok/releases)。
 
 | 文件 | 内容 |
 |---|---|
@@ -39,10 +39,10 @@ cargo install --path . --locked
 每个文件旁边都有对应的 `.sha256`，`SHA256SUMS` 列出了各归档和源码 tar 包。这些文件还带有构建证明（attestation），GitHub 可以确认它们是由发布工作流从对应标签构建的：
 
 ```
-sha256sum -c oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz.sha256
-gh attestation verify oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz -R oxrok/oxrok \
+sha256sum -c oxrok-0.3.0-alpha.7-x86_64-unknown-linux-musl.tar.gz.sha256
+gh attestation verify oxrok-0.3.0-alpha.7-x86_64-unknown-linux-musl.tar.gz -R oxrok/oxrok \
   --signer-workflow oxrok/oxrok/.github/workflows/release.yml \
-  --source-ref refs/tags/v0.3.0-alpha.6
+  --source-ref refs/tags/v0.3.0-alpha.7
 ```
 
 命令行二进制没有经过公证：如果 macOS 拒绝运行用浏览器下载的二进制，`xattr -d com.apple.quarantine oxrok` 可以清除下载标记。Windows 安装程序没有代码签名，因此 SmartScreen 会在运行前询问（点击“更多信息”，然后“仍要运行”）。
