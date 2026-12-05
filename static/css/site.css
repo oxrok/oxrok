@@ -615,14 +615,21 @@ footer a:hover { color: var(--fg); }
     margin: 0.6rem 0;
     padding: 0.4rem 0.7rem;
   }
-  .devtable td { border: 0; padding: 0.2rem 0; }
-  .devtable td::before {
-    content: attr(data-label);
+  .devtable td { border: 0; padding: 0.15rem 0; }
+  /* the first cell is the name, which needs no label; the others are a
+     row each, the label in a column on the left */
+  .devtable td:first-child { padding-bottom: 0.35rem; }
+  .devtable td:not(:first-child) {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 0.6rem;
+    align-items: baseline;
+    justify-items: start;
   }
   .devtable td:not(:first-child)::before {
-    display: block;
+    content: attr(data-label);
     color: var(--faint);
-    font-size: 0.75rem;
+    font-size: 0.8rem;
   }
   .devtable td.num { text-align: left; }
 }
