@@ -73,6 +73,10 @@ in %{_udevrulesdir} give the seated user access to the USB devices.
 
 %package ui
 Summary:        A Rust/egui logic analyzer, built on oxrok
+# The udev rules and the license texts ship in the main package, and the
+# GUI needs both: it drives the same USB devices, and a file belongs to
+# one package, so it requires the main package rather than repeating them.
+Requires:       %{name}%{?_isa} = %{version}-%{release}
 # The GUI's build libraries: the X11/Wayland input stacks and the Vulkan
 # provider the wgpu backend compiles against.
 BuildRequires:  libxkbcommon-devel
