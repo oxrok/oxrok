@@ -150,6 +150,15 @@ for key, e in entries.items():
     bad_ids = [i for i in e.get("ids", []) if i not in ids]
     if bad_ids and e.get("status") != ["not-ported"]:
         errors.append(f"{key}: driver ids not in `oxrok -L`: {bad_ids}")
+    # The source directory is the key with "-" made "_", unless the
+    # entry names it; the site links to it, so it must exist.
+    src_dir = e.get("source", key.replace("-", "_"))
+    source = f"src/drivers/{src_dir}"
+    if not (repo / source).is_dir():
+        if e.get("status") == ["not-ported"]:
+            source = ""
+        else:
+            errors.append(f"{key}: no source directory {source}; set `source` in docs/drivers.toml")
     # The firmware is keyed by the driver id; the toml key names the
     # driver (or a family of ids), so look it up by the key or any id.
     fw = []
@@ -163,6 +172,7 @@ for key, e in entries.items():
             "name": e.get("name", key),
             "libsigrok": lib,
             "ids": e.get("ids", []),
+            "source": source,
             "kind": e.get("kind", "other"),
             "connection": e.get("connection", ""),
             "vendor": e.get("vendor", ""),

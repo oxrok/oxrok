@@ -15,6 +15,8 @@
 #   not-ported in libsigrok, not here yet
 # kind: logic-analyzer, scope, meter, supply, load, generator, other
 # connection: usb, serial, tcp, hid, none
+# source: the driver's directory under src/drivers, when it is not the key
+#     with "-" made "_". tools/site-data fails if the directory is missing.
 # emu: the tests/emu model directories whose cases and gcov belong to this
 #     driver. A family names every model directory it spans.
 # evidence: what unit, what was run, when (hardware and stand-in rows).
@@ -45,6 +47,7 @@ limits = [
 name = "Intronix LogicPort LA1034"
 libsigrok = ""
 ids = ["intronix-logicport"]
+source = "logicport"
 kind = "logic-analyzer"
 connection = "usb"
 vendor = "Intronix"
@@ -197,6 +200,7 @@ limits = [
 name = "oxla logic analyzer on a Sipeed Tang Nano 20K"
 libsigrok = ""
 ids = ["oxla-tn20k"]
+source = "oxla"
 kind = "logic-analyzer"
 connection = "usb"
 vendor = "oxrok"
@@ -407,6 +411,7 @@ limits = [
 name = "Atten PPS3203T-3S"
 libsigrok = "atten-pps3xxx"
 ids = ["atten-pps3203"]
+source = "atten_pps3xxx"
 kind = "supply"
 connection = "serial"
 vendor = "Atten"
@@ -837,6 +842,7 @@ limits = []
 name = "Openbench Logic Sniffer & SUMP compatibles"
 libsigrok = "openbench-logic-sniffer"
 ids = ["ols"]
+source = "ols"
 kind = "logic-analyzer"
 connection = "usb"
 vendor = "OpenBench"
