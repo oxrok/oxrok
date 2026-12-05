@@ -6,6 +6,10 @@ name: Build and deploy
 on:
   push:
     branches: [main]
+  # A pull request builds the site too, so `make` and its checks (tools/
+  # check.py) run before a merge instead of only after one lands on main.
+  # The deploy job below skips pull_request events, so nothing is published.
+  pull_request:
   schedule:
     - cron: "0 6 * * *"
   workflow_dispatch:
@@ -16,8 +20,11 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  # Deploys serialize with each other and are never cancelled. A pull
+  # request gets its own group, so its build neither waits behind a deploy
+  # nor delays one, and pushing again supersedes that PR's last build.
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
