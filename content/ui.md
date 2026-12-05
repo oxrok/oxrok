@@ -13,6 +13,11 @@ can try it without hardware.
 <span class="prompt">$</span> <span class="cmd">cargo install --features mock oxrok-ui --version {{% uiversion %}} --locked</span>  # no hardware: the built-in mock devices</pre>
 </div>
 
+Or install a package: the macOS `.dmg`, the Linux AppImage or the Windows
+installer from the [release downloads]({{< relref "install#downloads" >}}), or
+`sudo dnf install oxrok-ui` from the [COPR repository]({{< relref "install#copr" >}})
+on Fedora, CentOS Stream and RHEL.
+
 ## The capture view
 
 Zoomed to a 2 ms window: a UART frame, SPI transfers and clock edges, with the

@@ -10,6 +10,8 @@ title: 图形界面
 <span class="prompt">$</span> <span class="cmd">cargo install --features mock oxrok-ui --version {{% uiversion %}} --locked</span>  # 无需硬件：内置模拟设备</pre>
 </div>
 
+也可以安装软件包：从[发布版下载]({{< relref "install#downloads" >}})获取 macOS `.dmg`、Linux AppImage 或 Windows 安装程序；在 Fedora、CentOS Stream 和 RHEL 上，可以从 [COPR 仓库]({{< relref "install#copr" >}}) 执行 `sudo dnf install oxrok-ui`。
+
 ## 采集视图
 
 缩放到 2 ms 窗口：一个 UART 帧、SPI 传输和时钟边沿，数据表中是解码后的协议。

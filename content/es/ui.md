@@ -10,6 +10,8 @@ title: La interfaz
 <span class="prompt">$</span> <span class="cmd">cargo install --features mock oxrok-ui --version {{% uiversion %}} --locked</span>  # sin hardware: los dispositivos simulados integrados</pre>
 </div>
 
+O instala un paquete: el `.dmg` de macOS, el AppImage de Linux o el instalador de Windows de las [descargas de cada versión]({{< relref "install#downloads" >}}), o `sudo dnf install oxrok-ui` desde el [repositorio COPR]({{< relref "install#copr" >}}) en Fedora, CentOS Stream y RHEL.
+
 ## La vista de captura
 
 Con zoom a una ventana de 2 ms: una trama UART, transferencias SPI y flancos de reloj, con los protocolos decodificados en la tabla de datos.
