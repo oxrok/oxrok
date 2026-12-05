@@ -125,18 +125,18 @@ defaultContentLanguage = "en"
 defaultContentLanguageInSubdir = false   # English stays at /
 
 [languages.en]
-languageCode = "en"
-languageName = "English"
+locale = "en"
+label = "English"
 weight = 1
 
 [languages.zh]
-languageCode = "zh-Hans"
-languageName = "简体中文"
+locale = "zh-Hans"
+label = "简体中文"
 weight = 2
 
 [languages.ja]
-languageCode = "ja"
-languageName = "日本語"
+locale = "ja"
+label = "日本語"
 weight = 3
 
 # … es, fr, de (and later ru, ko)

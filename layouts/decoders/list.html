@@ -1,6 +1,6 @@
 {{ define "main" }}
-{{ $m := .Site.Data.decoders.meta }}
-{{ $decs := .Site.Data.decoders.decoders }}
+{{ $m := hugo.Data.decoders.meta }}
+{{ $decs := hugo.Data.decoders.decoders }}
 {{ $cls := dict "parity" "hw" "exception" "standin" "native" "emu" "python" "replay" }}
   <h1>{{ .Title }}</h1>
   <p>{{ T "dec_intro" (dict "native" $m.native "total" $m.total "ref" $m.reference) | safeHTML }}</p>
@@ -76,7 +76,7 @@
 
   <h2 id="examples">{{ T "dec_examples_h" }}</h2>
   <p>{{ T "dec_examples_p" }}</p>
-  {{ range .Site.Data.decoders.examples }}
+  {{ range hugo.Data.decoders.examples }}
   <h3>{{ T (printf "dec_ex_%s_h" .key) }}</h3>
   <p>{{ T (printf "dec_ex_%s_p" .key) | safeHTML }}</p>
   {{ partial "decoder-example.html" (dict "ex" . "ctx" $) }}

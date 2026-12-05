@@ -1,4 +1,4 @@
-{{ $m := .Site.Data.drivers.meta }}
+{{ $m := hugo.Data.drivers.meta }}
 <div class="term">
   <button class="copy" type="button">{{ T "copy" }}</button>
   <pre><span class="prompt">$</span> <span class="cmd">{{ $m.demo.install }}</span></pre>

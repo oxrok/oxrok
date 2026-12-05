@@ -8,13 +8,14 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#fbfbf9" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#101216" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="{{ .Permalink }}">
   <meta property="og:title" content="{{ if not .IsHome }}{{ .Title }} · {{ end }}oxrok">
   <meta property="og:description" content="{{ .Description | default .Site.Params.description }}">
   <meta property="og:type" content="website">
   <meta property="og:url" content="{{ .Permalink }}">
   <meta property="og:image" content="{{ "logo/avatar.png" | absURL }}">
-  {{ range .AllTranslations }}<link rel="alternate" hreflang="{{ .Language.LanguageCode }}" href="{{ .Permalink }}">
-  {{ end }}<link rel="alternate" hreflang="x-default" href="{{ .Sites.Default.Home.Permalink }}">
+  {{ range .AllTranslations }}<link rel="alternate" hreflang="{{ .Language.Locale }}" href="{{ .Permalink }}">
+  {{ end }}<link rel="alternate" hreflang="x-default" href="{{ hugo.Sites.Default.Home.Permalink }}">
   <link rel="icon" href="{{ "logo/mark.svg" | relURL }}">
   <link rel="stylesheet" href="{{ "css/site.css" | relURL }}">
   <link rel="stylesheet" href="/pagefind/pagefind-component-ui.css">
@@ -41,7 +42,7 @@
     {{- if gt (len .AllTranslations) 1 }}
     <nav class="langs" aria-label="{{ T "aria_language" }}">
       {{- range .AllTranslations }}
-      <a href="{{ .RelPermalink }}"{{ if eq .Lang $.Lang }} aria-current="true"{{ end }}>{{ .Language.LanguageName }}</a>
+      <a href="{{ .RelPermalink }}"{{ if eq .Lang $.Lang }} aria-current="true"{{ end }}>{{ .Language.Label }}</a>
       {{- end }}
     </nav>
     {{- end }}
