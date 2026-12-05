@@ -134,7 +134,9 @@ firmware-deps:
 # vendor/ and the oxrok CLI (oxrok and RustPython are in the binaries).
 # Signed with SIGN_IDENTITY (a codesign identity), ad-hoc when empty, and
 # with it notarized with NOTARY_PROFILE or NOTARY_KEY.
-VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+# From the workspace root: this crate's version is `version.workspace =
+# true`, so its own Cargo.toml has no `version =` line to read.
+VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' ../Cargo.toml | head -1)
 # The oxrok CLI, built from the source cargo fetched for the oxrok this
 # build links (a crates.io release or a git revision, as Cargo.lock has
 # it), against the package's own Cargo.lock. `cargo install` re-resolves
