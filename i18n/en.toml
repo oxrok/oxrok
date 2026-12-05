@@ -281,6 +281,10 @@ other = "Connect"
 other = "No driver id yet."
 [dpage_capabilities]
 other = "Capabilities"
+[dpage_show_usb]
+other = """The emulator cannot attach a device at USB 3 speed, so a device faster over USB 3 shows its USB 2 rates."""
+[dpage_show_note]
+other = """What <code>--show</code> prints for one emulated device in one configuration ({golden}). Sample rates and other options often depend on the channels enabled and on the link: see "Behaviour to know" and "Known limits" below for the rest."""
 [dpage_checked]
 other = "How it was checked"
 [dpage_behaviour]

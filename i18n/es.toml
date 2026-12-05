@@ -269,6 +269,10 @@ other = "Conectar"
 other = "Aún no hay id de driver."
 [dpage_capabilities]
 other = "Capacidades"
+[dpage_show_usb]
+other = """El emulador no puede conectar un dispositivo a velocidad USB 3, así que uno más rápido por USB 3 muestra aquí sus frecuencias de USB 2."""
+[dpage_show_note]
+other = """Lo que imprime <code>--show</code> para un dispositivo emulado en una configuración ({golden}). Las frecuencias de muestreo y otras opciones dependen a menudo de los canales activos y del enlace: el resto está en las secciones de comportamiento y límites más abajo."""
 [dpage_checked]
 other = "Cómo se comprobó"
 [dpage_behaviour]

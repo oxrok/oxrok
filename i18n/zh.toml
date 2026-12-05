@@ -269,6 +269,10 @@ other = "连接"
 other = "尚无驱动 id。"
 [dpage_capabilities]
 other = "能力"
+[dpage_show_usb]
+other = """仿真器无法以 USB 3 速度连接设备，因此在 USB 3 下更快的设备在这里显示的是 USB 2 下的采样率。"""
+[dpage_show_note]
+other = """一个仿真设备在一种配置下 <code>--show</code> 的输出（{golden}）。采样率等选项常取决于启用的通道数和连接方式：其余情况见下方的行为与限制两节。"""
 [dpage_checked]
 other = "它是如何被验证的"
 [dpage_behaviour]

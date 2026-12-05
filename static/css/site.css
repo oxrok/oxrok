@@ -634,3 +634,6 @@ footer a:hover { color: var(--fg); }
   }
   .devtable td.num { text-align: left; }
 }
+
+/* device page: the caption above the --show output */
+p.note { color: var(--muted); font-size: 0.9rem; }
