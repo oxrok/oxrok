@@ -49,15 +49,15 @@ gh attestation verify oxrok-0.3.0-alpha.6-x86_64-unknown-linux-musl.tar.gz -R ox
 
 [COPR 仓库](https://copr.fedorainfracloud.org/coprs/mangelajo/oxrok/) 提供两个软件包：
 
-- `oxrok`：命令行，解码器使用系统的 CPython。它会为当前登录的用户安装 [udev 规则](#linux)，并引入 `libsigrokdecode` 和 fx2lafw 固件。
-- `oxrok-ui`：图形界面，解码器使用其内置的 RustPython。
+- `oxrok`：命令行。所有解码器都是原生实现；Python 解码器（例如你自己编写的）在系统的 CPython 上运行。它会为当前登录的用户安装 [udev 规则](#linux)，并引入 `libsigrokdecode` 和 fx2lafw 固件。
+- `oxrok-ui`：图形界面，Python 解码器在其内置的 RustPython 上运行。
 
 ```
 sudo dnf copr enable mangelajo/oxrok
 sudo dnf install oxrok oxrok-ui
 ```
 
-支持 Fedora 44、45 和 Rawhide，CentOS Stream 10，以及带 EPEL 的 RHEL 10，架构为 x86_64 和 aarch64。在 CentOS Stream 和 RHEL 上，请先启用 [EPEL](https://docs.fedoraproject.org/en-US/epel/)；`dnf copr` 命令来自 `dnf-plugins-core`。EPEL 10 没有 `libsigrokdecode`，因此在那里只有原生解码器可用，直到你另行添加 Python 解码器（见[功能特性](#features)）。
+支持 Fedora 44、45 和 Rawhide，CentOS Stream 10，以及带 EPEL 的 RHEL 10，架构为 x86_64 和 aarch64。在 CentOS Stream 和 RHEL 上，请先启用 [EPEL](https://docs.fedoraproject.org/en-US/epel/)；`dnf copr` 命令来自 `dnf-plugins-core`。EPEL 10 没有 `libsigrokdecode`，但这不影响 oxrok 自带的解码器，因为它们全部是原生实现；只有你自己的 Python 解码器才需要它（见[功能特性](#features)）。
 
 该仓库由 `main` 分支的每次提交构建，而不仅仅是发布版本，因此可能领先于最新发布版本：软件包 release 末尾的 `.main.<n>.g<提交>` 表示在其所标版本之后的第 `<n>` 个提交。
 

@@ -49,15 +49,15 @@ Los binarios de línea de comandos no están notarizados: si macOS se niega a ej
 
 El [repositorio COPR](https://copr.fedorainfracloud.org/coprs/mangelajo/oxrok/) tiene dos paquetes:
 
-- `oxrok`, la línea de comandos, con los decodificadores en el CPython del sistema. Instala las [reglas de udev](#linux) para el usuario de la sesión, y trae `libsigrokdecode` y el firmware fx2lafw.
-- `oxrok-ui`, la interfaz, con los decodificadores en su RustPython integrado.
+- `oxrok`, la línea de comandos. Todos los decodificadores son nativos; los de Python, como los tuyos propios, se ejecutan en el CPython del sistema. Instala las [reglas de udev](#linux) para el usuario de la sesión, y trae `libsigrokdecode` y el firmware fx2lafw.
+- `oxrok-ui`, la interfaz, que ejecuta los decodificadores de Python en su RustPython integrado.
 
 ```
 sudo dnf copr enable mangelajo/oxrok
 sudo dnf install oxrok oxrok-ui
 ```
 
-Cubre Fedora 44, 45 y Rawhide, CentOS Stream 10 y RHEL 10 con EPEL, en x86_64 y aarch64. En CentOS Stream y RHEL, activa antes [EPEL](https://docs.fedoraproject.org/en-US/epel/); `dnf copr` viene de `dnf-plugins-core`. EPEL 10 no tiene `libsigrokdecode`, así que allí solo funcionan los decodificadores nativos hasta que añadas los de Python (ver [Características](#features)).
+Cubre Fedora 44, 45 y Rawhide, CentOS Stream 10 y RHEL 10 con EPEL, en x86_64 y aarch64. En CentOS Stream y RHEL, activa antes [EPEL](https://docs.fedoraproject.org/en-US/epel/); `dnf copr` viene de `dnf-plugins-core`. EPEL 10 no tiene `libsigrokdecode`, lo que no afecta a los decodificadores que trae oxrok, porque todos son nativos; solo importa para decodificadores de Python propios (ver [Características](#features)).
 
 El repositorio se compila desde cada commit de `main`, no solo desde las versiones publicadas, así que puede ir por delante de la última: `.main.<n>.g<commit>` al final del release del paquete indica `<n>` commits después de la versión que nombra.
 

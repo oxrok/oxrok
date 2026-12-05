@@ -63,10 +63,10 @@ before running it (More info, then Run anyway).
 The [COPR repository](https://copr.fedorainfracloud.org/coprs/mangelajo/oxrok/)
 has two packages:
 
-- `oxrok`, the command line, with the decoders on the system's CPython. It
-  installs the [udev rules](#linux) for the seated user, and pulls in
-  `libsigrokdecode` and the fx2lafw firmware.
-- `oxrok-ui`, the UI, with the decoders on its built-in RustPython.
+- `oxrok`, the command line. Every decoder is native; Python ones, such as
+  your own, run on the system's CPython. It installs the [udev rules](#linux)
+  for the seated user, and pulls in `libsigrokdecode` and the fx2lafw firmware.
+- `oxrok-ui`, the UI, which runs Python decoders on its built-in RustPython.
 
 ```
 sudo dnf copr enable mangelajo/oxrok
@@ -76,8 +76,9 @@ sudo dnf install oxrok oxrok-ui
 It has Fedora 44, 45 and Rawhide, CentOS Stream 10 and RHEL 10 with EPEL, on
 x86_64 and aarch64. On CentOS Stream and RHEL, enable
 [EPEL](https://docs.fedoraproject.org/en-US/epel/) first; `dnf copr` comes from
-`dnf-plugins-core`. EPEL 10 has no `libsigrokdecode`, so there only the native
-decoders run until you add the Python ones (see [Features](#features)).
+`dnf-plugins-core`. EPEL 10 has no `libsigrokdecode`, which changes nothing
+for the decoders oxrok ships, as they are all native; it only matters for
+Python decoders of your own (see [Features](#features)).
 
 The repository is built from every commit on `main`, not only from releases,
 so it can be ahead of the latest release: `.main.<n>.g<commit>` at the end of
