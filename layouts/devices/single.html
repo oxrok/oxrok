@@ -1,5 +1,5 @@
 {{ define "main" }}
-{{ $data := .Site.Data }}
+{{ $data := hugo.Data }}
 {{ $drivers := $data.drivers.drivers }}
 {{ $d := slice }}
 {{ range $drivers }}
@@ -72,8 +72,14 @@
   {{ end }}
 
   <p class="dmeta">
-    <a href="{{ printf "%s/tree/main/src/drivers/%s" .Site.Params.repo (replace .Params.key "-" "_") }}">{{ T "dpage_source" }}</a>
-    · <a href="{{ .Site.Params.repo }}/blob/main/docs/DEVICES.md">{{ T "dpage_device_docs" }}</a>
+    {{/* The source directory comes from tools/site-data; a release that
+         predates that field gets the old guess from the key. Link at the
+         release the page describes, not main. */}}
+    {{ $src := $d.source | default (printf "src/drivers/%s" (replace .Params.key "-" "_")) }}
+    {{ $ref := cond (ne $data.drivers.meta.version "") (printf "v%s" $data.drivers.meta.version) "main" }}
+    {{ if $src }}<a href="{{ printf "%s/tree/%s/%s" .Site.Params.repo $ref $src }}">{{ T "dpage_source" }}</a>
+    · {{ end }}
+<a href="{{ .Site.Params.repo }}/blob/main/docs/DEVICES.md">{{ T "dpage_device_docs" }}</a>
     · <a href="{{ .Site.Params.repo }}/issues/new?template=hardware-report.yml">{{ T "dpage_report" }}</a>
   </p>
   {{ else }}
