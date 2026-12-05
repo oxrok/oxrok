@@ -12,6 +12,16 @@ release may change the library API.
   Rust/egui logic analyzer, built on oxrok, runs the protocol decoders
   on the built-in RustPython, so no Python installation is needed.
 
+### Fixed
+
+- The UI (oxrok-ui) no longer fails to begin a capture on a device
+  whose current logic threshold lies outside the range it lists. The
+  WeAct Studio Logic Analyzer V2 reports its unset threshold as 0 V
+  while listing 0.6-1.5 V; the UI showed and sent that 0 V, which the
+  board refuses ("voltage_threshold Input Level value out of range").
+  The current is now kept on the range the device lists, and a
+  remembered threshold is kept only while it lies on that range.
+
 ## [0.3.0-alpha.6] - 2026-12-04
 
 The sixth pre-release of 0.3.0, a day after the fifth. No changes to
