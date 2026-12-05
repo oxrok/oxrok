@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Synchronise the oxrok-ui screenshots into the site.
 
-The UI's screenshots live in the oxrok-ui repo, docs/screenshots/, and are
-regenerated on every release (cargo test --test screenshots -- --ignored).
-This copies them into static/ui/ and writes data/ui.json, a manifest that
-records which release they came from and a hash of each, so the build check
-can tell a good copy from a stale or broken one.
+The UI's screenshots live in ui/docs/screenshots/ of the oxrok repository,
+where the UI is a workspace member, and are regenerated on every release
+(cargo test --test screenshots -- --ignored). This copies them into
+static/ui/ and writes data/ui.json, a manifest that records which release
+they came from and a hash of each, so the build check can tell a good copy
+from a stale or broken one.
 
-The source is the sibling ../ui checkout, or a path passed as the first
-argument. Run it after a UI release (make ui) and commit static/ui/ and
+The source is the oxrok checkout's ui/, or a path passed as the first
+argument. Run it after a release (make ui) and commit static/ui/ and
 data/ui.json; the build runs it too, so the deployed site carries the
-release's screenshots. When the source checkout is absent (e.g. in CI, where
-the screenshots are committed) it refreshes the manifest from the committed
+release's screenshots. When the source is absent (e.g. in CI, where the
+screenshots are committed) it refreshes the manifest from the committed
 static/ui/ instead, preserving the recorded version.
 """
 
@@ -22,6 +23,18 @@ from pathlib import Path
 
 
 def ui_version(root: Path) -> str:
+    """The UI's version.
+
+    The UI is a workspace member of the oxrok repository: its Cargo.toml
+    says `version.workspace = true`, and the version is the repository
+    root's [workspace.package] one. A checkout that still stands alone
+    carries its own, and is read as before.
+    """
+    member = root / "Cargo.toml"
+    if member.is_file() and any(
+        l.startswith("version.workspace") for l in member.read_text().splitlines()
+    ):
+        root = root.parent
     toml = root / "Cargo.toml"
     if toml.is_file():
         for line in toml.read_text().splitlines():
@@ -44,7 +57,7 @@ def write_manifest(manifest: dict) -> None:
 
 
 def main() -> None:
-    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("../ui")
+    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("../oxrok/ui")
     src = root / "docs" / "screenshots"
     out = Path("static/ui")
 

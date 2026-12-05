@@ -19,9 +19,11 @@ at run time; nusb is the default.
 
 `conn=` names the port or device: a `/dev/ttyUSB0`, a `tcp://` address,
 or a USB `bus.address`. On Linux a USB device is root only without a
-udev rule — a rule with `MODE="0666"` for the device's `VID:PID` does.
-macOS and Windows need nothing beyond the notes in the
-[repository's USB doc](https://github.com/oxrok/oxrok/blob/main/docs/USB.md#troubleshooting).
+udev rule, and oxrok ships them: `oxrok --udev-rules` prints the rules for
+the devices the drivers open, and `contrib/` holds the file to install. The
+[install page](/install/) has the details. macOS and Windows need nothing
+beyond the notes in the [repository's USB
+doc](https://github.com/oxrok/oxrok/blob/main/docs/USB.md#troubleshooting).
 
 ## A driver that misbehaves: record and replay
 

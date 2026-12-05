@@ -54,4 +54,4 @@ Un par de marcadores, una medición de rango con su ventana de métricas y el pa
 - **Guardar / abrir** — `Ctrl/Cmd+S` / `Ctrl/Cmd+O` (`.oxrok`)
 - **Todos los atajos** — `?` (con búsqueda); cualquier comando — `Ctrl/Cmd+K`
 
-Las capturas se regeneran en cada versión y provienen del [repositorio de oxrok-ui](https://github.com/oxrok/ui), alineado con oxrok.
+Las capturas se regeneran en cada versión y provienen de [`ui/` en el repositorio de oxrok](https://github.com/oxrok/oxrok/tree/main/ui). La interfaz es un miembro del workspace y se publica junto con oxrok.

@@ -3,7 +3,7 @@ title: Install
 ---
 
 One binary, built with `cargo` alone, with static builds for Linux, macOS and
-Windows. The latest release is 0.3.0-alpha.1, a pre-release, so pin the
+Windows. The latest release is 0.3.0-alpha.6, a pre-release, so pin the
 version.
 
 ## From crates.io
@@ -11,7 +11,7 @@ version.
 With Rust 1.95 or newer:
 
 ```
-cargo install oxrok --version 0.3.0-alpha.1 --locked
+cargo install oxrok --version 0.3.0-alpha.6 --locked
 ```
 
 Without the version, cargo installs the last stable release, 0.2.0. Or, from
@@ -31,15 +31,42 @@ notices. There is also one source tarball, with every crate vendored, so that
 
 ## On Linux
 
-A USB device is root only without a udev rule, and oxrok ships no rules yet.
-A rule with `MODE="0666"` for the device's `VID:PID` does. macOS and Windows
-need nothing beyond the [USB notes](/docs/usb/).
+A USB device is root only without a udev rule, and oxrok ships them.
+`oxrok --udev-rules` prints the rules for the USB and HID devices the drivers
+open, generated from the drivers' own ids; `contrib/60-oxrok.rules` is that
+output. They grant nothing by themselves — they tag the device with
+`ID_OXROK=1` — so install that file and one of `contrib/61-oxrok-uaccess.rules`
+(the seated user, through logind) or `contrib/61-oxrok-plugdev.rules` (group
+`plugdev`) into `/etc/udev/rules.d/`. Serial ports behind a USB cable are not
+in there: the tty's own group, `dialout` or `uucp`, covers them. macOS and
+Windows need nothing beyond the [USB notes](/docs/usb/).
+
+On Fedora the [COPR repository](https://copr.fedorainfracloud.org/coprs/mangelajo/oxrok/)
+has `oxrok` and `oxrok-ui`, with the udev rules and the decoders on the
+system's CPython:
+
+```
+sudo dnf copr enable mangelajo/oxrok
+sudo dnf install oxrok
+```
 
 ## Firmware
 
 Drivers that upload firmware look for it where libsigrok does
 (`SIGROK_FIRMWARE_DIR`, `sigrok-firmware` under the data directories), with
-oxrok's names first at each step. oxrok ships none.
+oxrok's names first at each step, and in the user's firmware directory
+(`~/.local/share/oxrok-firmware` by default, or `OXROK_FIRMWARE_INSTALL_DIR`).
+No firmware is shipped, but oxrok gets it:
+
+```
+oxrok firmware list     # what the drivers load, and whether it is installed
+oxrok firmware fetch    # download, extract and install: packages, files or driver ids
+oxrok firmware import   # from installers, archives or folders you already have
+oxrok firmware info     # where one comes from
+```
+
+`fetch` needs the `firmware-download` feature, which the default `cli` feature
+pulls in, so the crates.io package and the release archives have it.
 
 ## Features
 

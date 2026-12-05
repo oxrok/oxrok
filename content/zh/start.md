@@ -18,7 +18,7 @@ Supported hardware drivers:
   ...</pre>
 </div>
 
-164 个驱动 id，其中大多数是万用表。
+197 个驱动 id，其中大多数是万用表。
 
 ## 2. 扫描并查看
 
@@ -46,7 +46,7 @@ Channel groups:
 <div class="term">
   <button class="copy" type="button">复制</button>
   <pre><span class="prompt">$</span> <span class="cmd">oxrok -d demo --samples 4 -O bits</span>
-oxrok 0.3.0-alpha.1
+oxrok 0.3.0-alpha.6
 Acquisition with 8/13 channels at 200 kHz
 A0: -10.0000 V DC
 A0: -10.0000 V DC

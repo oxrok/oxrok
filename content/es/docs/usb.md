@@ -14,7 +14,7 @@ Con ambos compilados, `OXROK_USB_BACKEND=libusb` o `=nusb` elige uno en tiempo d
 
 ## Conectar
 
-`conn=` nombra el puerto o dispositivo: un `/dev/ttyUSB0`, una dirección `tcp://`, o un USB `bus.address`. En Linux un dispositivo USB es solo de root sin una regla de udev — una regla con `MODE="0666"` para el `VID:PID` del dispositivo funciona. macOS y Windows no necesitan nada más allá de las notas en el [documento USB del repositorio](https://github.com/oxrok/oxrok/blob/main/docs/USB.md#troubleshooting).
+`conn=` nombra el puerto o dispositivo: un `/dev/ttyUSB0`, una dirección `tcp://`, o un USB `bus.address`. En Linux un dispositivo USB es solo de root sin una regla de udev, y oxrok incluye esas reglas: `oxrok --udev-rules` imprime las reglas de los dispositivos que abren los drivers, y `contrib/` tiene el archivo a instalar. Los detalles están en la [página de instalación]({{< relref "install" >}}). macOS y Windows no necesitan nada más allá de las notas en el [documento USB del repositorio](https://github.com/oxrok/oxrok/blob/main/docs/USB.md#troubleshooting).
 
 ## Un driver que se comporta mal: grabar y reproducir
 
