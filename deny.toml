@@ -108,8 +108,22 @@ unknown-git = "deny"
 [advisories]
 # A yanked version is one its author withdrew: move off it.
 yanked = "deny"
-# Both are "unmaintained" notices, not vulnerabilities.
+# All are "unmaintained" notices, not vulnerabilities.
 ignore = [
+    # oxrok-ui only, through eframe 0.37: winit 0.30 -> sctk-adwaita
+    # 0.10 (the Wayland window decorations) -> ab_glyph ->
+    # owned_ttf_parser. Its author declared it unmaintained
+    # (harfbuzz/ttf-parser#217); there is no fixed release. Revisit when
+    # egui or winit moves to a sctk-adwaita without it.
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser, through winit's sctk-adwaita in oxrok-ui, not ours to replace" },
+    # oxrok-ui only, through eframe 0.37: egui-winit -> accesskit_winit
+    # 0.34 -> accesskit_unix 0.24 -> atspi 0.29 and zbus 5. zbus no
+    # longer maintains these three as standalone crates
+    # (z-galaxy/zbus#2043). Revisit when accesskit (or egui, with a newer
+    # accesskit) moves to a zbus that does not use them.
+    { id = "RUSTSEC-2026-0370", reason = "zvariant, through accesskit_unix and atspi in oxrok-ui, not ours to replace" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names, through accesskit_unix and atspi in oxrok-ui, not ours to replace" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive, through accesskit_unix and atspi in oxrok-ui, not ours to replace" },
     # Through RustPython 0.6.0 and malachite-bigint only: it leaves with
     # a RustPython that drops it.
     { id = "RUSTSEC-2024-0436", reason = "paste, a dependency of rustpython and malachite-bigint, not ours to replace" },
