@@ -82,6 +82,7 @@
 // and the low three flag bits form a 35 bit count of extra sample periods
 // without a transition.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::drivers::logicport::firmware::{self, Image};
 use crate::drivers::logicport::readout::{
@@ -608,7 +609,7 @@ impl Link {
     fn read_raw(&mut self, len: usize, timeout: Duration) -> Result<Vec<u8>> {
         let mut buf = vec![0u8; len];
         self.ftdi.read_exact(&mut buf, timeout).map_err(|e| {
-            log::debug!("Failed to read FTDI data: {e}.");
+            log::debug!(target: LOG_TARGET, "Failed to read FTDI data: {e}.");
             e
         })?;
         Ok(buf)
@@ -616,7 +617,7 @@ impl Link {
 
     fn write_raw(&mut self, data: &[u8]) -> Result<()> {
         self.ftdi.write(data).map_err(|e| {
-            log::debug!("Failed to write FTDI data: {e}.");
+            log::debug!(target: LOG_TARGET, "Failed to write FTDI data: {e}.");
             e
         })
     }
@@ -644,6 +645,7 @@ impl Link {
             self.write_raw(&buf).and_then(|()| self.read_raw(ACK_LEN, timeout)).and_then(|ack| {
                 if ack[0] != cmd || u16::from_be_bytes([ack[1], ack[2]]) != self.seq {
                     log::debug!(
+                        target: LOG_TARGET,
                         "Bad ack {:02x} {:02x} {:02x} for command 0x{cmd:02x}, seq {}.",
                         ack[0],
                         ack[1],
@@ -745,7 +747,7 @@ impl Link {
             match self.resync_once(reopen || i > 0) {
                 Ok(()) => return Ok(()),
                 Err(e) => {
-                    log::debug!("Resync attempt {} failed.", i + 1);
+                    log::debug!(target: LOG_TARGET, "Resync attempt {} failed.", i + 1);
                     last = e;
                 }
             }
@@ -753,7 +755,7 @@ impl Link {
                 std::thread::sleep(Duration::from_millis(500));
             }
         }
-        log::debug!("Failed to resynchronize with the device.");
+        log::debug!(target: LOG_TARGET, "Failed to resynchronize with the device.");
         Err(last)
     }
 
@@ -764,17 +766,20 @@ impl Link {
         let id = match self.reg_read_timeout(REG_IMAGE_ID, 1, PROBE_TIMEOUT) {
             Ok(d) => d[0],
             Err(e) => {
-                log::debug!("No reply from the FPGA, assuming it is unconfigured.");
+                log::debug!(
+                    target: LOG_TARGET,
+                    "No reply from the FPGA, assuming it is unconfigured."
+                );
                 return Err(e);
             }
         };
         let image = if id & 0xf0 == 0x10 { Image::from_index(id & 0x0f) } else { None };
         let Some(image) = image else {
-            log::debug!("Unexpected FPGA image ID 0x{id:02x}.");
+            log::debug!(target: LOG_TARGET, "Unexpected FPGA image ID 0x{id:02x}.");
             return Err(Error::device(format!("unexpected FPGA image id 0x{id:02x}")));
         };
         self.fpga_image = Some(image);
-        log::debug!("FPGA image {} is loaded.", image.index());
+        log::debug!(target: LOG_TARGET, "FPGA image {} is loaded.", image.index());
         Ok(image)
     }
 
@@ -785,14 +790,14 @@ impl Link {
     pub fn read_calibration(&mut self) -> Result<i32> {
         self.threshold_cal = 0;
         let buf = self.ftdi.read_eeprom(64).map_err(|e| {
-            log::warn!("Failed to read EEPROM: {e}.");
+            log::warn!(target: LOG_TARGET, "Failed to read EEPROM: {e}.");
             e
         })?;
         let cal = parse_calibration(&buf).ok_or_else(|| {
-            log::warn!("No threshold calibration found in EEPROM.");
+            log::warn!(target: LOG_TARGET, "No threshold calibration found in EEPROM.");
             Error::device("no threshold calibration in EEPROM")
         })?;
-        log::debug!("Threshold calibration offset: {cal}.");
+        log::debug!(target: LOG_TARGET, "Threshold calibration offset: {cal}.");
         self.threshold_cal = cal;
         Ok(cal)
     }
@@ -805,7 +810,10 @@ impl Link {
                 return Ok(());
             }
             if Instant::now() > deadline {
-                log::debug!("Timeout waiting for pins 0x{mask:02x} (pins 0x{pins:02x}).");
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Timeout waiting for pins 0x{mask:02x} (pins 0x{pins:02x})."
+                );
                 return Err(Error::Timeout);
             }
         }
@@ -829,12 +837,12 @@ impl Link {
         std::thread::sleep(Duration::from_millis(10));
         self.write_raw(&[BB_NCONFIG])?;
         if self.wait_pins(BB_NSTATUS).is_err() {
-            log::error!("FPGA did not enter configuration mode.");
+            log::error!(target: LOG_TARGET, "FPGA did not enter configuration mode.");
             return Err(Error::Timeout);
         }
         self.send_bitstream(stream)?;
         if self.wait_pins(BB_CONF_DONE).is_err() {
-            log::error!("FPGA did not accept the configuration.");
+            log::error!(target: LOG_TARGET, "FPGA did not accept the configuration.");
             return Err(Error::Timeout);
         }
         // Cyclone devices need extra DCLK edges to start initialization.
@@ -860,7 +868,7 @@ impl Link {
             if Instant::now() > deadline {
                 return Err(Error::Timeout);
             }
-            log::debug!("FPGA not answering yet, resyncing.");
+            log::debug!(target: LOG_TARGET, "FPGA not answering yet, resyncing.");
             std::thread::sleep(Duration::from_millis(100));
             let _ = self.resync(true, 1);
         }
@@ -878,7 +886,7 @@ impl Link {
         let mut stable = 0;
         loop {
             let count = self.reg_read_u8(REG_INIT_COUNTER).map_err(|e| {
-                log::debug!("Failed to read the FPGA init counter: {e}.");
+                log::debug!(target: LOG_TARGET, "Failed to read the FPGA init counter: {e}.");
                 e
             })?;
             if last == Some(count) {
@@ -888,11 +896,15 @@ impl Link {
                 stable = 0;
             }
             if count != 0 && stable >= STABLE_READS {
-                log::debug!("FPGA init done after {} ms.", start.elapsed().as_millis());
+                log::debug!(
+                    target: LOG_TARGET,
+                    "FPGA init done after {} ms.",
+                    start.elapsed().as_millis()
+                );
                 return Ok(());
             }
             if start.elapsed() > Duration::from_secs(3) {
-                log::error!("FPGA init did not finish (counter {count}).");
+                log::error!(target: LOG_TARGET, "FPGA init did not finish (counter {count}).");
                 return Err(Error::Timeout);
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -905,14 +917,14 @@ impl Link {
             return Ok(());
         }
         let stream = firmware::load_image(image)?;
-        log::info!("Configuring FPGA with image '{}'.", image.name());
+        log::info!(target: LOG_TARGET, "Configuring FPGA with image '{}'.", image.name());
         self.image_refused = false;
         self.threshold_dac = None;
         let mut result = Err(Error::device("FPGA configuration failed"));
         let mut step = "none";
         for attempt in 0..CONFIG_RETRIES {
             if attempt > 0 {
-                log::debug!("Configuration attempt {attempt} failed ({step}).");
+                log::debug!(target: LOG_TARGET, "Configuration attempt {attempt} failed ({step}).");
                 std::thread::sleep(Duration::from_millis(500));
                 // The image may have loaded, only the link failed.
                 if self.resync(true, 1).is_ok()
@@ -929,7 +941,7 @@ impl Link {
             // to be followed by bit-bang configuration right away. An
             // unconfigured FPGA won't ack, which is fine.
             if self.fpga_image.is_some() && self.reg_write_u8(REG_CONFIG_CTRL, 0).is_err() {
-                log::debug!("No ack for 'enable configure'.");
+                log::debug!(target: LOG_TARGET, "No ack for 'enable configure'.");
             }
             self.fpga_image = None;
             step = "bit-bang";
@@ -967,7 +979,7 @@ impl Link {
             }
         }
         if result.is_err() {
-            log::error!("Failed to configure the FPGA.");
+            log::error!(target: LOG_TARGET, "Failed to configure the FPGA.");
             self.image_refused = step == "image check" || step == "init";
             if step == "init" {
                 // Its init never finished: not a loaded image.
@@ -995,7 +1007,7 @@ impl Link {
     fn set_threshold_dac(&mut self, dac: u16) -> Result<()> {
         self.reg_write(REG_THRESHOLD, &dac.to_le_bytes())?;
         if self.threshold_dac != Some(dac) {
-            log::debug!("Waiting for the threshold DAC ({dac}) to settle.");
+            log::debug!(target: LOG_TARGET, "Waiting for the threshold DAC ({dac}) to settle.");
             std::thread::sleep(THRESHOLD_SETTLE);
             self.threshold_dac = Some(dac);
         }
@@ -1087,7 +1099,10 @@ impl Link {
         }
         let rows = self.read_lanes(MEM_LANES_A, start, n)?;
         let trigger_pos = self.reg_read_u16(REG_TRIGGER_POS)?;
-        log::debug!("SDR readout: wp {wp}, start {start}, n {n}, trigger {trigger_pos}.");
+        log::debug!(
+            target: LOG_TARGET,
+            "SDR readout: wp {wp}, start {start}, n {n}, trigger {trigger_pos}."
+        );
         Ok(SdrCapture { rows, trigger_pos })
     }
 
@@ -1101,7 +1116,10 @@ impl Link {
         let bank_a = self.read_lanes(MEM_LANES_A, start_a, rows)?;
         let bank_b = self.read_lanes(MEM_LANES_B, start_b, rows)?;
         let trigger_pos = self.reg_read_u16(REG_TRIGGER_POS)?;
-        log::debug!("DDR readout: wp {wp_a}/{wp_b}, n {n}, trigger {trigger_pos}.");
+        log::debug!(
+            target: LOG_TARGET,
+            "DDR readout: wp {wp_a}/{wp_b}, n {n}, trigger {trigger_pos}."
+        );
         Ok(DdrCapture { bank_a, bank_b, n, trigger_pos })
     }
 }

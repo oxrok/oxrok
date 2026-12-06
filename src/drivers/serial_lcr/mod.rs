@@ -63,6 +63,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "serial-lcr";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::LcrMeter];
 static DEV_OPTIONS: [OptionDesc; 5] = [
@@ -206,7 +209,7 @@ impl Driver for SerialLcrDriver {
         let (params, mut port) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{}: {e}", self.0.id);
+                log::error!(target: LOG_TARGET, "{}: {e}", self.0.id);
                 return Ok(Vec::new());
             }
         };
@@ -231,21 +234,21 @@ enum Probed {
 /// What a scan does on the open port: `scan_lcr_port` and `read_lcr_port`.
 fn probe(port: &mut dyn Port, model: &Model, params: &Params, conn: &str) -> Probed {
     let chip = model.chip;
-    log::info!("Probing serial port {conn}.");
+    log::info!(target: LOG_TARGET, "Probing serial port {conn}.");
     request(port, chip);
     let (found, read) = detect(port, chip, params, DETECT_TIMEOUT);
     if found.is_none() {
         return Probed::Nothing;
     }
     if dropped_much(read, chip.packet_size()) {
-        log::warn!("Had to drop unexpected amounts of data.");
+        log::warn!(target: LOG_TARGET, "Had to drop unexpected amounts of data.");
     }
-    log::info!("Found {} {} device on port {conn}.", model.vendor, model.model);
+    log::info!(target: LOG_TARGET, "Found {} {} device on port {conn}.", model.vendor, model.model);
     if let Err(e) = port.purge() {
-        log::debug!("Flush: {e}.");
+        log::debug!(target: LOG_TARGET, "Flush: {e}.");
     }
     request(port, chip);
-    log::info!("Retrieving current acquisition parameters.");
+    log::info!(target: LOG_TARGET, "Retrieving current acquisition parameters.");
     let (packet, _) = detect(port, chip, params, SETTINGS_TIMEOUT);
     Probed::Found(packet.map(|p| chip.settings(&p)))
 }
@@ -263,8 +266,8 @@ fn request(port: &mut dyn Port, chip: Chip) {
     if let Some(req) = chip.request() {
         match port.write_timeout(req, REQUEST_WRITE_TIMEOUT) {
             Ok(n) if n == req.len() => {}
-            Ok(_) => log::debug!("Packet request found no room."),
-            Err(e) => log::debug!("Packet request not sent: {e}."),
+            Ok(_) => log::debug!(target: LOG_TARGET, "Packet request found no room."),
+            Err(e) => log::debug!(target: LOG_TARGET, "Packet request not sent: {e}."),
         }
     }
 }
@@ -288,7 +291,7 @@ fn detect(
         let got = match port.read(&mut byte, wait) {
             Ok(n) => n,
             Err(e) => {
-                log::debug!("Read: {e}.");
+                log::debug!(target: LOG_TARGET, "Read: {e}.");
                 std::thread::sleep(wait);
                 0
             }
@@ -304,7 +307,7 @@ fn detect(
             break;
         }
     }
-    log::info!("Didn't find a valid packet (read {} bytes).", buf.len());
+    log::info!(target: LOG_TARGET, "Didn't find a valid packet (read {} bytes).", buf.len());
     (None, buf.len())
 }
 
@@ -660,7 +663,7 @@ impl Capture {
             let room = BUF_SIZE - buf.len();
             match port.read(&mut chunk[..room], READ_TIMEOUT) {
                 Err(e) => {
-                    log::error!("Acquisition failed: {e}.");
+                    log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                     return Err(e);
                 }
                 Ok(0) => {
@@ -712,11 +715,13 @@ impl Capture {
             match silence.verdict(self.chip, limit > 0 && msec == 0, Instant::now()) {
                 Silent::Listen => {}
                 Silent::Warn => log::warn!(
+                    target: LOG_TARGET,
                     "No answer from the meter for {seconds} s. It may be in setup mode, which \
                      ends when you act on it."
                 ),
                 Silent::End => {
                     log::error!(
+                        target: LOG_TARGET,
                         "No bytes from the meter for {seconds} s. It sends without being asked, \
                          so it is off or its cable is out."
                     );
@@ -736,7 +741,7 @@ impl Capture {
         known: &mut Values,
         send: &impl Fn(Packet) -> bool,
     ) -> Option<bool> {
-        log::debug!("LCR packet: {pkt:02x?}");
+        log::debug!(target: LOG_TARGET, "LCR packet: {pkt:02x?}");
         let settings = self.chip.settings(pkt);
         let mut frame = false;
         for channel in 0..self.chip.channel_count() {

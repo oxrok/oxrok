@@ -38,6 +38,7 @@
 //! Everything after the load is the `oxla` driver's, and what the board
 //! then says of itself is what counts, not the description.
 
+use super::LOG_TARGET;
 use super::gowin::{self, Bitstream};
 use super::protocol::{self, Id};
 use super::{LOAD_SETTLE, Loader, OxlaDevice};
@@ -159,7 +160,7 @@ impl Sidecar {
     /// The bitstream, read and checked against the description's checksum.
     fn bitstream(&self) -> Result<Bitstream> {
         let name = self.file.display();
-        log::debug!("Loading {name}.");
+        log::debug!(target: LOG_TARGET, "Loading {name}.");
         let text = std::fs::read(&self.file)
             .map_err(|e| Error::Firmware(format!("{name}: {e} ({FETCH_HINT})")))?;
         let sum = sha256_hex(&text);
@@ -219,8 +220,12 @@ pub fn sidecars_in(dirs: &[PathBuf]) -> Vec<Sidecar> {
                 .and_then(|json| Sidecar::parse(&json, dir.join(fs)));
             match parsed {
                 Ok(Some(sidecar)) => found.push(sidecar),
-                Ok(None) => log::debug!("{}: not for this driver.", path.display()),
-                Err(e) => log::warn!("{}: {e}.", path.display()),
+                Ok(None) => log::debug!(
+                    target: LOG_TARGET,
+                    "{}: not for this driver.",
+                    path.display()
+                ),
+                Err(e) => log::warn!(target: LOG_TARGET, "{}: {e}.", path.display()),
             }
         }
     }
@@ -299,6 +304,7 @@ impl Board {
     pub fn load(&self, sidecar: &Sidecar) -> Result<()> {
         let bitstream = sidecar.bitstream()?;
         log::debug!(
+            target: LOG_TARGET,
             "{} {}: {} bytes for ID code {:#010x}, checksum {:#06x}.",
             sidecar.variant,
             sidecar.version,
@@ -308,7 +314,7 @@ impl Board {
         );
         let transport = crate::usb::open(&self.usb)?;
         let mut jtag = Jtag::open(transport, crate::ftdi::Port::A, JTAG_HZ)?;
-        log::debug!("JTAG at {} Hz.", jtag.hz());
+        log::debug!(target: LOG_TARGET, "JTAG at {} Hz.", jtag.hz());
         let loaded = gowin::load(&mut jtag, &bitstream);
         // The port goes back to what it was whatever the load came to.
         let closed = jtag.close().map(drop);
@@ -506,6 +512,7 @@ impl Driver for OxlaTn20kDriver {
         for board in boards {
             let Some(port) = board.port.clone() else {
                 log::warn!(
+                    target: LOG_TARGET,
                     "A {MODEL} (serial number {}) with no serial port known to be its UART.",
                     board.serial()
                 );
@@ -518,10 +525,17 @@ impl Driver for OxlaTn20kDriver {
                 Ok(Some(device)) => devices.push(Box::new(device)),
                 Ok(None) => {
                     // Nothing to list it as: say what gets it.
-                    log::warn!("A {MODEL} at {port} that does not run oxla: {}.", missing());
+                    log::warn!(
+                        target: LOG_TARGET,
+                        "A {MODEL} at {port} that does not run oxla: {}.",
+                        missing()
+                    );
                 }
                 // Not known to run nothing, so not one to load.
-                Err(e) => log::warn!("A {MODEL} at {port} that cannot be asked what it runs: {e}."),
+                Err(e) => log::warn!(
+                    target: LOG_TARGET,
+                    "A {MODEL} at {port} that cannot be asked what it runs: {e}."
+                ),
             }
         }
         Ok(devices)

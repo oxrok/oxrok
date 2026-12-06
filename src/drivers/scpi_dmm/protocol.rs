@@ -31,6 +31,7 @@
 //! wrong on the line is a wrong number: [`reading_damage`] counts what the form does
 //! catch. A function code of GW's is matched by its start: `013` reads as `01`.
 
+use super::LOG_TARGET;
 use crate::core::{Mq, MqFlags, Unit};
 use crate::drivers::motech_lps_30x::protocol::{atod_ascii, atoi};
 use crate::scpi;
@@ -532,7 +533,7 @@ pub fn gw_digits(model: &Model, precision: Option<&str>) -> i32 {
         Some(p) if p.starts_with("Fast") => 4,
         Some(p) => {
             if !p.is_empty() {
-                log::info!("Unknown precision: '{p}'");
+                log::info!(target: LOG_TARGET, "Unknown precision: '{p}'");
             }
             model.digits
         }

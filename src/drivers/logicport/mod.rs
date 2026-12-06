@@ -36,6 +36,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "intronix-logicport";
+
 /// The USB id of the LogicPort.
 pub const USB_ID: UsbId = UsbId { vendor: 0x0403, product: 0xdc48 };
 /// Channels: D0-D31, CLK1, CLK2.
@@ -183,6 +186,7 @@ impl Driver for LogicPortDriver {
             }
             if info.product.as_deref().is_some_and(|p| p != "LogicPort Logic Analyzer") {
                 log::debug!(
+                    target: LOG_TARGET,
                     "Unexpected product string '{}'.",
                     info.product.as_deref().unwrap_or("")
                 );
@@ -702,7 +706,7 @@ impl Device for LogicPortDevice {
                 let mut link = link;
                 let outcome = acq.run(&mut link, &sink, &stop2);
                 if let Err(e) = &outcome {
-                    log::error!("Acquisition failed: {e}.");
+                    log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                 }
                 send_end(&sink, &stop2, outcome);
                 *slot.lock().expect("link lock") = Some(link);
@@ -792,7 +796,7 @@ impl Acquisition {
             && !link.image_refused
         {
             // The link may be out of step, resync and try once more.
-            log::debug!("Retrying acquisition setup after resync.");
+            log::debug!(target: LOG_TARGET, "Retrying acquisition setup after resync.");
             if link.resync(true, 1).is_ok() {
                 let _ = link.probe_image();
             }
@@ -803,7 +807,7 @@ impl Acquisition {
         loop {
             let mut fill = FillLimits::new(&self.program, self.limit_samples);
             link.start()?;
-            log::debug!("Acquisition armed.");
+            log::debug!(target: LOG_TARGET, "Acquisition armed.");
             // The header goes out once the device is armed, so a test
             // bench can start its stimulus when it sees it.
             let go_on = || !stop.load(Ordering::SeqCst);
@@ -823,7 +827,7 @@ impl Acquisition {
                 }
                 fill.check(link, status)?;
             };
-            log::debug!("Acquisition done, status 0x{status:02x}.");
+            log::debug!(target: LOG_TARGET, "Acquisition done, status 0x{status:02x}.");
             if self.limit_frames > 0 && !sink.send_while(Packet::FrameBegin, go_on) {
                 return Ok(());
             }
@@ -862,7 +866,7 @@ impl Acquisition {
             sent = s.sent;
         }
         feed.flush();
-        log::debug!("Sent {sent} samples.");
+        log::debug!(target: LOG_TARGET, "Sent {sent} samples.");
         Ok(())
     }
 }
@@ -924,7 +928,7 @@ impl FillLimits {
         let Some(prefill) = self.prefill else { return Ok(()) };
         let now = Instant::now();
         if status & STATUS_PREFILLED == 0 && !self.prefill_ended && now - self.start >= prefill {
-            log::debug!("Pre-fill time elapsed.");
+            log::debug!(target: LOG_TARGET, "Pre-fill time elapsed.");
             link.end_prefill()?;
             self.prefill_ended = true;
         }
@@ -935,7 +939,7 @@ impl FillLimits {
             && !self.postfill_ended
             && now - seen >= self.postfill
         {
-            log::debug!("Post-fill time elapsed.");
+            log::debug!(target: LOG_TARGET, "Post-fill time elapsed.");
             link.end_postfill()?;
             self.postfill_ended = true;
         }

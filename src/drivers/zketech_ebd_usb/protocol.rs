@@ -20,6 +20,7 @@
 //! The commands: `05` starts the measurements and `06` stops them, `01` starts
 //! the load, `02` toggles it and `07` changes its values.
 
+use super::LOG_TARGET;
 use crate::core::Result;
 
 /// `MSG_MAX_LEN`, a measurement's length and the most [`read_message`] holds.
@@ -143,7 +144,12 @@ pub fn read_message(
     let mut len = 0;
     let mut one = |into: &mut u8| -> Result<bool> {
         let mut byte = [0];
-        let got = read(&mut byte).inspect_err(|e| log::error!("Error {e} reading byte."))?;
+        let got = read(&mut byte).inspect_err(|e| {
+            log::error!(
+                target: LOG_TARGET,
+                "Error {e} reading byte."
+            );
+        })?;
         if got == 1 {
             *into = byte[0];
         }
@@ -157,10 +163,10 @@ pub fn read_message(
             }
             if one(&mut buf[0])? {
                 if buf[0] == FRAME_BEGIN {
-                    log::debug!("Message header received: {:02x}", buf[0]);
+                    log::debug!(target: LOG_TARGET, "Message header received: {:02x}", buf[0]);
                     len += 1;
                 } else {
-                    log::warn!("Not frame begin byte {:02x} received", buf[0]);
+                    log::warn!(target: LOG_TARGET, "Not frame begin byte {:02x} received", buf[0]);
                 }
             }
             turn += 1;
@@ -171,22 +177,22 @@ pub fn read_message(
             }
             if one(&mut buf[len])? {
                 if buf[len] == FRAME_BEGIN {
-                    log::warn!("Frame begin before end received");
+                    log::warn!(target: LOG_TARGET, "Frame begin before end received");
                     len = 1;
                 } else {
-                    log::debug!("Message data received: {:02x}", buf[len]);
+                    log::debug!(target: LOG_TARGET, "Message data received: {:02x}", buf[len]);
                     len += 1;
                 }
             }
             turn += 1;
         }
         if turn >= MAX_TURNS {
-            log::warn!("Invalid data and timeout");
+            log::warn!(target: LOG_TARGET, "Invalid data and timeout");
         } else if len > 0 && buf[len - 1] == FRAME_END {
             complete = true;
-            log::debug!("Message end received");
+            log::debug!(target: LOG_TARGET, "Message end received");
         } else {
-            log::warn!("Frame end not received");
+            log::warn!(target: LOG_TARGET, "Frame end not received");
         }
     }
     Ok(if complete && len > 2 {

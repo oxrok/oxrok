@@ -52,6 +52,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "p-ols";
+
 /// The driver.
 pub struct PipistrelloOlsDriver;
 
@@ -81,9 +84,9 @@ fn open_port(info: &UsbDeviceInfo) -> Result<Option<Context>> {
     let mut t = match crate::usb::open(info) {
         Ok(t) => t,
         Err(e) => {
-            log::debug!("opening the device: {e}");
+            log::debug!(target: LOG_TARGET, "opening the device: {e}");
             let e = FtdiError { code: -4, message: "usb_open() failed" };
-            log::error!("Failed to open device {e}");
+            log::error!(target: LOG_TARGET, "Failed to open device {e}");
             return Err(e.into());
         }
     };
@@ -91,7 +94,7 @@ fn open_port(info: &UsbDeviceInfo) -> Result<Option<Context>> {
         Ok(()) => {}
         Err(e) if e.code == -3 => return Ok(None),
         Err(e) => {
-            log::error!("Failed to open device {e}");
+            log::error!(target: LOG_TARGET, "Failed to open device {e}");
             return Err(e.into());
         }
     }
@@ -102,19 +105,19 @@ fn open_port(info: &UsbDeviceInfo) -> Result<Option<Context>> {
 /// product string matched.
 fn set_up(t: Box<dyn Transport>) -> Result<Context> {
     let mut ctx = Context::open_interface(t, Interface::B).map_err(|e| {
-        log::error!("Failed to open device {e}");
+        log::error!(target: LOG_TARGET, "Failed to open device {e}");
         Error::from(e)
     })?;
     if let Err(e) = ctx.tcioflush() {
-        log::error!("Failed to purge FTDI RX/TX buffers {e}.");
+        log::error!(target: LOG_TARGET, "Failed to purge FTDI RX/TX buffers {e}.");
         return Err(e.into());
     }
     if let Err(e) = ctx.set_bitmode(0xff, crate::ftdi::BitMode::Reset as u8) {
-        log::error!("Failed to reset the FTDI chip bitmode {e}.");
+        log::error!(target: LOG_TARGET, "Failed to reset the FTDI chip bitmode {e}.");
         return Err(e.into());
     }
     if let Err(e) = ctx.set_latency_timer(16) {
-        log::error!("Failed to set FTDI latency timer {e}.");
+        log::error!(target: LOG_TARGET, "Failed to set FTDI latency timer {e}.");
         return Err(e.into());
     }
     ctx.read_data_set_chunksize(64 * 1024);
@@ -124,7 +127,7 @@ fn set_up(t: Box<dyn Transport>) -> Result<Context> {
 /// `p_ols_close()`.
 fn close_port(ctx: Context) -> Result<()> {
     ctx.close().map_err(|e| {
-        log::error!("Failed to close FTDI device {e}.");
+        log::error!(target: LOG_TARGET, "Failed to close FTDI device {e}.");
         Error::from(e)
     })
 }
@@ -133,9 +136,10 @@ fn close_port(ctx: Context) -> Result<()> {
 /// write.
 fn write_command(ctx: &mut Context, cmd: &[u8]) -> Result<()> {
     if cmd.len() == 1 {
-        log::debug!("Sending cmd 0x{:02x}.", cmd[0]);
+        log::debug!(target: LOG_TARGET, "Sending cmd 0x{:02x}.", cmd[0]);
     } else {
         log::debug!(
+            target: LOG_TARGET,
             "Sending cmd 0x{:02x} data 0x{:02x}{:02x}{:02x}{:02x}.",
             cmd[0],
             cmd[1],
@@ -147,11 +151,15 @@ fn write_command(ctx: &mut Context, cmd: &[u8]) -> Result<()> {
     match ctx.write_data(cmd) {
         Ok(n) if n == cmd.len() => Ok(()),
         Ok(n) => {
-            log::error!("FTDI write error, only {n}/{} bytes written.", cmd.len());
+            log::error!(
+                target: LOG_TARGET,
+                "FTDI write error, only {n}/{} bytes written.",
+                cmd.len()
+            );
             Err(Error::device("short FTDI write"))
         }
         Err(e) => {
-            log::error!("Failed to write FTDI data {e}.");
+            log::error!(target: LOG_TARGET, "Failed to write FTDI data {e}.");
             Err(e.into())
         }
     }
@@ -169,7 +177,7 @@ fn reset_five(ctx: &mut Context) {
 fn probe(ctx: &mut Context) -> Result<Option<Metadata>> {
     for _ in 0..5 {
         if write_command(ctx, &[CMD_RESET]).is_err() {
-            log::error!("Could not reset device. Quitting.");
+            log::error!(target: LOG_TARGET, "Could not reset device. Quitting.");
             return Err(Error::device("could not reset the device"));
         }
     }
@@ -181,7 +189,7 @@ fn probe(ctx: &mut Context) -> Result<Option<Metadata>> {
     }
     // The C compares the whole four bytes, also after a short read.
     if &id != b"1SLO" && &id != b"1ALS" {
-        log::debug!("Not an OLS: ID {:02x?}.", &id[..n]);
+        log::debug!(target: LOG_TARGET, "Not an OLS: ID {:02x?}.", &id[..n]);
         return Ok(None);
     }
     let _ = write_command(ctx, &[CMD_METADATA]);
@@ -195,7 +203,7 @@ fn probe(ctx: &mut Context) -> Result<Option<Metadata>> {
 
 fn read(ctx: &mut Context, buf: &mut [u8]) -> Result<usize> {
     ctx.read_data(buf).map_err(|e| {
-        log::error!("Failed to read FTDI data {e}.");
+        log::error!(target: LOG_TARGET, "Failed to read FTDI data {e}.");
         Error::from(e)
     })
 }
@@ -310,7 +318,7 @@ impl PolsDevice {
             rate = rate.min(u64::from(meta.max_samplerate));
         }
         if dev.set_samplerate(rate).is_err() {
-            log::debug!("Failed to set default samplerate ({rate}).");
+            log::debug!(target: LOG_TARGET, "Failed to set default samplerate ({rate}).");
         }
         dev
     }
@@ -321,18 +329,22 @@ impl PolsDevice {
             return Err(Error::arg("invalid samplerate"));
         };
         if r.demux {
-            log::info!("Enabling demux mode.");
+            log::info!(target: LOG_TARGET, "Enabling demux mode.");
             self.flag_reg |= FLAG_DEMUX;
             self.flag_reg &= !FLAG_FILTER;
         } else {
-            log::info!("Disabling demux mode.");
+            log::info!(target: LOG_TARGET, "Disabling demux mode.");
             self.flag_reg &= !FLAG_DEMUX;
             self.flag_reg |= FLAG_FILTER;
         }
         self.divider = r.divider;
         self.samplerate = r.samplerate;
         if r.samplerate != rate {
-            log::info!("Can't match samplerate {rate}, using {}.", r.samplerate);
+            log::info!(
+                target: LOG_TARGET,
+                "Can't match samplerate {rate}, using {}.",
+                r.samplerate
+            );
         }
         Ok(())
     }
@@ -358,8 +370,8 @@ impl PolsDevice {
         let channel_mask = self.channel_mask();
         let stages =
             protocol::convert_trigger(self.trigger.as_ref(), channel_mask).map_err(|m| {
-                log::error!("{m}");
-                log::error!("Failed to configure channels.");
+                log::error!(target: LOG_TARGET, "{m}");
+                log::error!(target: LOG_TARGET, "Failed to configure channels.");
                 Error::Arg(m)
             })?;
         let settings = protocol::Settings {
@@ -371,13 +383,19 @@ impl PolsDevice {
             divider: self.divider,
         };
         let plan = protocol::plan(&settings, &stages).map_err(|m| {
-            log::error!("{m}");
+            log::error!(target: LOG_TARGET, "{m}");
             Error::Arg(m)
         })?;
-        log::debug!("Setting samplerate to {}Hz (divider {})", self.samplerate, self.divider);
+        log::debug!(
+            target: LOG_TARGET,
+            "Setting samplerate to {}Hz (divider {})",
+            self.samplerate,
+            self.divider
+        );
         let f = plan.flag_reg;
         let on = |flag: u16| if f & flag != 0 { "on" } else { "off" };
         log::debug!(
+            target: LOG_TARGET,
             "Setting intpat {}, extpat {}, RLE {}, noise_filter {}, demux {}",
             on(FLAG_INTERNAL_TEST_MODE),
             on(FLAG_EXTERNAL_TEST_MODE),
@@ -480,6 +498,7 @@ impl Device for PolsDevice {
             Key::ExternalClock => {
                 let on = value.as_bool().ok_or_else(bad)?;
                 log::info!(
+                    target: LOG_TARGET,
                     "{}",
                     if on { "Enabling external clock." } else { "Disabled external clock." }
                 );
@@ -488,15 +507,15 @@ impl Device for PolsDevice {
             Key::PatternMode => {
                 let flag = match value.as_str().ok_or_else(bad)? {
                     PATTERN_NONE => {
-                        log::info!("Disabling test modes.");
+                        log::info!(target: LOG_TARGET, "Disabling test modes.");
                         0
                     }
                     PATTERN_INTERNAL => {
-                        log::info!("Enabling internal test mode.");
+                        log::info!(target: LOG_TARGET, "Enabling internal test mode.");
                         FLAG_INTERNAL_TEST_MODE
                     }
                     PATTERN_EXTERNAL => {
-                        log::info!("Enabling external test mode.");
+                        log::info!(target: LOG_TARGET, "Enabling external test mode.");
                         FLAG_EXTERNAL_TEST_MODE
                     }
                     _ => return Err(bad()),
@@ -507,6 +526,7 @@ impl Device for PolsDevice {
             Key::Swap => {
                 let on = value.as_bool().ok_or_else(bad)?;
                 log::info!(
+                    target: LOG_TARGET,
                     "{}",
                     if on { "Enabling channel swapping." } else { "Disabling channel swapping." }
                 );
@@ -514,7 +534,11 @@ impl Device for PolsDevice {
             }
             Key::Rle => {
                 let on = value.as_bool().ok_or_else(bad)?;
-                log::info!("{}", if on { "Enabling RLE." } else { "Disabling RLE." });
+                log::info!(
+                    target: LOG_TARGET,
+                    "{}",
+                    if on { "Enabling RLE." } else { "Disabling RLE." }
+                );
                 self.flag(FLAG_RLE, on);
             }
             other => return Err(Error::UnknownKey(other.id().to_owned())),
@@ -636,14 +660,14 @@ fn run(ctx: &mut Context, plan: &protocol::Plan, limit: u64, sink: &PacketSink, 
             break;
         }
         match ctx.read_data(&mut buf) {
-            Ok(0) => log::trace!("Received 0 bytes, nothing to do."),
+            Ok(0) => log::trace!(target: LOG_TARGET, "Received 0 bytes, nothing to do."),
             Ok(n) => {
-                log::debug!("Received {n} bytes");
+                log::debug!(target: LOG_TARGET, "Received {n} bytes");
                 received += n;
                 decoder.feed(&buf[..n]);
             }
             Err(e) => {
-                log::error!("Failed to read FTDI data {e}.");
+                log::error!(target: LOG_TARGET, "Failed to read FTDI data {e}.");
                 outcome = Err(e.into());
                 break;
             }
@@ -651,7 +675,7 @@ fn run(ctx: &mut Context, plan: &protocol::Plan, limit: u64, sink: &PacketSink, 
     }
     if complete {
         while matches!(ctx.read_data(&mut buf), Ok(n) if n > 0) {}
-        log::debug!("Received {received} bytes, {} samples.", decoder.len());
+        log::debug!(target: LOG_TARGET, "Received {received} bytes, {} samples.", decoder.len());
         let (samples, trigger) = decoder.finish();
         let bytes = |s: &[u32]| s.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
         let at = trigger.unwrap_or(0);

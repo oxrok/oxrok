@@ -36,6 +36,7 @@
 //! one chunk can claim 2^36 samples. The C sums them into an `int` that
 //! sizes its buffer (`protocol.c:782,795`).
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result, SoftTriggerLogic};
 use crate::usb::{Transport, libusb_error_name};
 use std::sync::Arc;
@@ -200,7 +201,7 @@ pub fn write_reg_command(reg: u8, value: u32) -> [u8; 7] {
 pub fn frame_bitstream(file: &[u8]) -> Option<Vec<u8>> {
     let sync = file.get(BITSTREAM_HEADER_SIZE..BITSTREAM_HEADER_SIZE + XILINX_SYNC_WORD.len());
     if sync != Some(XILINX_SYNC_WORD.as_slice()) {
-        log::error!("Invalid bitstream signature.");
+        log::error!(target: LOG_TARGET, "Invalid bitstream signature.");
         return None;
     }
     let mut out = vec![0xff; 0x100];
@@ -212,17 +213,23 @@ pub fn frame_bitstream(file: &[u8]) -> Option<Vec<u8>> {
 fn load_bitstream(name: &str) -> Result<Vec<u8>> {
     let refused = || Error::Firmware(name.to_owned());
     let Some(path) = crate::core::firmware::find_file(name) else {
-        log::error!("Failed to open resource '{name}' (use loglevel 5/spew for details).");
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to open resource '{name}' (use loglevel 5/spew for details)."
+        );
         crate::core::firmware::note_missing(name);
         return Err(refused());
     };
     let size = std::fs::metadata(&path)?.len();
     if size <= BITSTREAM_HEADER_SIZE as u64 || size > BITSTREAM_MAX_SIZE {
-        log::error!("Refusing to load bitstream of unreasonable size ({size} bytes).");
+        log::error!(
+            target: LOG_TARGET,
+            "Refusing to load bitstream of unreasonable size ({size} bytes)."
+        );
         return Err(refused());
     }
     let file = std::fs::read(&path).inspect_err(|_| {
-        log::error!("Failed to read bitstream '{name}'.");
+        log::error!(target: LOG_TARGET, "Failed to read bitstream '{name}'.");
     })?;
     frame_bitstream(&file).ok_or_else(refused)
 }
@@ -368,11 +375,11 @@ impl Link {
         let cmd = command[0];
         let n = self.transport.bulk_out(EP_COMMAND, command, USB_CMD_TIMEOUT).map_err(|e| {
             let name = libusb_error_name(&e);
-            log::debug!("Failed to send command {cmd}: {name}.");
+            log::debug!(target: LOG_TARGET, "Failed to send command {cmd}: {name}.");
             Error::Device(format!("command {cmd} failed: {name}"))
         })?;
         if n != command.len() {
-            log::debug!("Invalid send command response of length {n}.");
+            log::debug!(target: LOG_TARGET, "Invalid send command response of length {n}.");
             return Err(Error::Device(format!("command {cmd} taken in part")));
         }
         Ok(())
@@ -398,7 +405,11 @@ impl Link {
         self.send(&read_reg_command(reg))?;
         let reply = self.reply(4)?;
         let Ok(value) = <[u8; 4]>::try_from(reply.as_slice()) else {
-            log::debug!("Invalid register read response of length {}.", reply.len());
+            log::debug!(
+                target: LOG_TARGET,
+                "Invalid register read response of length {}.",
+                reply.len()
+            );
             return Err(Error::device("short register read"));
         };
         Ok(u32::from_be_bytes(value))
@@ -423,7 +434,7 @@ impl Link {
         let reply = self.reply(usize::from(len));
         let got = reply.as_ref().map_or(0, Vec::len);
         if got != usize::from(len) {
-            log::debug!("Invalid memory read response of length {got}.");
+            log::debug!(target: LOG_TARGET, "Invalid memory read response of length {got}.");
             return Err(Error::device("short memory read"));
         }
         reply
@@ -434,20 +445,24 @@ impl Link {
         let key = self.read_mem(KEY_ADDRESS, 8)?;
         let k0 = u32::from_le_bytes([key[0], key[1], key[2], key[3]]);
         let k1 = u32::from_le_bytes([key[4], key[5], key[6], key[7]]);
-        log::debug!("cfg fpga done, k0: {k0:08X}, k1: {k1:08X}.");
+        log::debug!(target: LOG_TARGET, "cfg fpga done, k0: {k0:08X}, k1: {k1:08X}.");
         self.write_reg(16, k0)?;
         self.write_reg(17, k1)?;
         let reg2 = self.read_reg(2);
-        log::debug!("cfg fpga done, reg2: {:08X}.", reg2.as_ref().map_or(0, |v| *v));
+        log::debug!(
+            target: LOG_TARGET,
+            "cfg fpga done, reg2: {:08X}.",
+            reg2.as_ref().map_or(0, |v| *v)
+        );
         reg2.map(|_| ())
     }
 
     /// `sla5032_send_bitstream()`.
     fn send_bitstream(&mut self, stream: &[u8]) -> Result<()> {
-        log::debug!("Downloading FPGA bitstream '{BITSTREAM_NAME}'.");
+        log::debug!(target: LOG_TARGET, "Downloading FPGA bitstream '{BITSTREAM_NAME}'.");
         // Only logged: the C goes on whatever it says.
         let reg2 = self.read_reg(2).unwrap_or(0);
-        log::debug!("send bitstream, reg2: {reg2:08X}.");
+        log::debug!(target: LOG_TARGET, "send bitstream, reg2: {reg2:08X}.");
         self.send(&[CMD_INIT_FW_UPLOAD])?;
         for chunk in stream.chunks(FW_CHUNK_SIZE) {
             let mut command = Vec::with_capacity(chunk.len() + 2);
@@ -463,11 +478,11 @@ impl Link {
         // Whether a design without its keys samples at all nothing shows, so
         // the open stays good and the user gets a warning.
         if let Err(e) = self.enter_keys() {
-            log::warn!("The FPGA's key step failed: {e}.");
+            log::warn!(target: LOG_TARGET, "The FPGA's key step failed: {e}.");
         }
         // Ignored in the C as well; a failure is in the debug log.
         let _ = self.reg14_zero();
-        log::debug!("FPGA bitstream download of {} bytes done.", stream.len());
+        log::debug!(target: LOG_TARGET, "FPGA bitstream download of {} bytes done.", stream.len());
         Ok(())
     }
 
@@ -486,7 +501,7 @@ impl Link {
             self.configured = true;
             return Ok(());
         }
-        log::debug!("FPGA not configured, send bitstream.");
+        log::debug!(target: LOG_TARGET, "FPGA not configured, send bitstream.");
         let stream = load(BITSTREAM_NAME)?;
         self.send_bitstream(&stream)?;
         self.configured = true;
@@ -501,7 +516,10 @@ impl Link {
 
     /// `sla5032_set_triggers()`.
     pub fn set_triggers(&mut self, values: u32, edges: u32, mask: u32) -> Result<()> {
-        log::debug!("set trigger: val: {values:08X}, e_mask: {edges:08X}, mask: {mask:08X}.");
+        log::debug!(
+            target: LOG_TARGET,
+            "set trigger: val: {values:08X}, e_mask: {edges:08X}, mask: {mask:08X}."
+        );
         self.write_reg(0, values)?;
         self.write_reg(1, edges)?;
         self.write_reg(2, mask)
@@ -512,7 +530,7 @@ impl Link {
         let Some(&(rate, div, x2, x1_25)) = PLL_TABLE.iter().find(|e| e.0 == rate) else {
             return Err(Error::arg("samplerate"));
         };
-        log::debug!("set sample rate: {rate}.");
+        log::debug!(target: LOG_TARGET, "set sample rate: {rate}.");
         self.write_reg(4, div)?;
         self.set_reg_bit(5, 0, x2)?;
         self.set_reg_bit(5, 7, !x1_25)
@@ -542,7 +560,7 @@ impl Link {
         let status = self.read_reg(2)?;
         let done = status & 8 != 0;
         if done {
-            log::debug!("get status, reg2: {status:08X}.");
+            log::debug!(target: LOG_TARGET, "get status, reg2: {status:08X}.");
         }
         Ok((captured, done))
     }

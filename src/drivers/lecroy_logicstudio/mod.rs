@@ -47,6 +47,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = DRIVER;
+
 const DRIVER: &str = "lecroy-logicstudio";
 /// The id while the FX2 lacks its firmware.
 pub const ID_LACK_FIRMWARE: UsbId = UsbId { vendor: 0x05ff, product: 0xa001 };
@@ -163,13 +166,21 @@ fn upload(info: &UsbDeviceInfo) -> Result<()> {
         FX2_FIRMWARE,
         "extract the firmware with sigrok-util, see docs/DEVICES.md",
     )
-    .inspect_err(|e| log::error!("{e}"))?;
-    log::info!("uploading firmware to device on {}.{}", info.bus, info.address);
+    .inspect_err(|e| log::error!(target: LOG_TARGET, "{e}"))?;
+    log::info!(target: LOG_TARGET, "uploading firmware to device on {}.{}", info.bus, info.address);
     let mut t = crate::usb::open(info).inspect_err(|e| {
-        log::error!("failed to open device: {}.", crate::usb::libusb_error_name(e));
+        log::error!(
+            target: LOG_TARGET,
+            "failed to open device: {}.",
+            crate::usb::libusb_error_name(e)
+        );
     })?;
     t.force_configuration(CONFIGURATION).inspect_err(|e| {
-        log::error!("Unable to set configuration: {}", crate::usb::libusb_error_name(e));
+        log::error!(
+            target: LOG_TARGET,
+            "Unable to set configuration: {}",
+            crate::usb::libusb_error_name(e)
+        );
     })?;
     crate::ezusb::upload_firmware_logged(t.as_mut(), FX2_FIRMWARE, &image)
 }
@@ -270,14 +281,22 @@ fn try_open(usb: &UsbDeviceInfo) -> Result<(UsbDeviceInfo, Link)> {
         .find(|d| same_device(d, usb))
         .ok_or_else(|| Error::device("device not found"))?;
     let t = crate::usb::open(&found).inspect_err(|e| {
-        log::error!("Failed to open device: {}.", crate::usb::libusb_error_name(e));
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to open device: {}.",
+            crate::usb::libusb_error_name(e)
+        );
     })?;
     Ok((found, claim(t)?))
 }
 
 fn claim(mut t: Box<dyn Transport>) -> Result<Link> {
     t.claim_interface(INTERFACE).inspect_err(|e| {
-        log::error!("Failed to claim interface: {}.", crate::usb::libusb_error_name(e));
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to claim interface: {}.",
+            crate::usb::libusb_error_name(e)
+        );
     })?;
     Ok(Link::new(t))
 }
@@ -371,7 +390,7 @@ impl Device for LogicStudioDevice {
         } else if let Some(uploaded) = self.fw_updated {
             // Takes at least 300 ms for the FX2 to leave the bus; then
             // every 100 ms until 3 s after the upload.
-            log::info!("Waiting for device to reset.");
+            log::info!(target: LOG_TARGET, "Waiting for device to reset.");
             std::thread::sleep(Duration::from_millis(300));
             let (info, link) = loop {
                 match try_open(&self.usb) {
@@ -379,14 +398,18 @@ impl Device for LogicStudioDevice {
                     Err(e) => {
                         std::thread::sleep(Duration::from_millis(100));
                         if uploaded.elapsed() >= MAX_RENUM_DELAY {
-                            log::debug!("Last attempt: {e}.");
-                            log::error!("Device failed to renumerate.");
+                            log::debug!(target: LOG_TARGET, "Last attempt: {e}.");
+                            log::error!(target: LOG_TARGET, "Device failed to renumerate.");
                             return Err(Error::device("the device failed to renumerate"));
                         }
                     }
                 }
             };
-            log::info!("Device came back after {} ms.", uploaded.elapsed().as_millis());
+            log::info!(
+                target: LOG_TARGET,
+                "Device came back after {} ms.",
+                uploaded.elapsed().as_millis()
+            );
             self.fw_updated = None;
             self.usb = info;
             Ok(link)
@@ -396,7 +419,8 @@ impl Device for LogicStudioDevice {
                 link
             })
         };
-        let link = link.inspect_err(|_| log::error!("Unable to open device."))?;
+        let link =
+            link.inspect_err(|_| log::error!(target: LOG_TARGET, "Unable to open device."))?;
         *self.link.lock().expect("link lock") = Some(link);
         Ok(())
     }
@@ -458,7 +482,7 @@ impl Device for LogicStudioDevice {
                 // libsigrok's session stops a device whose start failed
                 // as well (session.c:831-835).
                 if let Err(e) = link.stop_acquisition() {
-                    log::debug!("Stopping after a failed start: {e}.");
+                    log::debug!(target: LOG_TARGET, "Stopping after a failed start: {e}.");
                 }
             })
         });
@@ -501,7 +525,11 @@ fn run(link: &mut Link, rate: RateInfo, sink: &PacketSink, stop: &AtomicBool) ->
     // handle_fetch_samples_done() goes on to read whatever became of its
     // write (protocol.c:244-264), which never ends when it failed.
     if let Err(e) = link.fetch_samples(window.earliest) {
-        log::error!("Failed to ask for the samples: {}.", crate::usb::libusb_error_name(&e));
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to ask for the samples: {}.",
+            crate::usb::libusb_error_name(&e)
+        );
         return Err(e);
     }
     let memory = match link.read_memory(|| stop.load(Ordering::SeqCst)) {
@@ -509,7 +537,11 @@ fn run(link: &mut Link, rate: RateInfo, sink: &PacketSink, stop: &AtomicBool) ->
         Err(e) => {
             // recv_bulk_transfer() takes no status, and resubmits for ever
             // (protocol.c:1017-1027).
-            log::error!("Failed to read the samples: {}.", crate::usb::libusb_error_name(&e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to read the samples: {}.",
+                crate::usb::libusb_error_name(&e)
+            );
             stop_if_asked(link, stop);
             return Err(e);
         }
@@ -537,7 +569,7 @@ fn stop_if_asked(link: &mut Link, stop: &AtomicBool) {
     if stop.load(Ordering::SeqCst)
         && let Err(e) = link.stop_acquisition()
     {
-        log::debug!("Stopping the acquisition: {e}.");
+        log::debug!(target: LOG_TARGET, "Stopping the acquisition: {e}.");
     }
 }
 
@@ -554,7 +586,7 @@ fn wait_for_capture(
     loop {
         if stop.load(Ordering::SeqCst) {
             if let Err(e) = link.stop_acquisition() {
-                log::debug!("Stopping the acquisition: {e}.");
+                log::debug!(target: LOG_TARGET, "Stopping the acquisition: {e}.");
             }
             return Ok(None);
         }
@@ -562,12 +594,20 @@ fn wait_for_capture(
             Ok(p) => p,
             Err(Error::Timeout) => continue,
             Err(e) => {
-                log::error!("Failed to read the status: {}.", crate::usb::libusb_error_name(&e));
+                log::error!(
+                    target: LOG_TARGET,
+                    "Failed to read the status: {}.",
+                    crate::usb::libusb_error_name(&e)
+                );
                 return Err(e);
             }
         };
         if packet.len() != INTR_BUF_SIZE {
-            log::error!("Invalid size of interrupt transfer: {}.", packet.len());
+            log::error!(
+                target: LOG_TARGET,
+                "Invalid size of interrupt transfer: {}.",
+                packet.len()
+            );
             return Err(Error::device(format!(
                 "invalid size of interrupt transfer: {}",
                 packet.len()

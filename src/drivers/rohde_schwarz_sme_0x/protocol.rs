@@ -40,6 +40,7 @@
 //! has neither: it has the IEC bus and RS-232, and those resources reach it only
 //! through what a user puts in between, which no case here runs.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::scpi::{HwInfo, Scpi};
 use std::time::{Duration, Instant};
@@ -191,7 +192,10 @@ impl Link {
         let pending = self.out_of_step.take();
         let scpi = self.scpi.as_mut().ok_or_else(|| Error::device("The device is not open."))?;
         if let Some(since) = pending {
-            log::debug!("Waiting for the line, after a query with no good answer.");
+            log::debug!(
+                target: LOG_TARGET,
+                "Waiting for the line, after a query with no good answer."
+            );
             if let Err(e) = Self::settle(scpi, since) {
                 self.out_of_step = pending;
                 return Err(e);

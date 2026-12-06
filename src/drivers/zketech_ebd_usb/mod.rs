@@ -77,6 +77,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "zketech-ebd-usb";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::ElectronicLoad];
 const SERIALCOMM: &str = "9600/8e1";
@@ -143,7 +146,7 @@ impl Driver for ZketechEbdUsbDriver {
         let (mut port, params) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
@@ -163,11 +166,11 @@ fn probe(port: &mut dyn Port, byte_timeout: Duration) -> bool {
     let found = match message {
         Ok(Message::Frame(..)) => true,
         Ok(Message::Nothing) => {
-            log::warn!("No message received!");
+            log::warn!(target: LOG_TARGET, "No message received!");
             false
         }
         Ok(Message::Bad | Message::Stopped) | Err(_) => {
-            log::warn!("Could not receive message!");
+            log::warn!(target: LOG_TARGET, "Could not receive message!");
             false
         }
     };
@@ -178,16 +181,16 @@ fn probe(port: &mut dyn Port, byte_timeout: Duration) -> bool {
 /// `send_cmd`: a byte at a time, each followed by a pause, stopping at the first
 /// that fails.
 fn send_command(port: &mut dyn Port, command: &[u8]) -> Result<()> {
-    if log::log_enabled!(log::Level::Debug) {
+    if log::log_enabled!(target: LOG_TARGET, log::Level::Debug) {
         let text = command.iter().fold(String::new(), |mut s, b| {
             let _ = write!(s, "{b:02X}");
             s
         });
-        log::debug!("Sending: {text} [{} bytes]", command.len());
+        log::debug!(target: LOG_TARGET, "Sending: {text} [{} bytes]", command.len());
     }
     for byte in command {
         port.write(std::slice::from_ref(byte)).inspect_err(|e| {
-            log::error!("Error sending command: {e}.");
+            log::error!(target: LOG_TARGET, "Error sending command: {e}.");
         })?;
         std::thread::sleep(BYTE_GAP);
     }
@@ -233,17 +236,17 @@ impl Shared {
 
     /// `ebd_loadstart`.
     fn load_start(&mut self) -> Result<()> {
-        log::info!("Activating load");
+        log::info!(target: LOG_TARGET, "Activating load");
         self.start_unconfirmed = true;
         self.send(&protocol::load_start(self.current_limit, self.uvc_threshold))?;
-        log::debug!("current limit: {:.3}", self.current_limit);
-        log::debug!("under-voltage threshold: {:.2}", self.uvc_threshold);
+        log::debug!(target: LOG_TARGET, "current limit: {:.3}", self.current_limit);
+        log::debug!(target: LOG_TARGET, "under-voltage threshold: {:.2}", self.uvc_threshold);
         Ok(())
     }
 
     /// `ebd_loadtoggle`.
     fn load_toggle(&mut self) -> Result<()> {
-        log::info!("Toggling load");
+        log::info!(target: LOG_TARGET, "Toggling load");
         self.toggle_unconfirmed = true;
         self.send(&protocol::toggle())
     }
@@ -257,7 +260,7 @@ impl Shared {
     /// value is stored: they share these lines in C.
     fn apply(&mut self) -> Result<()> {
         if !self.running {
-            log::debug!("Setting a value later.");
+            log::debug!(target: LOG_TARGET, "Setting a value later.");
             self.unsent = true;
             return Ok(());
         }
@@ -291,6 +294,7 @@ impl Shared {
             && (limit != self.current_limit || threshold != self.uvc_threshold)
         {
             log::debug!(
+                target: LOG_TARGET,
                 "Adjusting limit from {limit:.3} A {threshold:.3} V to {:.3} A {:.3} V",
                 self.current_limit,
                 self.uvc_threshold
@@ -306,15 +310,20 @@ impl Shared {
         if self.load_activated {
             let second = self.toggle_unconfirmed;
             if self.load_toggle().is_err() {
-                log::warn!("The load could not be turned off: it may still be on.");
+                log::warn!(
+                    target: LOG_TARGET,
+                    "The load could not be turned off: it may still be on."
+                );
             } else if second {
                 log::warn!(
+                    target: LOG_TARGET,
                     "The capture ended before the device reported the load off, so that was toggled a \
                      second time: it may be on again."
                 );
             }
         } else if self.start_unconfirmed {
             log::warn!(
+                target: LOG_TARGET,
                 "The capture ended before the device reported the load on, so it was not turned \
                  off: it may still be on."
             );
@@ -516,6 +525,7 @@ impl Device for ZketechEbdUsbDevice {
         let mut s = self.shared();
         if std::mem::take(&mut s.unsent) {
             log::warn!(
+                target: LOG_TARGET,
                 "current_limit and uvc_threshold reach the device in a capture only: nothing was \
                  sent to it."
             );
@@ -663,18 +673,18 @@ fn run_capture(
             Ok(Message::Frame(frame, len)) => (frame, len),
             Ok(Message::Stopped) => break,
             Ok(Message::Bad) => {
-                log::error!("Can't receive messages");
+                log::error!(target: LOG_TARGET, "Can't receive messages");
                 continue;
             }
             Ok(Message::Nothing) => {
-                log::error!("No messages received");
+                log::error!(target: LOG_TARGET, "No messages received");
                 let mut s = shared.lock().expect("state lock");
                 s.running = false;
                 warn_left_on(&s);
                 return Err(Error::device("no messages received"));
             }
             Err(e) => {
-                log::error!("Can't receive messages: {e}.");
+                log::error!(target: LOG_TARGET, "Can't receive messages: {e}.");
                 outcome = Err(e);
                 break;
             }
@@ -682,21 +692,21 @@ fn run_capture(
         let m = match protocol::parse(&frame, len) {
             Parsed::Measurement(m) => m,
             Parsed::NotMeasurement => {
-                log::info!("Not measurement message received");
+                log::info!(target: LOG_TARGET, "Not measurement message received");
                 continue;
             }
             Parsed::BadChecksum => {
-                log::warn!("Invalid checksum");
+                log::warn!(target: LOG_TARGET, "Invalid checksum");
                 continue;
             }
         };
-        log::debug!("VBUS current {:.4} A", m.current);
-        log::debug!("VBUS voltage {:.3} V", m.voltage);
-        log::debug!("D+ voltage {:.3} V", m.voltage_dp);
-        log::debug!("D- voltage {:.3} V", m.voltage_dm);
+        log::debug!(target: LOG_TARGET, "VBUS current {:.4} A", m.current);
+        log::debug!(target: LOG_TARGET, "VBUS voltage {:.3} V", m.voltage);
+        log::debug!(target: LOG_TARGET, "D+ voltage {:.3} V", m.voltage_dp);
+        log::debug!(target: LOG_TARGET, "D- voltage {:.3} V", m.voltage_dm);
         if let Some((limit, threshold)) = m.reported {
-            log::debug!("Current limit {limit:.3} A");
-            log::debug!("UVC threshold {threshold:.3} V");
+            log::debug!(target: LOG_TARGET, "Current limit {limit:.3} A");
+            log::debug!(target: LOG_TARGET, "UVC threshold {threshold:.3} V");
         }
         shared.lock().expect("state lock").update_load(&m);
         if !send_measurement(&m, capture, sink, stop) {
@@ -715,7 +725,10 @@ fn run_capture(
 /// What a capture with no stop command leaves behind.
 fn warn_left_on(s: &Shared) {
     if s.load_activated || s.start_unconfirmed {
-        log::warn!("The device stopped answering, with the load on: it may still be on.");
+        log::warn!(
+            target: LOG_TARGET,
+            "The device stopped answering, with the load on: it may still be on."
+        );
     }
 }
 

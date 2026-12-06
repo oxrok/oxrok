@@ -58,6 +58,9 @@ use crate::scpi::{self, Resource, Scpi};
 use protocol::Link;
 use std::sync::Mutex;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "rohde-schwarz-sme-0x";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::SignalGenerator];
 static DEV_OPTIONS: [OptionDesc; 2] = [
@@ -72,17 +75,22 @@ pub struct SmeDriver;
 fn probe(mut scpi: Scpi, serialcomm: Option<&str>) -> Option<SmeDevice> {
     // Its result is dropped in C too: the query that follows says.
     if let Err(e) = scpi.send("\n") {
-        log::debug!("Remote control: {e}.");
+        log::debug!(target: LOG_TARGET, "Remote control: {e}.");
     }
     let id = match scpi.hw_id() {
         Ok(id) => id,
         Err(e) => {
-            log::debug!("*IDN?: {e}.");
+            log::debug!(target: LOG_TARGET, "*IDN?: {e}.");
             return None;
         }
     };
     let Some(model) = protocol::find_model(&id) else {
-        log::debug!("Device {} {} is not supported by this driver.", id.manufacturer, id.model);
+        log::debug!(
+            target: LOG_TARGET,
+            "Device {} {} is not supported by this driver.",
+            id.manufacturer,
+            id.model
+        );
         return None;
     };
     let resource = scpi.resource().to_owned();
@@ -125,7 +133,7 @@ impl Driver for SmeDriver {
         let resource = match conn.as_deref().map(Resource::parse).transpose() {
             Ok(resource) => resource,
             Err(e) => {
-                log::info!("{e}");
+                log::info!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
@@ -134,7 +142,7 @@ impl Driver for SmeDriver {
                 match scpi::scan(conn.as_deref(), comm, |s| Ok(probe(s, comm))) {
                     Ok(found) => found,
                     Err(e) => {
-                        log::info!("{e}");
+                        log::info!(target: LOG_TARGET, "{e}");
                         Vec::new()
                     }
                 }
@@ -142,7 +150,7 @@ impl Driver for SmeDriver {
             Some(resource) => match scpi::open_keeping_line(&resource, comm) {
                 Ok(s) => probe(s, comm).into_iter().collect(),
                 Err(e) => {
-                    log::warn!("Couldn't open SCPI device: {e}.");
+                    log::warn!(target: LOG_TARGET, "Couldn't open SCPI device: {e}.");
                     Vec::new()
                 }
             },

@@ -29,6 +29,7 @@
 
 #![allow(clippy::doc_markdown)]
 
+use super::LOG_TARGET;
 use crate::core::{MqFlags, Unit};
 
 /// A record's length.
@@ -74,13 +75,13 @@ fn parse_temperature(chars: &[u8]) -> Option<f32> {
         match c {
             BLANK => {}
             NEG if negative => {
-                log::debug!("Double negative sign!");
+                log::debug!(target: LOG_TARGET, "Double negative sign!");
                 return None;
             }
             NEG => negative = true,
             b'0'..=b'9' => temp = temp * 10.0 + f32::from(c - b'0'),
             other => {
-                log::debug!("Invalid digit '{other:02x}'!");
+                log::debug!(target: LOG_TARGET, "Invalid digit '{other:02x}'!");
                 return None;
             }
         }
@@ -99,7 +100,7 @@ pub fn parse_packet(pkt: &[u8]) -> Parsed {
     {
         return Parsed::Invalid;
     }
-    log::debug!("Processing 19-byte packet.");
+    log::debug!(target: LOG_TARGET, "Processing 19-byte packet.");
     if pkt[1..5] == [NEG; 4] {
         return Parsed::Empty;
     }
@@ -111,7 +112,7 @@ pub fn parse_packet(pkt: &[u8]) -> Parsed {
         b'2' => Unit::Fahrenheit,
         b'3' => Unit::Kelvin,
         other => {
-            log::debug!("Unknown unit 0x{other:02x}.");
+            log::debug!(target: LOG_TARGET, "Unknown unit 0x{other:02x}.");
             Unit::Unitless
         }
     };
@@ -120,7 +121,7 @@ pub fn parse_packet(pkt: &[u8]) -> Parsed {
         b'1' => (1, MqFlags::empty()),
         b'2' | b'3' => (2, MqFlags::RELATIVE),
         other => {
-            log::error!("Unknown channel 0x{other:02x}.");
+            log::error!(target: LOG_TARGET, "Unknown channel 0x{other:02x}.");
             return Parsed::Empty;
         }
     };

@@ -40,6 +40,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "saleae-logic16";
+
 /// The Logic16's id, before and after the firmware upload.
 pub const ID: UsbId = UsbId { vendor: 0x21a9, product: 0x1001 };
 const FX2_FIRMWARE: &str = "saleae-logic16-fx2.fw";
@@ -153,7 +156,7 @@ impl Driver for Logic16Driver {
             Ok(c) => c,
             Err(msg) => {
                 // sr_usb_find() finds nothing, and the scan no device.
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Ok(Vec::new());
             }
         };
@@ -164,13 +167,16 @@ impl Driver for Logic16Driver {
             }
             let mut dev = Logic16Device::new(info, None);
             if has_firmware(&dev.usb) {
-                log::debug!("Found a Logic16 device.");
+                log::debug!(target: LOG_TARGET, "Found a Logic16 device.");
             } else {
                 match upload(&dev.usb) {
                     Ok(()) => dev.fw_updated = Some(Instant::now()),
                     Err(e) => {
-                        log::debug!("Firmware upload: {e}.");
-                        log::error!("Firmware upload failed, name {FX2_FIRMWARE}.");
+                        log::debug!(target: LOG_TARGET, "Firmware upload: {e}.");
+                        log::error!(
+                            target: LOG_TARGET,
+                            "Firmware upload failed, name {FX2_FIRMWARE}."
+                        );
                     }
                 }
                 // The address after the renumeration is not known yet
@@ -200,7 +206,11 @@ fn upload(info: &UsbDeviceInfo) -> Result<()> {
         FX2_FIRMWARE,
         "extract the Logic16 firmware with sigrok-util, see docs/DEVICES.md",
     )?;
-    log::info!("Uploading firmware {FX2_FIRMWARE} to device on {}.", info.conn());
+    log::info!(
+        target: LOG_TARGET,
+        "Uploading firmware {FX2_FIRMWARE} to device on {}.",
+        info.conn()
+    );
     let mut t = crate::usb::open(info)?;
     t.force_configuration(CONFIGURATION)?;
     crate::ezusb::upload_firmware(t.as_mut(), &image)
@@ -314,7 +324,7 @@ impl Logic16Device {
         link.setup_acquisition(clock_160, divisor, mask, self.settings.voltage_range)?;
         let stream = link.transport().bulk_in_stream(ENDPOINT_IN, size, depth)?;
         link.start_acquisition()?;
-        log::debug!("Acquisition started: {depth} transfers of {size}.");
+        log::debug!(target: LOG_TARGET, "Acquisition started: {depth} transfers of {size}.");
         Ok((stream, Acquisition { converter: Converter::new(mask), limit, timeout, stl }))
     }
 }
@@ -361,15 +371,15 @@ fn set_up(mut t: Box<dyn Transport>, range: VoltageRange) -> Result<Link> {
         Error::Busy => {
             let msg = "Unable to claim USB interface. Another program or driver has already \
                        claimed it.";
-            log::error!("{msg}");
+            log::error!(target: LOG_TARGET, "{msg}");
             Error::device(msg)
         }
         e => e,
     })?;
     let mut link = Link::new(t);
     link.init(range).inspect_err(|e| {
-        log::debug!("Init: {e}.");
-        log::error!("Failed to init device.");
+        log::debug!(target: LOG_TARGET, "Init: {e}.");
+        log::error!(target: LOG_TARGET, "Failed to init device.");
     })?;
     Ok(link)
 }
@@ -477,7 +487,7 @@ impl Device for Logic16Device {
         }
         let range = self.settings.voltage_range;
         let unable = |e: Error| {
-            log::error!("Unable to open device.");
+            log::error!(target: LOG_TARGET, "Unable to open device.");
             e
         };
         let link = if let Some(t) = self.pending.take() {
@@ -485,7 +495,7 @@ impl Device for Logic16Device {
         } else if let Some(uploaded) = self.fw_updated {
             // dev_open(): wait for the FX2 to renumerate, trying every
             // 100 ms until 3 s after the upload.
-            log::info!("Waiting for device to reset.");
+            log::info!(target: LOG_TARGET, "Waiting for device to reset.");
             std::thread::sleep(Duration::from_millis(300));
             let (info, link) = loop {
                 match try_open(&self.usb, true, range) {
@@ -493,20 +503,24 @@ impl Device for Logic16Device {
                     Err(e) => {
                         std::thread::sleep(Duration::from_millis(100));
                         if uploaded.elapsed() >= RENUM_TIMEOUT {
-                            log::debug!("Last attempt: {e}.");
-                            log::error!("Device failed to renumerate.");
+                            log::debug!(target: LOG_TARGET, "Last attempt: {e}.");
+                            log::error!(target: LOG_TARGET, "Device failed to renumerate.");
                             return Err(Error::device("the device failed to renumerate"));
                         }
                     }
                 }
             };
-            log::info!("Device came back after {} ms.", uploaded.elapsed().as_millis());
+            log::info!(
+                target: LOG_TARGET,
+                "Device came back after {} ms.",
+                uploaded.elapsed().as_millis()
+            );
             self.fw_updated = None;
             self.info.conn = Some(info.conn());
             self.usb = info;
             link
         } else {
-            log::info!("Firmware upload was not needed.");
+            log::info!(target: LOG_TARGET, "Firmware upload was not needed.");
             let (info, link) = try_open(&self.usb, false, range).map_err(unable)?;
             self.info.conn = Some(info.conn());
             self.usb = info;
@@ -564,7 +578,7 @@ impl Device for Logic16Device {
                 // commands (dev_acquisition_stop()); a setup cut short
                 // leaves the FPGA idle so.
                 if let Err(e) = link.abort_acquisition() {
-                    log::debug!("Stopping after a failed start: {e}.");
+                    log::debug!(target: LOG_TARGET, "Stopping after a failed start: {e}.");
                 }
                 *self.link.lock().expect("link lock") = Some(link);
                 Err(e)
@@ -628,7 +642,7 @@ impl Acquisition {
                 Err(Error::Disconnected) => {
                     // LIBUSB_TRANSFER_NO_DEVICE: the C driver ends the
                     // capture without a message (protocol.c:875-878).
-                    log::debug!("Device has been disconnected.");
+                    log::debug!(target: LOG_TARGET, "Device has been disconnected.");
                     outcome = Err(Error::Disconnected);
                     break;
                 }
@@ -650,7 +664,7 @@ impl Acquisition {
             }
         }
         if let Err(e) = link.abort_acquisition() {
-            log::debug!("Stopping the acquisition: {e}.");
+            log::debug!(target: LOG_TARGET, "Stopping the acquisition: {e}.");
         }
         drop(stream);
         outcome
@@ -665,12 +679,15 @@ impl Acquisition {
             Ok(d) => (d, false),
             Err(Error::Timeout) => (Vec::new(), false),
             Err(e) => {
-                log::debug!("Transfer failed: {e}.");
+                log::debug!(target: LOG_TARGET, "Transfer failed: {e}.");
                 (Vec::new(), true)
             }
         };
         if data.len() % 2 != 0 {
-            log::error!("Got an odd number of bytes from the device. This should not happen.");
+            log::error!(
+                target: LOG_TARGET,
+                "Got an odd number of bytes from the device. This should not happen."
+            );
             return Next::OddLength;
         }
         if data.is_empty() || failed {

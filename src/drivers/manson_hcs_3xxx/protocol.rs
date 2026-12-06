@@ -25,6 +25,7 @@
 //! All of it is as in `protocol.c`, but for a reply that does not come, which
 //! C waits for for ever, and fields that make no number, which C takes for 0.
 
+use super::LOG_TARGET;
 use crate::core::util::g_ascii_strtod;
 use crate::core::{Error, Result};
 use crate::serial::{Port, read_blocking};
@@ -176,7 +177,10 @@ impl ReplyBuffer {
         if self.bytes.len() < CAPTURE_MAX {
             self.bytes.push(byte);
         } else {
-            log::warn!("A reply of over {CAPTURE_MAX} bytes with no OK, dropped.");
+            log::warn!(
+                target: LOG_TARGET,
+                "A reply of over {CAPTURE_MAX} bytes with no OK, dropped."
+            );
             self.overrun = true;
             self.bytes.clear();
             self.bytes.push(byte);
@@ -244,9 +248,9 @@ impl Link {
 
     /// `hcs_send_cmd`.
     pub fn send(&mut self, command: &str) -> Result<()> {
-        log::debug!("Sending '{}'.", command.escape_default());
+        log::debug!(target: LOG_TARGET, "Sending '{}'.", command.escape_default());
         self.port()?.write(command.as_bytes()).inspect_err(|e| {
-            log::error!("Error sending command: {e}.");
+            log::error!(target: LOG_TARGET, "Error sending command: {e}.");
         })
     }
 
@@ -279,7 +283,11 @@ impl Link {
         loop {
             match self.read_lines(1, deadline)?.0 {
                 line if is_reading(first_line(&line)) => {
-                    log::debug!("A late reading in the way: '{}'.", line.escape_ascii());
+                    log::debug!(
+                        target: LOG_TARGET,
+                        "A late reading in the way: '{}'.",
+                        line.escape_ascii()
+                    );
                     self.read_lines(1, deadline)?;
                 }
                 line if c_string(&line).ends_with(OK) => return Ok(()),
@@ -320,9 +328,13 @@ impl Link {
 
     /// `hcs_parse_volt_curr_mode` on a reply, whether it made a reading.
     pub fn take_getd(&mut self, reply: &[u8]) -> bool {
-        log::debug!("Received '{}'.", reply.escape_ascii());
+        log::debug!(target: LOG_TARGET, "Received '{}'.", reply.escape_ascii());
         let Some((voltage, current)) = parse_getd(first_line(reply)) else {
-            log::warn!("A reading not in its form, dropped: '{}'.", reply.escape_ascii());
+            log::warn!(
+                target: LOG_TARGET,
+                "A reading not in its form, dropped: '{}'.",
+                reply.escape_ascii()
+            );
             return false;
         };
         self.voltage = voltage;
@@ -349,7 +361,7 @@ impl Link {
             self.finish_pending();
         }
         if let Some(Err(e)) = self.port.as_mut().map(|port| port.purge()) {
-            log::debug!("{e}");
+            log::debug!(target: LOG_TARGET, "{e}");
         }
     }
 

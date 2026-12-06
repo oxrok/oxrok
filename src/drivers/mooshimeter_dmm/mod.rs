@@ -78,6 +78,9 @@ use crate::core::{
 };
 use protocol::{Analysis, ChannelConfig, Input, Rx, Tree, TreeError, Val};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "mooshimeter-dmm";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Multimeter];
 const SET_LIST: Access = Access { get: false, set: true, list: true };
@@ -217,7 +220,7 @@ impl Meter {
     pub fn connect(bearer: Box<dyn Bearer>) -> Result<Meter> {
         let mut m = Meter::new(bearer);
         NOTIFY.start(m.bearer.as_mut()).map_err(|e| m.link_error(&e))?;
-        log::trace!("Initiating startup handshake.");
+        log::trace!(target: LOG_TARGET, "Initiating startup handshake.");
         let tree_node = m.tree.by_id(1).expect("the startup tree has it");
         m.poll(tree_node)?;
         let started = Instant::now();
@@ -227,12 +230,12 @@ impl Meter {
                 break crc;
             }
             if started.elapsed() > STARTUP_TIMEOUT {
-                log::debug!("Startup handshake failed: timeout.");
+                log::debug!(target: LOG_TARGET, "Startup handshake failed: timeout.");
                 return Err(timeout("the tree request"));
             }
         };
         let Some(crc_node) = m.tree.lookup("ADMIN:CRC32") else {
-            log::error!("ADMIN:CRC32 node not found in received startup tree.");
+            log::error!(target: LOG_TARGET, "ADMIN:CRC32 node not found in received startup tree.");
             return Err(Error::device("ADMIN:CRC32 node not found in received startup tree."));
         };
         let before = m.tree.nodes[crc_node].updates;
@@ -245,12 +248,15 @@ impl Meter {
         )?;
         let echoed = m.tree.integer(crc_node) as u32;
         if echoed != crc {
-            log::error!("Tree CRC mismatch, expected {crc:08X} but received {echoed:08X}.");
+            log::error!(
+                target: LOG_TARGET,
+                "Tree CRC mismatch, expected {crc:08X} but received {echoed:08X}."
+            );
             return Err(Error::device(format!(
                 "Tree CRC mismatch, expected {crc:08X} but received {echoed:08X}."
             )));
         }
-        log::debug!("Startup handshake completed.");
+        log::debug!(target: LOG_TARGET, "Startup handshake completed.");
         m.check_paths();
         Ok(m)
     }
@@ -263,13 +269,17 @@ impl Meter {
         };
         let crc = protocol::crc32(&compressed);
         let tree = Tree::unpack(&compressed).map_err(|e| {
-            log::error!("{e}");
+            log::error!(target: LOG_TARGET, "{e}");
             Error::device(match e {
                 TreeError::Decompress(d) => format!("Tree decompression failed: {d}."),
                 TreeError::Data => "Tree deserialization failed.".to_owned(),
             })
         })?;
-        log::debug!("Config tree received ({} bytes) with CRC {crc:08X}.", compressed.len());
+        log::debug!(
+            target: LOG_TARGET,
+            "Config tree received ({} bytes) with CRC {crc:08X}.",
+            compressed.len()
+        );
         self.diagnostic_node = tree.lookup("ADMIN:DIAGNOSTIC");
         self.tree = tree;
         Ok(crc)
@@ -289,7 +299,7 @@ impl Meter {
             ("REAL_PWR", "real power"),
         ] {
             if self.tree.lookup(path).is_none() {
-                log::warn!("No tree path for {what}.");
+                log::warn!(target: LOG_TARGET, "No tree path for {what}.");
             }
         }
     }
@@ -299,9 +309,13 @@ impl Meter {
         match &self.tree.nodes[node].value {
             Val::Bytes(b) if !b.is_empty() => {
                 let end = b.iter().position(|c| *c == 0).unwrap_or(b.len());
-                log::warn!("Mooshimeter error: {}.", String::from_utf8_lossy(&b[..end]));
+                log::warn!(
+                    target: LOG_TARGET,
+                    "Mooshimeter error: {}.",
+                    String::from_utf8_lossy(&b[..end])
+                );
             }
-            _ => log::warn!("Mooshimeter error with no information."),
+            _ => log::warn!(target: LOG_TARGET, "Mooshimeter error with no information."),
         }
     }
 
@@ -366,8 +380,12 @@ impl Meter {
                 Err(id) if startup => {
                     // The vendor's app clears its buffer at an unknown id: what
                     // a meter sends ahead of the handshake can't be framed.
-                    log::error!("Command {id} code does not map to a known node.");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Command {id} code does not map to a known node."
+                    );
                     log::debug!(
+                        target: LOG_TARGET,
                         "Dropping {} bytes received before the handshake.",
                         self.rx.contents.len()
                     );
@@ -375,7 +393,10 @@ impl Meter {
                     break;
                 }
                 Err(id) => {
-                    log::error!("Command {id} code does not map to a known node.");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Command {id} code does not map to a known node."
+                    );
                     return Err(Error::device(format!(
                         "The meter sent node {id}, which its tree lacks; its stream can't be read past it."
                     )));
@@ -399,7 +420,7 @@ impl Meter {
 
     fn path(&self, path: &str) -> Result<usize> {
         self.tree.lookup(path).ok_or_else(|| {
-            log::error!("Tree path {path} not found.");
+            log::error!(target: LOG_TARGET, "Tree path {path} not found.");
             Error::device(format!("Tree path {path} not found."))
         })
     }
@@ -411,12 +432,12 @@ impl Meter {
     /// A path the tree lacks, the link's, or no echo in 5 s.
     pub fn set_chooser(&mut self, path: &str, choice: &str) -> Result<()> {
         let Some(chosen) = self.tree.lookup(choice) else {
-            log::error!("Value {choice} not found for chooser {path}.");
+            log::error!(target: LOG_TARGET, "Value {choice} not found for chooser {path}.");
             return Err(Error::device(format!("Value {choice} not found for chooser {path}.")));
         };
         let index = self.tree.nodes[chosen].index as i32;
         let node = self.path(path)?;
-        log::trace!("Setting chooser {path} to {choice} ({index}).");
+        log::trace!(target: LOG_TARGET, "Setting chooser {path} to {choice} ({index}).");
         let before = self.tree.nodes[node].updates;
         self.set_integer(node, index)?;
         self.wait_update(node, before, self.update_timeout, path)
@@ -432,7 +453,7 @@ impl Meter {
     /// `mooshimeter_dmm_set_integer`.
     fn set_value(&mut self, path: &str, value: i32) -> Result<()> {
         let node = self.path(path)?;
-        log::trace!("Setting integer {path} to {value}.");
+        log::trace!(target: LOG_TARGET, "Setting integer {path} to {value}.");
         let before = self.tree.nodes[node].updates;
         self.set_integer(node, value)?;
         self.wait_update(node, before, self.update_timeout, path)
@@ -442,11 +463,11 @@ impl Meter {
     fn next_largest(&self, parent: &str, number: f32) -> Result<usize> {
         let p = self.path(parent)?;
         if self.tree.nodes[p].children.is_empty() {
-            log::error!("Tree path {parent} has no children.");
+            log::error!(target: LOG_TARGET, "Tree path {parent} has no children.");
             return Err(Error::device(format!("Tree path {parent} has no children.")));
         }
         self.tree.next_largest(p, number).ok_or_else(|| {
-            log::error!("No choice available for {number:.6} at {parent}.");
+            log::error!(target: LOG_TARGET, "No choice available for {number:.6} at {parent}.");
             Error::not_supported(format!("No choice available for {number:.6} at {parent}."))
         })
     }
@@ -460,7 +481,10 @@ impl Meter {
         let choice = self.next_largest(parent, number)?;
         let node = self.path(path)?;
         let index = self.tree.nodes[choice].index as i32;
-        log::trace!("Setting number choice {path} to index {index} for requested {number}.");
+        log::trace!(
+            target: LOG_TARGET,
+            "Setting number choice {path} to index {index} for requested {number}."
+        );
         let before = self.tree.nodes[node].updates;
         self.set_integer(node, index)?;
         self.wait_update(node, before, self.update_timeout, path)
@@ -478,7 +502,7 @@ impl Meter {
         if self.tree.integer(node) == index {
             return Ok(false);
         }
-        log::trace!("Changing autorange {path} to index {index} for {latest}.");
+        log::trace!(target: LOG_TARGET, "Changing autorange {path} to index {index} for {latest}.");
         self.set_integer(node, index)?;
         Ok(true)
     }
@@ -500,7 +524,7 @@ impl Meter {
     /// `mooshimeter_dmm_get_available_number_choices`.
     fn number_choices(&self, path: &str) -> Result<Vec<f64>> {
         let node = self.tree.lookup(path).ok_or_else(|| {
-            log::error!("Tree path {path} not found.");
+            log::error!(target: LOG_TARGET, "Tree path {path} not found.");
             Error::not_supported(format!("Tree path {path} not found."))
         })?;
         Ok(self.tree.child_numbers(node))
@@ -565,7 +589,7 @@ impl Meter {
         }
         if let Some(s) = cfg.ch2 {
             if let Some(mode) = &cfg.ch2_unrecognized {
-                log::info!("Unrecognized mode for CH2: {mode}.");
+                log::info!(target: LOG_TARGET, "Unrecognized mode for CH2: {mode}.");
             }
             self.configure(2, s.input, s.range)?;
             if let Some(a) = s.analysis {
@@ -874,7 +898,7 @@ impl Device for MooshimeterDevice {
     fn close(&mut self) -> Result<()> {
         self.end_worker();
         if self.meter().take().is_some() {
-            log::debug!("BLE disconnect");
+            log::debug!(target: LOG_TARGET, "BLE disconnect");
         }
         Ok(())
     }
@@ -896,7 +920,10 @@ impl Device for MooshimeterDevice {
                     "Channel P has nothing to show: the meter's tree has no REAL_PWR.",
                 ));
             }
-            log::warn!("Channel P has nothing to show: the meter's tree has no REAL_PWR.");
+            log::warn!(
+                target: LOG_TARGET,
+                "Channel P has nothing to show: the meter's tree has no REAL_PWR."
+            );
         }
         self.with_meter(|m| {
             let started = m
@@ -906,7 +933,7 @@ impl Device for MooshimeterDevice {
                 // The meter may have taken it unechoed: off again, as C's
                 // stop does after a failed start.
                 if let Err(e) = m.set_chooser("SAMPLING:TRIGGER", "SAMPLING:TRIGGER:OFF") {
-                    log::warn!("The meter's sampling may still be on: {e}");
+                    log::warn!(target: LOG_TARGET, "The meter's sampling may still be on: {e}");
                 }
             }
             started
@@ -989,7 +1016,7 @@ impl Capture {
                 if let Some(m) = guard.as_mut().filter(|m| !m.link_failed)
                     && let Err(off) = m.trigger_off_unwaited()
                 {
-                    log::warn!("The meter's sampling may still be on: {off}");
+                    log::warn!(target: LOG_TARGET, "The meter's sampling may still be on: {off}");
                 }
                 Err(e)
             }
@@ -1003,7 +1030,7 @@ impl Capture {
         if let Some(m) = guard.as_mut()
             && let Err(e) = m.set_chooser("SAMPLING:TRIGGER", "SAMPLING:TRIGGER:OFF")
         {
-            log::warn!("The meter's sampling may still be on: {e}");
+            log::warn!(target: LOG_TARGET, "The meter's sampling may still be on: {e}");
         }
     }
 
@@ -1024,7 +1051,10 @@ impl Capture {
             let now = Instant::now();
             if deadline.is_some_and(|d| now >= d) {
                 if last_reading.is_none() {
-                    log::warn!("No reading came from the meter in the time given.");
+                    log::warn!(
+                        target: LOG_TARGET,
+                        "No reading came from the meter in the time given."
+                    );
                 }
                 return Ended::Done;
             }
@@ -1033,7 +1063,7 @@ impl Capture {
                 return Ended::Failed(Error::device("device is not open"));
             };
             if now >= heartbeat {
-                log::trace!("Sending heartbeat request.");
+                log::trace!(target: LOG_TARGET, "Sending heartbeat request.");
                 let pcb = match m.path("PCB_VERSION") {
                     Ok(p) => p,
                     Err(e) => return Ended::Failed(e),
@@ -1100,6 +1130,7 @@ impl Capture {
                 }
                 Some(at) if now.duration_since(at) > self.bounds.silence_warning && !warned => {
                     log::warn!(
+                        target: LOG_TARGET,
                         "No reading from the meter for {} s; still waiting.",
                         self.bounds.silence_warning.as_secs()
                     );
@@ -1144,11 +1175,15 @@ impl Driver for MooshimeterDriver {
         let Ok(addr) = bt::parse_mac(&conn) else { return Ok(Vec::new()) };
         match bt::connect(addr, CONNECT_TIMEOUT) {
             Ok(bearer) => {
-                log::debug!("BLE disconnect");
+                log::debug!(target: LOG_TARGET, "BLE disconnect");
                 drop(bearer);
             }
             Err(e) => {
-                log::error!("BLE connect to {} failed: {e}", bt::mac_text(addr));
+                log::error!(
+                    target: LOG_TARGET,
+                    "BLE connect to {} failed: {e}",
+                    bt::mac_text(addr)
+                );
                 return Ok(Vec::new());
             }
         }

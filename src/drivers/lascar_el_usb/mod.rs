@@ -66,6 +66,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = DRIVER;
+
 const DRIVER: &str = "lascar-el-usb";
 /// Reads in a row with nothing to show before a download gives up: 3 s of
 /// timeouts on a silent device. The C has no end. No recording says how slow
@@ -117,7 +120,7 @@ impl Driver for LascarDriver {
         let conn = match split_conn(&conn) {
             Ok(c) => c,
             Err(msg) => {
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Ok(Vec::new());
             }
         };
@@ -139,13 +142,21 @@ impl Driver for LascarDriver {
 fn probe(info: &UsbDeviceInfo) -> Option<LascarDevice> {
     let t = crate::usb::open(info)
         .inspect_err(|e| {
-            log::debug!("failed to open device for scan: {}", crate::usb::libusb_error_name(e));
+            log::debug!(
+                target: LOG_TARGET,
+                "failed to open device for scan: {}",
+                crate::usb::libusb_error_name(e)
+            );
         })
         .ok()?;
     let mut link = Link { transport: t };
     link.mode_setup();
     if let Err(e) = link.transport.claim_interface(INTERFACE) {
-        log::debug!("Failed to claim interface: {}.", crate::usb::libusb_error_name(&e));
+        log::debug!(
+            target: LOG_TARGET,
+            "Failed to claim interface: {}.",
+            crate::usb::libusb_error_name(&e)
+        );
         return None;
     }
     let config = link.read_config().ok();
@@ -315,7 +326,11 @@ impl Device for LascarDevice {
             if matches!(e, Error::Disconnected) {
                 return Err(Error::device("Failed to open device: gone"));
             }
-            log::error!("Failed to claim interface: {}.", crate::usb::libusb_error_name(&e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to claim interface: {}.",
+                crate::usb::libusb_error_name(&e)
+            );
             return Err(e);
         }
         *self.link.lock().expect("link lock") = Some(Link { transport: t });
@@ -402,14 +417,14 @@ struct Plan {
 fn begin(link: &mut Link, format: LogFormat, limit: u64) -> Result<Plan> {
     let config = link.read_config()?;
     let (decoding, logged) = protocol::proc_config(format, &config)?;
-    log::debug!("Starting log retrieval.");
+    log::debug!(target: LOG_TARGET, "Starting log retrieval.");
     let log_size = if logged == 0 { 0 } else { link.request_log()? };
     let mut first_read = None;
     if logged > 0 {
         // The submit of api.c:364 fails a start when the device has gone.
         let read = link.transport.bulk_in(EP_IN, LOG_READ, LOG_TIMEOUT);
         if matches!(read, Err(Error::Disconnected)) {
-            log::error!("Unable to submit transfer: LIBUSB_ERROR_NO_DEVICE.");
+            log::error!(target: LOG_TARGET, "Unable to submit transfer: LIBUSB_ERROR_NO_DEVICE.");
             return Err(Error::Disconnected);
         }
         first_read = Some(read);
@@ -446,7 +461,7 @@ fn run(
                     }
                 }
                 received = received.saturating_add(u32::try_from(data.len()).unwrap_or(u32::MAX));
-                log::trace!("received {received}/{log_size} bytes");
+                log::trace!(target: LOG_TARGET, "received {received}/{log_size} bytes");
                 if received >= log_size {
                     return Ok(());
                 }
@@ -459,12 +474,15 @@ fn run(
                 failed += 1;
             }
             Err(e) => {
-                log::debug!("Log read failed: {e}.");
+                log::debug!(target: LOG_TARGET, "Log read failed: {e}.");
                 failed += 1;
             }
         }
         if failed >= MAX_FAILED_READS {
-            log::error!("The device stopped sending its log after {received} of {log_size} bytes.");
+            log::error!(
+                target: LOG_TARGET,
+                "The device stopped sending its log after {received} of {log_size} bytes."
+            );
             return Err(Error::device(format!(
                 "the device stopped sending its log after {received} of {log_size} bytes"
             )));

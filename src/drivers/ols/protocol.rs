@@ -48,6 +48,7 @@
 //! the match would be that many words from the newest, and with a run or a
 //! limit C's sample is not it. That is an inference, so it changes nothing here.
 
+use super::LOG_TARGET;
 use crate::core::{Trigger, TriggerMatch};
 use crate::drivers::pipistrello_ols::protocol as sump;
 pub use sump::{
@@ -250,7 +251,11 @@ pub fn plan(s: &Settings, stages: &Stages) -> Result<Plan, String> {
     let returned = u64::from(readcount) * 4;
     // With RLE a word can stand for many samples, so nothing is known.
     if s.flags & FLAG_RLE == 0 && s.limit_samples > returned {
-        log::warn!("The board returns {returned} samples of the {} asked for.", s.limit_samples);
+        log::warn!(
+            target: LOG_TARGET,
+            "The board returns {returned} samples of the {} asked for.",
+            s.limit_samples
+        );
     }
     let mut commands = Vec::new();
     let rle = s.flags & FLAG_RLE != 0;
@@ -258,7 +263,7 @@ pub fn plan(s: &Settings, stages: &Stages) -> Result<Plan, String> {
     let mut trigger_word;
     let mut trigger_sample = None;
     if stages.count > 0 {
-        log::debug!("Send reset command before trigger configure");
+        log::debug!(target: LOG_TARGET, "Send reset command before trigger configure");
         commands.extend(std::iter::repeat_n(short_command(CMD_RESET), 5));
         #[allow(
             clippy::cast_possible_truncation,
@@ -278,11 +283,11 @@ pub fn plan(s: &Settings, stages: &Stages) -> Result<Plan, String> {
                 (u64::from(readcount - d.min(readcount)) * 4).checked_sub(stages.count as u64);
         }
         for i in 0..stages.count {
-            log::debug!("Setting OLS stage {i} trigger.");
+            log::debug!(target: LOG_TARGET, "Setting OLS stage {i} trigger.");
             commands.extend(stage_commands(stages, i, stages.count));
         }
     } else {
-        log::debug!("Forcing trigger at stage 0.");
+        log::debug!(target: LOG_TARGET, "Forcing trigger at stage 0.");
         commands.extend(stage_commands(stages, 0, 1));
         delaycount = readcount;
         trigger_word = None;
@@ -290,6 +295,7 @@ pub fn plan(s: &Settings, stages: &Stages) -> Result<Plan, String> {
     commands.push(long_command(CMD_SET_DIVIDER, s.divider & 0x00ff_ffff));
     let (read, delay) = (readcount - 1, delaycount - 1);
     log::debug!(
+        target: LOG_TARGET,
         "Setting sample limit {}, trigger point at {}",
         read.wrapping_mul(4),
         delay.wrapping_mul(4)

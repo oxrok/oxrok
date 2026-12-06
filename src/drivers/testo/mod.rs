@@ -49,6 +49,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "testo";
+
 /// The start of the manufacturer string, `api.c:109`.
 const MANUFACTURER: &str = "testo";
 /// The product string, `api.c:116`: "Hardcode the 435 for now".
@@ -99,7 +102,7 @@ impl Driver for TestoDriver {
         let conn = match conn.as_deref().map(split_conn).transpose() {
             Ok(c) => c,
             Err(msg) => {
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Ok(Vec::new());
             }
         };
@@ -129,7 +132,11 @@ fn is_testo(t: &mut dyn Transport) -> bool {
             return String::new();
         }
         crate::usb::read_string_ascii(t, index).unwrap_or_else(|e| {
-            log::warn!("Failed to get {what} string descriptor: {}.", libusb_error_name(&e));
+            log::warn!(
+                target: LOG_TARGET,
+                "Failed to get {what} string descriptor: {}.",
+                libusb_error_name(&e)
+            );
             String::new()
         })
     };
@@ -143,10 +150,14 @@ fn is_testo(t: &mut dyn Transport) -> bool {
 /// then claims.
 fn claim(t: &mut dyn Transport) -> Result<()> {
     t.detach_kernel_driver(0).inspect_err(|e| {
-        log::error!("Failed to detach kernel driver: {}.", libusb_error_name(e));
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to detach kernel driver: {}.",
+            libusb_error_name(e)
+        );
     })?;
     t.claim_interface(0).inspect_err(|e| {
-        log::error!("Failed to claim interface: {}.", libusb_error_name(e));
+        log::error!(target: LOG_TARGET, "Failed to claim interface: {}.", libusb_error_name(e));
     })
 }
 
@@ -178,7 +189,14 @@ impl TestoDevice {
         claim(t.as_mut()).ok()?;
         let units = protocol::probe_channels(t.as_mut());
         let _ = t.release_interface(0);
-        let units = units.inspect_err(|e| log::debug!("The probe failed: {e}.")).ok()?;
+        let units = units
+            .inspect_err(|e| {
+                log::debug!(
+                    target: LOG_TARGET,
+                    "The probe failed: {e}."
+                );
+            })
+            .ok()?;
         Some(TestoDevice::new(usb, units))
     }
 

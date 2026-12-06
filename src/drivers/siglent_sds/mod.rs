@@ -48,6 +48,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "siglent-sds";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 2] = [DeviceClass::Oscilloscope, DeviceClass::LogicAnalyzer];
 static DEV_OPTIONS: [OptionDesc; 11] = [
@@ -149,26 +152,31 @@ fn probe(mut scpi: Scpi) -> Option<SiglentDevice> {
     let id = match scpi.hw_id() {
         Ok(id) => id,
         Err(e) => {
-            log::info!("Couldn't get IDN response, retrying: {e}");
+            log::info!(target: LOG_TARGET, "Couldn't get IDN response, retrying: {e}");
             // As C, whose results of these two go unread: the question says.
             let _ = scpi.close();
             let _ = scpi.reopen();
             match scpi.hw_id() {
                 Ok(id) => id,
                 Err(e) => {
-                    log::info!("Couldn't get IDN response: {e}");
+                    log::info!(target: LOG_TARGET, "Couldn't get IDN response: {e}");
                     return None;
                 }
             }
         }
     };
     let Some(model) = Model::find(&id.model) else {
-        log::info!("{} {} is not a supported scope.", id.manufacturer, id.model);
+        log::info!(
+            target: LOG_TARGET,
+            "{} {} is not a supported scope.",
+            id.manufacturer,
+            id.model
+        );
         return None;
     };
-    log::debug!("Setting Communication Headers to off.");
+    log::debug!(target: LOG_TARGET, "Setting Communication Headers to off.");
     if let Err(e) = scpi.send("CHDR OFF") {
-        log::info!("Couldn't set the headers off: {e}");
+        log::info!(target: LOG_TARGET, "Couldn't set the headers off: {e}");
         return None;
     }
     // The probe's connection ends with it; the device's open makes one.
@@ -277,7 +285,7 @@ fn read_horizontal(scpi: &mut Scpi, model: &Model, st: &mut State) -> Result<()>
             let text = scpi.get_string("SANU? C1")?;
             let points = protocol::sample_points(&text)?;
             if points.is_none() {
-                log::warn!("No sample points in '{text}': the rate is 0.");
+                log::warn!(target: LOG_TARGET, "No sample points in '{text}': the rate is 0.");
             }
             st.depth_analog = points.unwrap_or(0);
         }
@@ -289,10 +297,10 @@ fn read_horizontal(scpi: &mut Scpi, model: &Model, st: &mut State) -> Result<()>
         }
     }
     st.timebase = scpi.get_f32(":TDIV?")?;
-    log::debug!("Current timebase: {}.", st.timebase);
+    log::debug!(target: LOG_TARGET, "Current timebase: {}.", st.timebase);
     st.samplerate = protocol::sample_rate(st.depth_analog, st.timebase, model.series.num_hdiv);
-    log::debug!("Current samplerate: {}.", st.samplerate);
-    log::debug!("Current memory depth: {}.", st.depth_analog);
+    log::debug!(target: LOG_TARGET, "Current samplerate: {}.", st.samplerate);
+    log::debug!(target: LOG_TARGET, "Current memory depth: {}.", st.depth_analog);
     Ok(())
 }
 
@@ -403,7 +411,11 @@ impl SiglentDevice {
             }
             if model.has_digital {
                 st.la_enabled = s.get_bool("DI:SW?")?;
-                log::debug!("Logic analyzer status: {}", if st.la_enabled { "On" } else { "Off" });
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Logic analyzer status: {}",
+                    if st.la_enabled { "On" } else { "Off" }
+                );
                 for i in 0..DIGITAL_CHANNELS {
                     st.digital_on[i] = st.la_enabled && s.get_bool(&format!("D{i}:TRA?"))?;
                 }
@@ -503,7 +515,7 @@ impl Device for SiglentDevice {
                 let mut fresh = st.clone();
                 let asked = self.with_scpi(|s| read_horizontal(s, self.model, &mut fresh));
                 if let Err(e) = &asked {
-                    log::debug!("Couldn't read the horizontal settings: {e}");
+                    log::debug!(target: LOG_TARGET, "Couldn't read the horizontal settings: {e}");
                 }
                 let rate = match &self.worker {
                     Some(w) => w.state.lock().expect("state lock").samplerate,
@@ -524,7 +536,11 @@ impl Device for SiglentDevice {
                 } else if st.trigger_slope.starts_with("NEG") {
                     Value::Str("f".to_owned())
                 } else {
-                    log::debug!("Unknown trigger slope: '{}'.", st.trigger_slope);
+                    log::debug!(
+                        target: LOG_TARGET,
+                        "Unknown trigger slope: '{}'.",
+                        st.trigger_slope
+                    );
                     return Err(Error::not_supported("unknown trigger slope"));
                 }
             }
@@ -569,7 +585,7 @@ impl Device for SiglentDevice {
             Key::HorizTriggerpos => {
                 let pos = value.as_f64().ok_or_else(bad)?;
                 if !(0.0..=1.0).contains(&pos) {
-                    log::error!("Invalid horiz. trigger position: {pos}.");
+                    log::error!(target: LOG_TARGET, "Invalid horiz. trigger position: {pos}.");
                     return Err(Error::Arg(format!("Invalid horiz. trigger position: {pos}.")));
                 }
                 // The position is a fraction of the frame; the scope wants seconds. C
@@ -648,7 +664,7 @@ impl Device for SiglentDevice {
                 // As C, a failure here leaves the set done: the scales stay as known.
                 match self.with_scpi(|s| read_vertical(s, model, &mut st)) {
                     Ok(()) => self.state = st,
-                    Err(e) => log::warn!("Couldn't read the scales back: {e}"),
+                    Err(e) => log::warn!(target: LOG_TARGET, "Couldn't read the scales back: {e}"),
                 }
             }
             Key::DataSource => {
@@ -657,7 +673,7 @@ impl Device for SiglentDevice {
                     "Display" => DataSource::Screen,
                     "History" => DataSource::History,
                     _ => {
-                        log::error!("Unknown data source: '{s}'.");
+                        log::error!(target: LOG_TARGET, "Unknown data source: '{s}'.");
                         return Err(Error::Arg(format!("Unknown data source: '{s}'.")));
                     }
                 };
@@ -699,12 +715,17 @@ impl Device for SiglentDevice {
             crate::scpi::open(&crate::scpi::Resource::parse(&self.resource)?, None)?
         };
         if let Err(e) = scpi.reopen() {
-            log::error!("Failed to open SCPI device: {e}.");
+            log::error!(target: LOG_TARGET, "Failed to open SCPI device: {e}.");
             self.closed = Some(scpi);
             return Err(e);
         }
         *self.scpi.lock().expect("scpi lock") = Some(scpi);
-        self.read_config().inspect_err(|e| log::error!("Failed to get device config: {e}."))
+        self.read_config().inspect_err(|e| {
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to get device config: {e}."
+            );
+        })
     }
 
     fn close(&mut self) -> Result<()> {
@@ -746,7 +767,7 @@ impl Device for SiglentDevice {
                 let mut capture = capture;
                 let outcome = capture.run(&mut scpi, &sink);
                 if let Err(e) = &outcome {
-                    log::error!("Acquisition failed: {e}.");
+                    log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                 }
                 *slot.lock().expect("scpi lock") = Some(scpi);
                 sink.end_while(outcome, || !stop2.load(Ordering::SeqCst));
@@ -784,7 +805,11 @@ fn quiet(silence: &mut Silence, began: Instant, what: &str) -> Result<()> {
     match silence.nothing(began) {
         Quiet::Wait => Ok(()),
         Quiet::Warn => {
-            log::warn!("No answer to {what} in {} s; still waiting.", silence.bound().as_secs());
+            log::warn!(
+                target: LOG_TARGET,
+                "No answer to {what} in {} s; still waiting.",
+                silence.bound().as_secs()
+            );
             Ok(())
         }
         Quiet::GiveUp => Err(Error::device(format!("No answer to {what}: the scope is silent."))),
@@ -924,7 +949,7 @@ impl Capture {
         let mut st = self.st.clone();
         match read_horizontal(scpi, self.model, &mut st) {
             Ok(()) => self.st = st,
-            Err(e) => log::warn!("Couldn't read the horizontal settings: {e}"),
+            Err(e) => log::warn!(target: LOG_TARGET, "Couldn't read the horizontal settings: {e}"),
         }
         self.shared.lock().expect("state lock").clone_from(&self.st);
         Ok(())
@@ -958,7 +983,11 @@ impl Capture {
             if self.stopped() {
                 return Ok(());
             }
-            log::debug!("Starting data capture for frameset {} of {limit}", frames + 1);
+            log::debug!(
+                target: LOG_TARGET,
+                "Starting data capture for frameset {} of {limit}",
+                frames + 1
+            );
             if self.capture_start(scpi, frames, &mut limit, &mut silence)? == Flow::Stopped {
                 return Ok(());
             }
@@ -1037,7 +1066,7 @@ impl Capture {
                     return Ok(Flow::Stopped);
                 };
                 if protocol::acquired(protocol::parse_inr(&text)?) {
-                    log::debug!("Device triggered.");
+                    log::debug!(target: LOG_TARGET, "Device triggered.");
                     Ok(Flow::Go)
                 } else {
                     self.trigger_wait(scpi, silence)
@@ -1064,20 +1093,27 @@ impl Capture {
             }
             if !said && began.elapsed() >= self.timing.no_trigger {
                 said = true;
-                log::warn!("No trigger in {} s; still waiting.", began.elapsed().as_secs());
+                log::warn!(
+                    target: LOG_TARGET,
+                    "No trigger in {} s; still waiting.",
+                    began.elapsed().as_secs()
+                );
             }
             if self.timing.sleeps {
                 std::thread::sleep(self.timing.poll);
             }
         }
-        log::debug!("Device stopped.");
+        log::debug!(target: LOG_TARGET, "Device stopped.");
         // As pull request 247, a failure here leaves what was known.
         let mut st = self.st.clone();
         let read = read_vertical(scpi, self.model, &mut st)
             .and_then(|()| read_horizontal(scpi, self.model, &mut st));
         match read {
             Ok(()) => self.st = st,
-            Err(e) => log::warn!("Couldn't read the settings again after the stop: {e}"),
+            Err(e) => log::warn!(
+                target: LOG_TARGET,
+                "Couldn't read the settings again after the stop: {e}"
+            ),
         }
         self.shared.lock().expect("state lock").clone_from(&self.st);
         Ok(if self.stopped() { Flow::Stopped } else { Flow::Go })
@@ -1092,11 +1128,15 @@ impl Capture {
         })?;
         let count = u64::from(u32::from_le_bytes(bytes.try_into().expect("four bytes")));
         if *limit > count {
-            log::error!("Frame limit higher than frames in buffer of device!");
+            log::error!(target: LOG_TARGET, "Frame limit higher than frames in buffer of device!");
         } else if *limit == 0 {
             *limit = count;
         }
-        log::debug!("Starting data capture for history frameset {} of {limit}", frames + 1);
+        log::debug!(
+            target: LOG_TARGET,
+            "Starting data capture for history frameset {} of {limit}",
+            frames + 1
+        );
         scpi.send(&format!("FRAM {}", frames + 1))
     }
 
@@ -1112,13 +1152,17 @@ impl Capture {
                 return Ok(Flow::Stopped);
             };
             if protocol::acquired(protocol::parse_inr(&text)?) {
-                log::debug!("Device triggered.");
+                log::debug!(target: LOG_TARGET, "Device triggered.");
                 self.pause(self.after_trigger());
                 return Ok(if self.stopped() { Flow::Stopped } else { Flow::Go });
             }
             if !said && began.elapsed() >= self.timing.no_trigger {
                 said = true;
-                log::warn!("No trigger in {} s; still waiting.", began.elapsed().as_secs());
+                log::warn!(
+                    target: LOG_TARGET,
+                    "No trigger in {} s; still waiting.",
+                    began.elapsed().as_secs()
+                );
             }
             if self.timing.sleeps {
                 std::thread::sleep(self.timing.poll);
@@ -1228,7 +1272,7 @@ impl Capture {
         sink: &PacketSink,
         silence: &mut Silence,
     ) -> Result<Flow> {
-        log::debug!("Start reading data from channel {}.", ch.name);
+        log::debug!(target: LOG_TARGET, "Start reading data from channel {}.", ch.name);
         // An E series in a single shot takes the waveform alone, `DAT2`, whose length
         // is its samples (p.264-265), as pull request 247 does; C's `ALL` has a LeCroy
         // descriptor ahead of them.
@@ -1261,6 +1305,7 @@ impl Capture {
         };
         if shape.disagrees {
             log::warn!(
+                target: LOG_TARGET,
                 "A waveform's lengths disagree: {length} bytes, with a descriptor of {}. \
                  Taking {} samples.",
                 shape.descriptor,
@@ -1312,6 +1357,7 @@ impl Capture {
                 Ok(None) => return Ok(Flow::Stopped),
                 Err(e) => {
                     log::error!(
+                        target: LOG_TARGET,
                         "Read error, aborting capture: {left} of {} samples missing.",
                         shape.samples
                     );
@@ -1324,7 +1370,7 @@ impl Capture {
             left -= got;
             silence.sampled(Instant::now());
         }
-        log::debug!("Transfer has been completed.");
+        log::debug!(target: LOG_TARGET, "Transfer has been completed.");
         line_feeds(scpi);
         Ok(Flow::Go)
     }
@@ -1370,7 +1416,11 @@ impl Capture {
             line_feeds(scpi);
             let count = points;
             if self.st.depth_digital != 0 && self.st.depth_digital != count as u64 {
-                log::debug!("{what} gave {count} points; SANU? D0 said {}.", self.st.depth_digital);
+                log::debug!(
+                    target: LOG_TARGET,
+                    "{what} gave {count} points; SANU? D0 said {}.",
+                    self.st.depth_digital
+                );
             }
             if samples.len() < count {
                 samples.resize(count, 0u16);

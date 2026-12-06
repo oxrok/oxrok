@@ -42,6 +42,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "rigol-ds";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Oscilloscope];
 // sigrok's driver lists no conn option, so sigrok-cli prints none.
@@ -129,21 +132,26 @@ impl Driver for RigolDsDriver {
             let id = match scpi.hw_id() {
                 Ok(id) => id,
                 Err(e) => {
-                    log::info!("Couldn't get IDN response, retrying: {e}");
+                    log::info!(target: LOG_TARGET, "Couldn't get IDN response, retrying: {e}");
                     // As C, whose results of these two go unread: the question says.
                     let _ = scpi.close();
                     let _ = scpi.reopen();
                     match scpi.hw_id() {
                         Ok(id) => id,
                         Err(e) => {
-                            log::info!("Couldn't get IDN response: {e}");
+                            log::info!(target: LOG_TARGET, "Couldn't get IDN response: {e}");
                             return Ok(None);
                         }
                     }
                 }
             };
             let Some(model) = models::find(&id.manufacturer, &id.model) else {
-                log::info!("{} {} is not a supported scope.", id.manufacturer, id.model);
+                log::info!(
+                    target: LOG_TARGET,
+                    "{} {} is not a supported scope.",
+                    id.manufacturer,
+                    id.model
+                );
                 return Ok(None);
             };
             // The probe's connection ends with it; the device's open makes one. A
@@ -688,7 +696,7 @@ impl Device for RigolDevice {
                 let mut scpi = scpi;
                 let outcome = acq.run(&mut scpi, &sink, &stop2);
                 if let Err(e) = &outcome {
-                    log::error!("Acquisition failed: {e}.");
+                    log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                 }
                 sink.end_while(outcome, || !stop2.load(Ordering::SeqCst));
                 *slot.lock().expect("scpi lock") = Some(scpi);
@@ -903,9 +911,14 @@ impl Acquisition {
             }
             let first_frame = num_frames == 0;
             if limit_frames == 0 {
-                log::debug!("Starting data capture for frameset {}", num_frames + 1);
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Starting data capture for frameset {}",
+                    num_frames + 1
+                );
             } else {
                 log::debug!(
+                    target: LOG_TARGET,
                     "Starting data capture for frameset {} of {limit_frames}",
                     num_frames + 1
                 );
@@ -1035,7 +1048,10 @@ impl Acquisition {
                         // answer short blocks now and then; the full
                         // one follows.
                         if st.data_source == DataSource::Live && len < expected {
-                            log::debug!("Discarding a short block of {len} bytes.");
+                            log::debug!(
+                                target: LOG_TARGET,
+                                "Discarding a short block of {len} bytes."
+                            );
                             let mut junk = vec![0u8; len + 1];
                             read_exact(scpi, &mut junk)?;
                             // As C, this goes on until a whole one comes or a stop, but
@@ -1043,7 +1059,10 @@ impl Acquisition {
                             let since = *short_since.get_or_insert_with(Instant::now);
                             if !warned_short && since.elapsed() >= SHORT_WARN {
                                 warned_short = true;
-                                log::warn!("The scope sends only short blocks; still asking.");
+                                log::warn!(
+                                    target: LOG_TARGET,
+                                    "The scope sends only short blocks; still asking."
+                                );
                             }
                             std::thread::sleep(SHORT_PAUSE);
                             continue;
@@ -1169,7 +1188,7 @@ impl Acquisition {
             if esr & 0x10 == 0 {
                 return Ok(());
             }
-            log::warn!("Single shot acquisition failed, retrying...");
+            log::warn!(target: LOG_TARGET, "Single shot acquisition failed, retrying...");
             std::thread::sleep(Duration::from_millis(500));
             self.set(scpi, ":SING")?;
             event_wait(scpi, 'S', 'S', false, stop)?;
