@@ -6,6 +6,16 @@ release may change the library API.
 
 ## [Unreleased]
 
+### Fixed
+
+- `-P uart` clears the data bits of a frame that a break ended part way
+  through at the next start bit, as libsigrokdecode does. They were kept,
+  so the next word had more bits than `data_bits`: a value over 0xff, and
+  over 32 bits a panic on the shift.
+- `-P uart,midi` ends with an error on a word over 0xff taken as the
+  status byte (a UART of 9 data bits), where libsigrokdecode raises
+  RecursionError; the decoder thread recursed without end, a hang.
+
 ## [0.3.0-alpha.8] - 2026-12-05
 
 The eighth pre-release of 0.3.0, on the same day as the seventh. It

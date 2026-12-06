@@ -406,6 +406,9 @@ impl Uart {
                 l.cur_bit = 0;
                 l.value = 0;
                 l.startsample = None;
+                // A break or a frame error can end a frame part way through
+                // its data bits; Python's get_start_bit clears them too.
+                l.bits.clear();
                 ctx.put_python(
                     s.saturating_sub(self.half().0),
                     s + hi,
@@ -706,5 +709,42 @@ impl Decoder for Uart {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decode::{Output, Stack, parse_spec};
+
+    /// At 20 kHz a bit is a fifth of a sample and a frame two samples, so
+    /// the rising edge at 3 is a break while the frame from 1 is still in
+    /// its data bits. The next frame's start bit drops the bit read before
+    /// the break, as Python's `get_start_bit` does: it is 0x80, not the nine
+    /// bit 0x101 that a fuzzed `decoder_any` stacked to 33 and more bits,
+    /// past the shift of a u32 (and past a byte, where midi looped).
+    #[test]
+    fn a_break_in_the_data_bits_drops_them() {
+        let config = parse_spec(&INFO, &[], &["D0".to_owned()]).unwrap();
+        let mut stack = Stack::new();
+        stack.add("uart-1".to_owned(), boxed(), &config, 1, 20_000).unwrap();
+        let rx = stack.outputs().unwrap();
+        stack.feed(&[1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+        stack.end();
+        let mut data = Vec::new();
+        let mut breaks = 0;
+        for o in rx {
+            match o {
+                Output::Annotation { class: ANN_DATA, ss, es, texts, .. } => {
+                    data.push((ss, es, texts[0].clone()));
+                }
+                Output::Annotation { class: ANN_BREAK, .. } => breaks += 1,
+                Output::End { error, .. } => assert_eq!(error, None),
+                _ => {}
+            }
+        }
+        stack.join();
+        assert_eq!(breaks, 2);
+        assert_eq!(data, [(6, 14, "80".to_owned())]);
     }
 }
