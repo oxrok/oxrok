@@ -18,7 +18,7 @@ import re
 import sys
 from pathlib import Path
 
-repo = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.home() / "oxrok"
+repo = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("..")
 out = Path("content/docs")
 out.mkdir(parents=True, exist_ok=True)
 

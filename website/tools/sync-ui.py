@@ -8,16 +8,19 @@ static/ui/ and writes data/ui.json, a manifest that records which release
 they came from and a hash of each, so the build check can tell a good copy
 from a stale or broken one.
 
-The source is the oxrok checkout's ui/, or a path passed as the first
-argument. Run it after a release (make ui) and commit static/ui/ and
-data/ui.json; the build runs it too, so the deployed site carries the
-release's screenshots. When the source is absent (e.g. in CI, where the
-screenshots are committed) it refreshes the manifest from the committed
-static/ui/ instead, preserving the recorded version.
+The source is ui/ of this repository (../ui from website/), or a path
+passed as the first argument (the deploy passes the release tag's). Run
+it after a release (make ui) and commit static/ui/ and data/ui.json; the
+build runs it too, so the deployed site carries the release's
+screenshots. The manifest's `source` is the screenshots' directory
+relative to website/. When the source is absent it refreshes the
+manifest from the committed static/ui/ instead, preserving the recorded
+version.
 """
 
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -57,7 +60,7 @@ def write_manifest(manifest: dict) -> None:
 
 
 def main() -> None:
-    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("../oxrok/ui")
+    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("../ui")
     src = root / "docs" / "screenshots"
     out = Path("static/ui")
 
@@ -72,11 +75,11 @@ def main() -> None:
                 p.unlink()
         for name in names:
             (out / name).write_bytes((src / name).read_bytes())
-        write_manifest(manifest_from_files(out, str(src), ui_version(root)))
+        write_manifest(manifest_from_files(out, os.path.relpath(src), ui_version(root)))
         print(f"synced {len(names)} screenshots from {src} (oxrok-ui {ui_version(root)})")
         return
 
-    # No source checkout (e.g. CI): the screenshots are committed, so just
+    # No source tree: the screenshots are committed, so just
     # refresh the manifest from them so the check can verify integrity.
     if out.is_dir() and any(out.glob("*.png")):
         version = "unknown"

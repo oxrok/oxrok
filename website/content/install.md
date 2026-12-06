@@ -3,7 +3,7 @@ title: Install
 ---
 
 One binary, built with `cargo` alone, with static builds for Linux, macOS and
-Windows. The latest release is 0.3.0-alpha.8, a pre-release, so pin the
+Windows. The latest release is {{% oxrokversion %}}, a pre-release, so pin the
 version.
 
 ## From crates.io
@@ -11,7 +11,7 @@ version.
 With Rust 1.95 or newer:
 
 ```
-cargo install oxrok --version 0.3.0-alpha.8 --locked
+cargo install oxrok --version {{% oxrokversion %}} --locked
 ```
 
 Without the version, cargo installs the last stable release, 0.2.0. Or, from
@@ -24,7 +24,7 @@ cargo install --path . --locked
 ## Release downloads {#downloads}
 
 Each release's page on GitHub has the files below; the latest is
-[0.3.0-alpha.8](https://github.com/oxrok/oxrok/releases/tag/v0.3.0-alpha.8).
+[{{% oxrokversion %}}](https://github.com/oxrok/oxrok/releases/tag/v{{% oxrokversion %}}).
 Older releases are on the [Releases page](https://github.com/oxrok/oxrok/releases).
 
 | file | what |
@@ -49,10 +49,10 @@ and the source tarball. Those are also attested, so GitHub can confirm they
 were built by the release workflow from the tag:
 
 ```
-sha256sum -c oxrok-0.3.0-alpha.8-x86_64-unknown-linux-musl.tar.gz.sha256
-gh attestation verify oxrok-0.3.0-alpha.8-x86_64-unknown-linux-musl.tar.gz -R oxrok/oxrok \
+sha256sum -c oxrok-{{% oxrokversion %}}-x86_64-unknown-linux-musl.tar.gz.sha256
+gh attestation verify oxrok-{{% oxrokversion %}}-x86_64-unknown-linux-musl.tar.gz -R oxrok/oxrok \
   --signer-workflow oxrok/oxrok/.github/workflows/release.yml \
-  --source-ref refs/tags/v0.3.0-alpha.8
+  --source-ref refs/tags/v{{% oxrokversion %}}
 ```
 
 The command-line binaries are not notarized: if macOS refuses to run one

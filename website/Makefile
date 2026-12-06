@@ -1,20 +1,21 @@
 # oxrok.dev build
 #
-# The site describes a checkout of oxrok. OXROK is that checkout, always
-# the sibling directory ../oxrok. The build generates data/drivers.json
-# from it (via the oxrok repo's tools/site-data, so the generator changes
-# with what it reads), generates the per-driver page stubs, builds with
-# Hugo, and indexes with Pagefind.
+# The site describes a tree of the oxrok repository, OXROK: by default
+# this repository, the directory above website/. The deploy
+# (.github/workflows/website.yml) points it at a worktree of the newest
+# v* tag instead, so the site describes the latest release, not main. The
+# build generates data/drivers.json from it (via its tools/site-data, so
+# the generator changes with what it reads), generates the per-driver page
+# stubs, builds with Hugo, and indexes with Pagefind.
 #
-# The UI screenshots come from the UI, UI: a workspace member of the oxrok
-# repository at ui/ since 0.3.0-alpha.6, so it is inside $(OXROK), not beside
-# it. They are regenerated on every release; `make ui` copies them into
+# The UI screenshots come from the UI, UI: a workspace member at ui/ of
+# $(OXROK). They are regenerated on every release; `make ui` copies them into
 # static/ui/ and records which release they came from in data/ui.json. To keep
-# them in sync after a release: `make ui`, then commit static/ui/ and
-# data/ui.json. The build runs it too, so the deployed site carries the
+# the committed copy in sync after a release: `make ui`, then commit static/ui/
+# and data/ui.json. The build runs it too, so the deployed site carries the
 # release's screenshots.
 
-OXROK := ../oxrok
+OXROK ?= ..
 UI ?= $(OXROK)/ui
 HUGO ?= hugo
 PAGEFIND ?= pagefind

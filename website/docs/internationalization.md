@@ -38,8 +38,8 @@ surface, in rough order of size:
 |---|---|---|
 | UI chrome | `layouts/_default/baseof.html`, `index.html`, `devices/list.html`, `devices/single.html`, shortcodes, partials | ~200 short strings |
 | Hand-written pages | `content/_index.md` (title only — prose is in `layouts/index.html`), `install.md`, `start.md`, `testing.md`, `vusb.md`, `ui.md`, `docs/_index.md`, `docs/cli.md`, `docs/usb.md` | ~3,100 words |
-| Generated driver facts | `data/drivers.json` (from `../oxrok/tools/site-data` + `docs/drivers.toml`) | ~900 words today, across 38 drivers; grows as `drivers.toml` fills in |
-| Reference docs | `content/docs/decoders.md` (imported from `../oxrok/docs/DECODERS.md` each build); `cli.md`/`usb.md` are hand-written | ~2,000 words, developer-facing |
+| Generated driver facts | `data/drivers.json` (from `../tools/site-data` + `docs/drivers.toml`) | ~900 words today, across 38 drivers; grows as `drivers.toml` fills in |
+| Reference docs | `content/docs/decoders.md` (imported from `../docs/DECODERS.md` each build); `cli.md`/`usb.md` are hand-written | ~2,000 words, developer-facing |
 
 The volumes are small enough that human translation is affordable; the main cost
 is *keeping* them in sync, not producing them once.

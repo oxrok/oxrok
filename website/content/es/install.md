@@ -2,14 +2,14 @@
 title: Instalar
 ---
 
-Un solo binario, compilado solo con `cargo`, con compilaciones estáticas para Linux, macOS y Windows. La última versión es 0.3.0-alpha.8, una versión preliminar, así que fija la versión.
+Un solo binario, compilado solo con `cargo`, con compilaciones estáticas para Linux, macOS y Windows. La última versión es {{% oxrokversion %}}, una versión preliminar, así que fija la versión.
 
 ## Desde crates.io
 
 Con Rust 1.95 o más reciente:
 
 ```
-cargo install oxrok --version 0.3.0-alpha.8 --locked
+cargo install oxrok --version {{% oxrokversion %}} --locked
 ```
 
 Sin la versión, cargo instala la última versión estable, 0.2.0. O, desde un checkout, que incluye lo fusionado desde entonces:
@@ -20,7 +20,7 @@ cargo install --path . --locked
 
 ## Descargas de cada versión {#downloads}
 
-La página de cada versión en GitHub tiene los archivos siguientes; la última es [0.3.0-alpha.8](https://github.com/oxrok/oxrok/releases/tag/v0.3.0-alpha.8). Las anteriores están en la [página de Releases](https://github.com/oxrok/oxrok/releases).
+La página de cada versión en GitHub tiene los archivos siguientes; la última es [{{% oxrokversion %}}](https://github.com/oxrok/oxrok/releases/tag/v{{% oxrokversion %}}). Las anteriores están en la [página de Releases](https://github.com/oxrok/oxrok/releases).
 
 | archivo | qué es |
 |---|---|
@@ -39,10 +39,10 @@ Un archivo de línea de comandos incluye `oxrok` compilado con `rustpython`, el 
 Cada archivo tiene un `.sha256` al lado, y `SHA256SUMS` lista los archivos de línea de comandos y el tarball de código fuente. Estos además tienen atestación, así que GitHub puede confirmar que los compiló el flujo de publicación a partir de la etiqueta:
 
 ```
-sha256sum -c oxrok-0.3.0-alpha.8-x86_64-unknown-linux-musl.tar.gz.sha256
-gh attestation verify oxrok-0.3.0-alpha.8-x86_64-unknown-linux-musl.tar.gz -R oxrok/oxrok \
+sha256sum -c oxrok-{{% oxrokversion %}}-x86_64-unknown-linux-musl.tar.gz.sha256
+gh attestation verify oxrok-{{% oxrokversion %}}-x86_64-unknown-linux-musl.tar.gz -R oxrok/oxrok \
   --signer-workflow oxrok/oxrok/.github/workflows/release.yml \
-  --source-ref refs/tags/v0.3.0-alpha.8
+  --source-ref refs/tags/v{{% oxrokversion %}}
 ```
 
 Los binarios de línea de comandos no están notarizados: si macOS se niega a ejecutar uno descargado con un navegador, `xattr -d com.apple.quarantine oxrok` quita la marca de descarga. El instalador de Windows no tiene firma de código, así que SmartScreen pregunta antes de ejecutarlo (Más información, luego Ejecutar de todas formas).

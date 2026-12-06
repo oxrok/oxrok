@@ -19,7 +19,7 @@ the English it renders.
    - `content/*.md` and `content/docs/*.md` (hand-written pages)
    - `layouts/` (chrome and generated-page templates)
    - `i18n/en.toml` (the English copy of the UI-string catalog)
-   - `data/drivers.json` (regenerated from `../oxrok/docs/drivers.toml` — the
+   - `data/drivers.json` (regenerated from `../docs/drivers.toml` — the
      driver prose: `evidence`, `behaviour`, `limits`, `reason`, `firmware`)
 3. **Follow with the other languages**, applying the same delta to each:
    - `i18n/<lang>.toml` — UI chrome and vocabulary
@@ -65,8 +65,8 @@ the English it renders.
 |---|---|---|
 | UI chrome, status/kind/connection labels | `i18n/en.toml` (keys) | `i18n/<lang>.toml` |
 | Hand-written pages | `content/*.md`, `content/docs/*.md` | `content/<lang>/*.md` |
-| Driver prose (`evidence`, `behaviour`, `limits`, `reason`) | `data/drivers.json` (from `../oxrok`) | `translations/<lang>/drivers.json` |
-| Reference doc `decoders.md` | imported from `../oxrok/docs/DECODERS.md` | stays English (deferred) |
+| Driver prose (`evidence`, `behaviour`, `limits`, `reason`) | `data/drivers.json` (from the repository root, `..`) | `translations/<lang>/drivers.json` |
+| Reference doc `decoders.md` | imported from `../docs/DECODERS.md` | stays English (deferred) |
 
 English is always regenerated and always ships. Translations are derived from it
 and fall back to English where missing; a language is advertised only when it is

@@ -49,7 +49,7 @@ weight = 3
 [params]
 description = "A sigrok-compatible stack in Rust for logic analyzers, scopes and meters"
 repo = "https://github.com/oxrok/oxrok"
-website_repo = "https://github.com/oxrok/website"
+website_repo = "https://github.com/oxrok/oxrok/tree/main/website"
 vusb_repo = "https://github.com/oxrok/vusb"
 
 [markup]
