@@ -21,6 +21,7 @@
 //! logic packet of what it brought, until the sample limit, which the
 //! last packet is cut to.
 
+use super::LOG_TARGET;
 use crate::core::{Packet, PacketSink, Result};
 use crate::ftdi::libftdi::Context;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -50,7 +51,7 @@ pub fn run(ctx: &mut Context, limit: u64, sink: &PacketSink, stop: &AtomicBool) 
     sink.send(Packet::header());
     let outcome = receive(ctx, limit, sink, stop);
     if let Err(e) = &outcome {
-        log::debug!("acquisition ended: {e}");
+        log::debug!(target: LOG_TARGET, "acquisition ended: {e}");
     }
     sink.end(outcome);
 }
@@ -62,22 +63,22 @@ fn receive(ctx: &mut Context, limit: u64, sink: &PacketSink, stop: &AtomicBool) 
         let n = match ctx.read_data(&mut buf) {
             Ok(n) => n,
             Err(e) => {
-                log::error!("Failed to read FTDI data {e}.");
+                log::error!(target: LOG_TARGET, "Failed to read FTDI data {e}.");
                 return Err(e.into());
             }
         };
         if n == 0 {
-            log::trace!("Received 0 bytes, nothing to do.");
+            log::trace!(target: LOG_TARGET, "Received 0 bytes, nothing to do.");
             continue;
         }
         let (count, done) = to_send(sent, n as u64, limit);
-        log::trace!("Sending {count} samples.");
+        log::trace!(target: LOG_TARGET, "Sending {count} samples.");
         if !sink.send(Packet::logic(1, buf[..count as usize].to_vec())) {
             return Ok(());
         }
         sent += count;
         if done {
-            log::info!("Requested number of samples reached.");
+            log::info!(target: LOG_TARGET, "Requested number of samples reached.");
             return Ok(());
         }
     }

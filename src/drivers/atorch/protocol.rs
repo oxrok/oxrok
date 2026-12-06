@@ -23,6 +23,7 @@
 //!
 //! Nothing else about a unit goes through this driver: it only reads.
 
+use super::LOG_TARGET;
 use crate::core::{Mq, MqFlags, Unit};
 use std::fmt::Write as _;
 
@@ -276,8 +277,8 @@ impl Framer {
             if at.len() < len {
                 return None;
             }
-            if log::log_enabled!(log::Level::Debug) {
-                log::debug!("Atorch msg: {}", hexdump(&at[..len]));
+            if log::log_enabled!(target: LOG_TARGET, log::Level::Debug) {
+                log::debug!(target: LOG_TARGET, "Atorch msg: {}", hexdump(&at[..len]));
             }
             let message = if at[2] == MSG_REPORT {
                 let mut report = [0; REPORT_LEN];

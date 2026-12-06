@@ -34,6 +34,9 @@ use crate::core::{
 use crate::serial::{Params, Port};
 use protocol::Profile;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "icstation-usbrelay";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Multiplexer];
 static DEV_OPTIONS: [OptionDesc; 2] = [
@@ -88,7 +91,7 @@ impl Driver for IcstationUsbrelayDriver {
         let (port, params) = match first {
             Ok(first) => first,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
@@ -105,20 +108,21 @@ fn probe(mut port: Box<dyn Port>, conn: String, opener: Opener) -> Option<Icstat
     let id = match protocol::identify(port.as_mut()) {
         Ok(Some(id)) => id,
         Ok(None) => {
-            log::error!("Cannot retrieve identification details.");
+            log::error!(target: LOG_TARGET, "Cannot retrieve identification details.");
             log::warn!(
+                target: LOG_TARGET,
                 "A board already in command mode takes this request as a relay byte: relays \
                  may have switched, and only a power cycle lets it identify again."
             );
             return None;
         }
         Err(_) => {
-            log::error!("Cannot retrieve identification details.");
+            log::error!(target: LOG_TARGET, "Cannot retrieve identification details.");
             return None;
         }
     };
     let Some(profile) = protocol::profile(id) else {
-        log::warn!("Unknown device identification 0x{id:02x}.");
+        log::warn!(target: LOG_TARGET, "Unknown device identification 0x{id:02x}.");
         return None;
     };
     Some(IcstationDevice::new(profile, conn, opener))
@@ -181,13 +185,13 @@ impl IcstationDevice {
     fn switch(&mut self, relay: Option<usize>, on: bool) -> Result<()> {
         let state = protocol::switched(self.state, self.mask, relay, on);
         let byte = protocol::wire_state(state, self.mask);
-        log::trace!("Sending status byte: {byte:x}");
+        log::trace!(target: LOG_TARGET, "Sending status byte: {byte:x}");
         let sent = match &mut self.port {
             Some(port) => protocol::send_byte(port.as_mut(), byte),
             None => Err(Error::device("the port is not open")),
         };
         if sent.is_err() {
-            log::error!("Unable to send status byte.");
+            log::error!(target: LOG_TARGET, "Unable to send status byte.");
             return Err(io_error());
         }
         self.state = state;
@@ -271,7 +275,7 @@ impl Device for IcstationDevice {
         // and nothing switched.
         if !self.started {
             if protocol::start(port.as_mut()).is_err() {
-                log::error!("Cannot initiate command mode.");
+                log::error!(target: LOG_TARGET, "Cannot initiate command mode.");
                 return Err(io_error());
             }
             self.started = true;

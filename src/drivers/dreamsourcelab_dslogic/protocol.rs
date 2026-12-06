@@ -40,6 +40,7 @@
 
 #![allow(clippy::doc_markdown)]
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result, TriggerMatch};
 use crate::usb::{ControlRequest, Transport};
 use std::time::Duration;
@@ -492,7 +493,7 @@ pub struct Link {
 }
 
 fn fail(what: &str, e: &Error) -> Error {
-    log::error!("{what}: {}.", crate::usb::libusb_error_name(e));
+    log::error!(target: LOG_TARGET, "{what}: {}.", crate::usb::libusb_error_name(e));
     Error::Device(format!("{what}: {e}"))
 }
 
@@ -555,7 +556,7 @@ impl Link {
     /// file in pieces of 1 MiB, each one bulk transfer that must take it
     /// whole.
     pub fn upload_bitstream(&mut self, name: &str) -> Result<()> {
-        log::debug!("Uploading FPGA firmware '{name}'.");
+        log::debug!(target: LOG_TARGET, "Uploading FPGA firmware '{name}'.");
         let bitstream = crate::core::firmware::read(
             name,
             "extract it from DreamSourceLab's DSView, see docs/DEVICES.md",
@@ -570,13 +571,13 @@ impl Link {
                 .bulk_out(2, chunk, USB_TIMEOUT)
                 .map_err(|e| fail("Unable to configure FPGA firmware", &e))?;
             sum += n;
-            log::trace!("Uploaded {sum}/{} bytes.", bitstream.len());
+            log::trace!(target: LOG_TARGET, "Uploaded {sum}/{} bytes.", bitstream.len());
             if n != chunk.len() {
-                log::error!("Short transfer while uploading FPGA firmware.");
+                log::error!(target: LOG_TARGET, "Short transfer while uploading FPGA firmware.");
                 return Err(Error::device("short transfer while uploading FPGA firmware"));
             }
         }
-        log::debug!("FPGA firmware upload done.");
+        log::debug!(target: LOG_TARGET, "FPGA firmware upload done.");
         Ok(())
     }
 
@@ -593,7 +594,7 @@ impl Link {
     /// `fpga_configure()`: `0xb4` with the packet's length in 16 bit
     /// words, then the packet, which the FPGA must take whole.
     pub fn configure(&mut self, cfg: &FpgaConfig) -> Result<()> {
-        log::debug!("Configuring FPGA.");
+        log::debug!(target: LOG_TARGET, "Configuring FPGA.");
         let words = (SETTING_LEN / 2) as u32;
         let [a, b, c, _] = words.to_le_bytes();
         self.vendor_out(CMD_SETTING, &[a, b, c])
@@ -603,7 +604,10 @@ impl Link {
             Ok(n) if n == SETTING_LEN => Ok(()),
             Ok(_) => {
                 // libusb's return was 0, its name LIBUSB_SUCCESS.
-                log::error!("Failed to send FPGA configuration: LIBUSB_SUCCESS.");
+                log::error!(
+                    target: LOG_TARGET,
+                    "Failed to send FPGA configuration: LIBUSB_SUCCESS."
+                );
                 Err(Error::device("the FPGA took the setting packet short"))
             }
             Err(e) => Err(fail("Failed to send FPGA configuration", &e)),

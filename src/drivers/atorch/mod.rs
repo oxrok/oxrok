@@ -81,6 +81,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "atorch";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 3] =
     [DeviceClass::EnergyMeter, DeviceClass::PowerMeter, DeviceClass::ElectronicLoad];
@@ -169,7 +172,7 @@ impl Driver for AtorchDriver {
         let (mut port, params) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
@@ -177,9 +180,9 @@ impl Driver for AtorchDriver {
             Ok(profile) => profile,
             Err(end) => {
                 if let ProbeEnd::UnknownType(device_type) = end {
-                    log::error!("{}", unknown_type_message(device_type));
+                    log::error!(target: LOG_TARGET, "{}", unknown_type_message(device_type));
                 }
-                log::error!("Failed to find a supported Atorch device.");
+                log::error!(target: LOG_TARGET, "Failed to find a supported Atorch device.");
                 return Ok(Vec::new());
             }
         };
@@ -211,7 +214,7 @@ fn probe(port: &mut dyn Port, pace: &Pace) -> std::result::Result<&'static Profi
         let got = match port.read(framer.room(), pace.wait) {
             Ok(got) => got,
             Err(e) => {
-                log::debug!("{e}");
+                log::debug!(target: LOG_TARGET, "{e}");
                 return Err(ProbeEnd::NoReport);
             }
         };
@@ -414,7 +417,7 @@ impl Device for AtorchDevice {
         if std::mem::replace(&mut self.captured, true) {
             // What came since the last capture is old by now.
             if let Err(e) = port.purge() {
-                log::debug!("{e}");
+                log::debug!(target: LOG_TARGET, "{e}");
             }
         }
         let capture = Capture {
@@ -513,7 +516,7 @@ impl Capture {
             let got = match port.read(framer.room(), self.pace.wait) {
                 Ok(got) => got,
                 Err(e) => {
-                    log::error!("Reading the port failed: {e}.");
+                    log::error!(target: LOG_TARGET, "Reading the port failed: {e}.");
                     return Err(e);
                 }
             };
@@ -533,11 +536,15 @@ impl Capture {
             let msec = self.limits.msec.load(Ordering::SeqCst);
             match overdue(&self.pace, frame_limit, msec, started.elapsed(), last_report.elapsed()) {
                 Some(Overdue::Time) => {
-                    log::warn!("No report came after the time limit.");
+                    log::warn!(target: LOG_TARGET, "No report came after the time limit.");
                     return Ok(());
                 }
                 Some(Overdue::Silence) => {
-                    log::error!("No report from the device for {} s.", self.pace.silence.as_secs());
+                    log::error!(
+                        target: LOG_TARGET,
+                        "No report from the device for {} s.",
+                        self.pace.silence.as_secs()
+                    );
                     return Err(Error::device(format!(
                         "no report from the device for {} s",
                         self.pace.silence.as_secs()

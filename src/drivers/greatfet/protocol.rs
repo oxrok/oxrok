@@ -23,6 +23,7 @@
 //! first sample in the least significant bits. The firmware samples as
 //! many channels from the first pin up as cover the enabled ones.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::usb::{ControlRequest, Transport, libusb_error_name};
 use std::time::Duration;
@@ -212,7 +213,11 @@ impl Link {
         self.transport.control_out(request(index), data, TIMEOUT).inspect_err(|e| {
             if !matches!(e, Error::Busy) {
                 let name = libusb_error_name(e);
-                log::error!("USB out transfer failed: {name} ({})", error_code(name));
+                log::error!(
+                    target: LOG_TARGET,
+                    "USB out transfer failed: {name} ({})",
+                    error_code(name)
+                );
             }
         })
     }
@@ -222,7 +227,11 @@ impl Link {
         self.send(data, 0)?;
         self.transport.control_in(request(0), len, TIMEOUT).inspect_err(|e| {
             let name = libusb_error_name(e);
-            log::error!("USB in transfer failed: {name} ({})", error_code(name));
+            log::error!(
+                target: LOG_TARGET,
+                "USB in transfer failed: {name} ({})",
+                error_code(name)
+            );
         })
     }
 
@@ -233,7 +242,7 @@ impl Link {
 
     fn core_string(&mut self, verb: u32) -> Result<Vec<u8>> {
         self.ask(&command(CLASS_CORE, verb, &[]), STRING_READ).inspect_err(|_| {
-            log::error!("Cannot get core string.");
+            log::error!(target: LOG_TARGET, "Cannot get core string.");
         })
     }
 
@@ -264,23 +273,36 @@ impl Link {
     ///
     /// On a failed request or an answer of another length, logged.
     pub fn configure(&mut self, plan: &Plan, rate: u32) -> Result<Configured> {
-        log::debug!("about to config first pin, upper {}", i32::from(plan.use_upper_pins));
+        log::debug!(
+            target: LOG_TARGET,
+            "about to config first pin, upper {}",
+            i32::from(plan.use_upper_pins)
+        );
         let first = if plan.use_upper_pins { 8 } else { 0 };
         self.tell(VERB_FIRST_PIN, &[first]).inspect_err(|_| {
-            log::error!("Cannot configure first capture pin.");
+            log::error!(target: LOG_TARGET, "Cannot configure first capture pin.");
         })?;
-        log::debug!("about to config alt pin mapping");
+        log::debug!(target: LOG_TARGET, "about to config alt pin mapping");
         self.tell(VERB_ALT_PIN_MAP, &[0]).inspect_err(|_| {
-            log::error!("Cannot configure alt pin mapping.");
+            log::error!(target: LOG_TARGET, "Cannot configure alt pin mapping.");
         })?;
-        log::debug!("about to config LA, rate {rate}, chans {}", plan.capture_channels);
+        log::debug!(
+            target: LOG_TARGET,
+            "about to config LA, rate {rate}, chans {}",
+            plan.capture_channels
+        );
         let mut args = rate.to_le_bytes().to_vec();
         args.push(plan.capture_channels);
         let answer = self
             .ask(&command(CLASS_LA, VERB_CONFIGURE, &args), CONFIGURE_ANSWER)
-            .inspect_err(|_| log::error!("Cannot configure logic analyzer mode."))?;
+            .inspect_err(|_| {
+                log::error!(
+                    target: LOG_TARGET,
+                    "Cannot configure logic analyzer mode."
+                );
+            })?;
         let &[r0, r1, r2, r3, b0, b1, b2, b3, endpoint] = answer.as_slice() else {
-            log::warn!("Unexpected LA configuration response length.");
+            log::warn!(target: LOG_TARGET, "Unexpected LA configuration response length.");
             return Err(Error::device("Unexpected LA configuration response length."));
         };
         let c = Configured {
@@ -288,7 +310,12 @@ impl Link {
             buffer_size: u32::from_le_bytes([b0, b1, b2, b3]),
             endpoint,
         };
-        log::debug!("LA configured, rate {}, buf {}, ep {endpoint}", c.rate, c.buffer_size);
+        log::debug!(
+            target: LOG_TARGET,
+            "LA configured, rate {}, buf {}, ep {endpoint}",
+            c.rate,
+            c.buffer_size
+        );
         Ok(c)
     }
 
@@ -299,14 +326,14 @@ impl Link {
     /// On a failed request, logged.
     pub fn start(&mut self) -> Result<()> {
         self.tell(VERB_START, &[]).inspect_err(|_| {
-            log::error!("Cannot start logic analyzer capture.");
+            log::error!(target: LOG_TARGET, "Cannot start logic analyzer capture.");
         })
     }
 
     /// `greatfet_logic_stop()`: a failure is only worth a warning.
     pub fn stop(&mut self) {
         if self.tell(VERB_STOP, &[]).is_err() {
-            log::warn!("Cannot stop logic analyzer capture in the device.");
+            log::warn!(target: LOG_TARGET, "Cannot stop logic analyzer capture in the device.");
         }
     }
 }

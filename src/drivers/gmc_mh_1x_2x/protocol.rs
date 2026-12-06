@@ -54,6 +54,7 @@
 //!   made, whose sum still holds when that byte equals the address. That assumes
 //!   meters send those bits clear, which no recording confirms; C masks them.
 
+use super::LOG_TARGET;
 use crate::core::{Mq, MqFlags, Unit};
 
 /// A request on the wire.
@@ -166,7 +167,7 @@ pub fn decode_model_sm(mcode: u8) -> Model {
         0x0c => Model::M28S,
         0x0e => Model::M29S,
         _ => {
-            log::error!("Unknown model code {mcode}!");
+            log::error!(target: LOG_TARGET, "Unknown model code {mcode}!");
             Model::None
         }
     }
@@ -186,7 +187,7 @@ pub fn decode_model_bd(mcode: u8) -> Model {
         12 => Model::M28S,
         14 => Model::M29S,
         _ => {
-            log::error!("Unknown model code {mcode}!");
+            log::error!(target: LOG_TARGET, "Unknown model code {mcode}!");
             Model::None
         }
     }
@@ -475,7 +476,7 @@ impl Decoder {
     /// `decode_spc_18`.
     fn special_18(&mut self, spc: u8) {
         if self.mq == Some(Mq::Time) {
-            log::trace!("Clock running: {}", spc >> 4);
+            log::trace!(target: LOG_TARGET, "Clock running: {}", spc >> 4);
             return;
         }
         self.set_flag(MqFlags::AUTORANGE, spc & 0x80 == 0);
@@ -485,15 +486,19 @@ impl Decoder {
     }
 
     /// `decode_ctmv_2x`.
+    #[allow(clippy::too_many_lines)]
     fn function_2x(&mut self, code: u8) {
         if code > 0x20 {
-            log::error!("decode_ctmv_2x({code:#x}): invalid param(s)!");
+            log::error!(target: LOG_TARGET, "decode_ctmv_2x({code:#x}): invalid param(s)!");
             return;
         }
         self.clean_function();
         let rms_model = self.model >= Model::M24S;
         match code {
-            0x00 | 0x13 | 0x14 | 0x1e => log::error!("decode_ctmv_2x({code}, ...): Unknown ctmv!"),
+            0x00 | 0x13 | 0x14 | 0x1e => log::error!(
+                target: LOG_TARGET,
+                "decode_ctmv_2x({code}, ...): Unknown ctmv!"
+            ),
             0x01..=0x03 => {
                 self.quantity(Mq::Voltage, Unit::Volt);
                 if code <= 0x02 {
@@ -699,6 +704,7 @@ impl Decoder {
         let model = decode_model_sm(code);
         if model != self.model {
             log::warn!(
+                target: LOG_TARGET,
                 "Model mismatch in data: Detected {}, now {}",
                 self.model.name(),
                 model.name()
@@ -763,7 +769,7 @@ impl Decoder {
             }
             self.add_digit(position, digit);
         }
-        log::trace!("Send interval code: {}", buf[12] & MSGC_MASK);
+        log::trace!(target: LOG_TARGET, "Send interval code: {}", buf[12] & MSGC_MASK);
         self.finish()
     }
 
@@ -773,11 +779,15 @@ impl Decoder {
         let request = buf[1] == 0x2b;
         let addr = if request { buf[0] >> 2 } else { buf[0] & 0x0f };
         if self.addr != addr && !(request && addr == 0) {
-            log::error!("process_msg_14(): Address mismatch, msg for other device!");
+            log::error!(
+                target: LOG_TARGET,
+                "process_msg_14(): Address mismatch, msg for other device!"
+            );
             good = false;
         }
         if buf[1] == 0 {
             log::error!(
+                target: LOG_TARGET,
                 "{}",
                 match buf[2] {
                     1 => "Device: Illegal error code!",
@@ -790,19 +800,19 @@ impl Decoder {
             );
             good = false;
         } else if !request && (buf[1] != 0x27 || buf[2] != 0x3f) {
-            log::error!("process_msg_14(): byte 1/2 unexpected!");
+            log::error!(target: LOG_TARGET, "process_msg_14(): byte 1/2 unexpected!");
             good = false;
         }
         if checksum(buf) != buf[13] {
-            log::error!("process_msg_14(): Invalid checksum!");
+            log::error!(target: LOG_TARGET, "process_msg_14(): Invalid checksum!");
             good = false;
         }
         if buf[3] == 8 && buf[7..13].iter().any(|digit| *digit > MSGC_MASK) {
-            log::error!("A digit above 0x0f: not an answer.");
+            log::error!(target: LOG_TARGET, "A digit above 0x0f: not an answer.");
             good = false;
         }
         if !good {
-            log::trace!("msg14: {buf:02x?}");
+            log::trace!(target: LOG_TARGET, "msg14: {buf:02x?}");
         }
         good
     }
@@ -815,17 +825,17 @@ impl Decoder {
         self.clean_all();
         let addr = buf[0] & MASK_6BITS;
         if addr != self.addr {
-            log::info!("Device address mismatch {addr}/{}!", self.addr);
+            log::info!(target: LOG_TARGET, "Device address mismatch {addr}/{}!", self.addr);
         }
         match buf[3] {
             3 => {
                 self.firmware = (buf[5], buf[4]);
-                log::trace!("Firmware version {}.{}", buf[5], buf[4]);
+                log::trace!(target: LOG_TARGET, "Firmware version {}.{}", buf[5], buf[4]);
                 self.function_2x(buf[7]);
                 self.range_2x_tr2(buf[8] & 0x0f);
                 self.autorange = buf[8] & 0x20 == 0;
                 self.model = decode_model_bd(buf[12]);
-                log::trace!("Model={}", self.model.name());
+                log::trace!(target: LOG_TARGET, "Model={}", self.model.name());
                 Reply::Good(None)
             }
             8 => {
@@ -843,12 +853,12 @@ impl Decoder {
                             break;
                         }
                         13 => {
-                            log::error!("FUSE!");
+                            log::error!(target: LOG_TARGET, "FUSE!");
                             self.overload();
                             break;
                         }
                         14 => {
-                            log::info!("Function recognition mode, OPEN!");
+                            log::info!(target: LOG_TARGET, "Function recognition mode, OPEN!");
                             self.overload();
                             break;
                         }
@@ -858,7 +868,7 @@ impl Decoder {
                 Reply::Good(Some(self.finish()))
             }
             other => {
-                log::trace!("Cmd {other} unimplemented!");
+                log::trace!(target: LOG_TARGET, "Cmd {other} unimplemented!");
                 Reply::Good(None)
             }
         }
@@ -950,7 +960,7 @@ impl SendStream {
                 None
             }
             _ => {
-                log::error!("Comm error, unexpected data byte!");
+                log::error!(target: LOG_TARGET, "Comm error, unexpected data byte!");
                 self.buf.clear();
                 None
             }

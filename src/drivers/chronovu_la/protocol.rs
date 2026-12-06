@@ -62,6 +62,7 @@
 //! - "only N/M bytes written" names the written count first; the C
 //!   message swaps them (`protocol.c:142-143`).
 
+use super::LOG_TARGET;
 use crate::core::{Error, Packet, PacketSink, Trigger, TriggerMatch};
 use crate::ftdi::libftdi::{Context, FtdiError};
 use std::ops::Range;
@@ -384,12 +385,21 @@ impl Ftdi {
         match self.ctx.write_data(buf) {
             Ok(n) if n == buf.len() => Some(n),
             Ok(n) => {
-                log::error!("Failed to write data, only {n}/{} bytes written.", buf.len());
+                log::error!(
+                    target: LOG_TARGET,
+                    "Failed to write data, only {n}/{} bytes written.",
+                    buf.len()
+                );
                 Some(n)
             }
             Err(e) => {
                 let e = self.note(e);
-                log::error!("Failed to write data ({}): {}.", e.code, e.message);
+                log::error!(
+                    target: LOG_TARGET,
+                    "Failed to write data ({}): {}.",
+                    e.code,
+                    e.message
+                );
                 None
             }
         }
@@ -402,7 +412,7 @@ impl Ftdi {
             Ok(n) => n as i64,
             Err(e) => {
                 let e = self.note(e);
-                log::error!("Failed to read data ({}): {}.", e.code, e.message);
+                log::error!(target: LOG_TARGET, "Failed to read data ({}): {}.", e.code, e.message);
                 i64::from(e.code)
             }
         }
@@ -413,8 +423,8 @@ impl Ftdi {
     pub fn close(self) {
         let last = self.last_error;
         if let Err(e) = self.ctx.close() {
-            log::debug!("release port A: {e}");
-            log::error!("Failed to close FTDI device (-1): {last}.");
+            log::debug!(target: LOG_TARGET, "release port A: {e}");
+            log::error!(target: LOG_TARGET, "Failed to close FTDI device (-1): {last}.");
         }
     }
 }
@@ -423,17 +433,22 @@ impl Ftdi {
 /// chip purged, reset and closed, each failure logged and passed over.
 /// A failed write of the reset does not start another reset.
 pub fn close_usb_reset_sequencer(mut ftdi: Ftdi) {
-    log::debug!("Resetting sequencer logic.");
+    log::debug!(target: LOG_TARGET, "Resetting sequencer logic.");
     let _ = ftdi.write(&RESET_SEQUENCER);
     std::thread::sleep(Duration::from_millis(100));
-    log::debug!("Purging buffers, resetting+closing FTDI device.");
+    log::debug!(target: LOG_TARGET, "Purging buffers, resetting+closing FTDI device.");
     if let Err(e) = ftdi.ctx.tcioflush() {
         let e = ftdi.note(e);
-        log::error!("Failed to purge FTDI buffers ({}): {}.", e.code, e.message);
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to purge FTDI buffers ({}): {}.",
+            e.code,
+            e.message
+        );
     }
     if let Err(e) = ftdi.ctx.reset() {
         let e = ftdi.note(e);
-        log::error!("Failed to reset FTDI device ({}): {}.", e.code, e.message);
+        log::error!(target: LOG_TARGET, "Failed to reset FTDI device ({}): {}.", e.code, e.message);
     }
     ftdi.close();
 }
@@ -441,7 +456,7 @@ pub fn close_usb_reset_sequencer(mut ftdi: Ftdi) {
 /// `reset_device`: reads until the chip has nothing left (at most
 /// [`DRAIN_READS`]), then the sequencer reset and the close.
 pub fn reset_device(mut ftdi: Ftdi) {
-    log::debug!("Resetting the device.");
+    log::debug!(target: LOG_TARGET, "Resetting the device.");
     let mut buf = vec![0u8; BS];
     for _ in 0..DRAIN_READS {
         if ftdi.read(&mut buf) <= 0 {
@@ -449,7 +464,7 @@ pub fn reset_device(mut ftdi: Ftdi) {
         }
     }
     close_usb_reset_sequencer(ftdi);
-    log::debug!("Device reset finished.");
+    log::debug!(target: LOG_TARGET, "Device reset finished.");
 }
 
 /// One capture's settings.
@@ -477,12 +492,12 @@ pub fn run(mut ftdi: Ftdi, cap: Capture, sink: &PacketSink, stop: &AtomicBool) -
     let deadline = cap.prof.deadline_polls(cap.divcount);
     for block in 0..NUM_BLOCKS {
         if stop.load(Ordering::SeqCst) {
-            log::debug!("Stopped in block {block}.");
+            log::debug!(target: LOG_TARGET, "Stopped in block {block}.");
             close_usb_reset_sequencer(ftdi);
             sink.end(Ok(()));
             return None;
         }
-        log::trace!("Reading block {block}.");
+        log::trace!(target: LOG_TARGET, "Reading block {block}.");
         let mut polled = Instant::now();
         let mut got = ftdi.read(&mut buf);
         if got == 0 && block == 0 {
@@ -490,22 +505,22 @@ pub fn run(mut ftdi: Ftdi, cap: Capture, sink: &PacketSink, stop: &AtomicBool) -
             let mut polls = 0;
             while got == 0 && polls < deadline && !stop.load(Ordering::SeqCst) {
                 std::thread::sleep(cap.poll_interval.saturating_sub(polled.elapsed()));
-                log::trace!("Reading block 0 (again).");
+                log::trace!(target: LOG_TARGET, "Reading block 0 (again).");
                 polled = Instant::now();
                 got = ftdi.read(&mut buf);
                 polls += 1;
             }
             if got == 0 && stop.load(Ordering::SeqCst) {
-                log::debug!("Stopped while waiting for the trigger.");
+                log::debug!(target: LOG_TARGET, "Stopped while waiting for the trigger.");
                 close_usb_reset_sequencer(ftdi);
                 sink.end(Ok(()));
                 return None;
             }
         }
         if got != BS as i64 {
-            log::error!("Trigger timed out. Bytes read: {got}.");
+            log::error!(target: LOG_TARGET, "Trigger timed out. Bytes read: {got}.");
             reset_device(ftdi);
-            log::error!("Failed to read data block: -1.");
+            log::error!(target: LOG_TARGET, "Failed to read data block: -1.");
             sink.end(Err(Error::device(format!(
                 "failed to read data block {block}: {got} bytes of {BS}"
             ))));
@@ -516,18 +531,18 @@ pub fn run(mut ftdi: Ftdi, cap: Capture, sink: &PacketSink, stop: &AtomicBool) -
             image[demangle_index(cap.prof.model, cap.divcount, offset + i)] = b;
         }
     }
-    log::debug!("Sampling finished, sending data to session bus now.");
+    log::debug!(target: LOG_TARGET, "Sampling finished, sending data to session bus now.");
     let unit = cap.prof.unit_size();
     if unit == 2 {
         swap_pairs(&mut image);
     }
     let trigger = find_trigger(&image, unit, cap.trigger);
     if let Some(t) = trigger {
-        log::debug!("Trigger at sample {t}.");
+        log::debug!(target: LOG_TARGET, "Trigger at sample {t}.");
     }
     for chunk in chunks(image.len() / unit, unit, trigger, cap.limit) {
         if stop.load(Ordering::SeqCst) {
-            log::debug!("Stopped while sending the samples.");
+            log::debug!(target: LOG_TARGET, "Stopped while sending the samples.");
             break;
         }
         let packet = match chunk {

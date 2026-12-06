@@ -24,6 +24,7 @@
 
 #![forbid(unsafe_code)]
 
+use super::LOG_TARGET;
 use crate::core::Error;
 use crate::serial::{Params, Port, serial_timeout};
 use std::time::Duration;
@@ -139,10 +140,10 @@ impl Failure {
     pub fn report(self, command: Command) -> Error {
         let frame = command.shown();
         if let Some(line) = self.write_error_line(command) {
-            log::error!("{line}");
+            log::error!(target: LOG_TARGET, "{line}");
         }
         if self.leaves_state_unknown() {
-            log::warn!("The supply's state is unknown: check its front panel.");
+            log::warn!(target: LOG_TARGET, "The supply's state is unknown: check its front panel.");
         }
         Error::device(match self {
             Failure::Unsent(t) => {
@@ -178,7 +179,7 @@ pub fn send(
     pause: &mut dyn FnMut(Duration),
 ) -> Result<(), Failure> {
     let frame = command.frame();
-    log::trace!("send_msg1(): {}\\r", command.shown());
+    log::trace!(target: LOG_TARGET, "send_msg1(): {}\\r", command.shown());
     let line_time = serial_timeout(params, u32::from(FRAME_LEN));
     match port.write_timeout(&frame, line_time) {
         Ok(n) if n == frame.len() => {}

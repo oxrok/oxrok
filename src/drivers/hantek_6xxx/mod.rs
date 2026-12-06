@@ -56,6 +56,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "hantek-6xxx";
+
 /// `MAX_RENUM_DELAY_MS`.
 const RENUM_TIMEOUT: Duration = Duration::from_secs(3);
 const RENUM_RETRY: Duration = Duration::from_millis(100);
@@ -133,7 +136,7 @@ impl Driver for Hantek6xxxDriver {
             Ok(c) => c,
             Err(msg) => {
                 // sr_usb_find() finds nothing, and the scan no device.
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Ok(Vec::new());
             }
         };
@@ -144,17 +147,21 @@ impl Driver for Hantek6xxxDriver {
             }
             match protocol::find_profile(info.id(), info.device_version) {
                 Some(Found::Running(p)) => {
-                    log::debug!("Found a {} {}.", p.vendor, p.model);
+                    log::debug!(target: LOG_TARGET, "Found a {} {}.", p.vendor, p.model);
                     devices.push(Box::new(Hantek6xxxDevice::new(p, info, None)));
                 }
                 Some(Found::Bare(p)) => {
-                    log::debug!("Found a {} {}.", p.vendor, p.model);
+                    log::debug!(target: LOG_TARGET, "Found a {} {}.", p.vendor, p.model);
                     let mut dev = Hantek6xxxDevice::new(p, info, None);
                     match upload(&dev.usb, p) {
                         Ok(()) => dev.fw_updated = Some(Instant::now()),
                         Err(e) => {
-                            log::debug!("Firmware upload: {e}.");
-                            log::error!("Firmware upload failed, name {}.", p.firmware);
+                            log::debug!(target: LOG_TARGET, "Firmware upload: {e}.");
+                            log::error!(
+                                target: LOG_TARGET,
+                                "Firmware upload failed, name {}.",
+                                p.firmware
+                            );
                         }
                     }
                     // The address after the renumeration is not known
@@ -176,7 +183,7 @@ fn upload(info: &UsbDeviceInfo, p: &Profile) -> Result<()> {
         p.firmware,
         "install sigrok-firmware-fx2lafw, see docs/DEVICES.md",
     )?;
-    log::info!("uploading firmware to device on {}", info.conn());
+    log::info!(target: LOG_TARGET, "uploading firmware to device on {}", info.conn());
     let mut t = crate::usb::open(info)?;
     t.force_configuration(CONFIGURATION)?;
     crate::ezusb::upload_firmware_logged(t.as_mut(), p.firmware, &image)
@@ -313,9 +320,14 @@ fn try_open(
         .find(|d| same_device(d, usb, after_upload));
     let info = found.ok_or_else(|| Error::device("device not found"))?;
     let t = crate::usb::open(&info).inspect_err(|e| {
-        log::log!(level, "Failed to open device: {}.", crate::usb::libusb_error_name(e));
+        log::log!(
+            target: LOG_TARGET,
+            level,
+            "Failed to open device: {}.",
+            crate::usb::libusb_error_name(e)
+        );
     })?;
-    log::info!("Opened device on {} interface {INTERFACE}.", info.conn());
+    log::info!(target: LOG_TARGET, "Opened device on {} interface {INTERFACE}.", info.conn());
     Ok((info, t))
 }
 
@@ -325,7 +337,11 @@ fn try_open(
 fn claim(t: &mut Box<dyn Transport>) -> Result<()> {
     t.set_configuration(CONFIGURATION)?;
     t.claim_interface(INTERFACE).inspect_err(|e| {
-        log::error!("Unable to claim interface: {}.", crate::usb::libusb_error_name(e));
+        log::error!(
+            target: LOG_TARGET,
+            "Unable to claim interface: {}.",
+            crate::usb::libusb_error_name(e)
+        );
     })
 }
 
@@ -446,7 +462,10 @@ impl Device for Hantek6xxxDevice {
                 self.settings.samplerate = if protocol::samplerate_reg(rate).is_some() {
                     rate
                 } else {
-                    log::error!("Failed to convert samplerate: {rate}. It runs at 100 kHz.");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Failed to convert samplerate: {rate}. It runs at 100 kHz."
+                    );
                     FALLBACK_SAMPLERATE
                 };
                 let rate = self.settings.samplerate;
@@ -488,7 +507,7 @@ impl Device for Hantek6xxxDevice {
             return Ok(());
         }
         let unable = |e: Error| {
-            log::error!("Unable to open device.");
+            log::error!(target: LOG_TARGET, "Unable to open device.");
             e
         };
         let (info, mut t) = if let Some(t) = self.pending.take() {
@@ -497,7 +516,7 @@ impl Device for Hantek6xxxDevice {
             // Wait for the FX2 to renumerate: it takes 300 ms or more to
             // be gone from the bus, then every 100 ms until 3 s after
             // the upload.
-            log::info!("Waiting for device to reset.");
+            log::info!(target: LOG_TARGET, "Waiting for device to reset.");
             std::thread::sleep(Duration::from_millis(300));
             let found = loop {
                 // The loop's check comes 100 ms after the attempt.
@@ -508,16 +527,21 @@ impl Device for Hantek6xxxDevice {
                     Err(e) => {
                         std::thread::sleep(RENUM_RETRY);
                         if uploaded.elapsed() >= RENUM_TIMEOUT {
-                            log::debug!("Last attempt: {e}.");
+                            log::debug!(target: LOG_TARGET, "Last attempt: {e}.");
                             return Err(unable(e));
                         }
                     }
                 }
             };
-            log::info!("Device came back after {} ms.", uploaded.elapsed().as_millis());
+            log::info!(
+                target: LOG_TARGET,
+                "Device came back after {} ms.",
+                uploaded.elapsed().as_millis()
+            );
             self.fw_updated = None;
             if found.0.device_version != self.profile.fw_version {
                 log::warn!(
+                    target: LOG_TARGET,
                     "The firmware reports bcdDevice {:04x}, where {} {} has {:04x}.",
                     found.0.device_version,
                     self.profile.vendor,
@@ -543,7 +567,11 @@ impl Device for Hantek6xxxDevice {
             let _ = w.handle.join();
         }
         if self.link.lock().expect("link lock").take().is_some() {
-            log::info!("Closing device on {} interface {INTERFACE}.", self.usb.conn());
+            log::info!(
+                target: LOG_TARGET,
+                "Closing device on {} interface {INTERFACE}.",
+                self.usb.conn()
+            );
         }
         Ok(())
     }
@@ -564,7 +592,7 @@ impl Device for Hantek6xxxDevice {
         // protocol.c:242-247 ignores them all, and the samples then say a
         // rate or a range the scope is not on. A refusal on the wire is an
         // observation: the start fails, with nothing started to stop.
-        log::debug!("Initializing");
+        log::debug!(target: LOG_TARGET, "Initializing");
         let s = self.settings;
         let rate = link.update_samplerate(s.samplerate);
         let vdiv = link.update_vdiv(s.voltage);
@@ -633,7 +661,7 @@ impl Acquisition {
         } else {
             self.transfers(link, sink, stop)
         };
-        log::debug!("Stopping acquisition.");
+        log::debug!(target: LOG_TARGET, "Stopping acquisition.");
         let _ = link.stop();
         outcome
     }
@@ -649,16 +677,17 @@ impl Acquisition {
                 Ok(d) if d.is_empty() => {
                     // api.c:647-649 returns here without the next
                     // transfer, and the capture waits for ever.
-                    log::debug!("Empty transfer.");
+                    log::debug!(target: LOG_TARGET, "Empty transfer.");
                     Vec::new()
                 }
                 Ok(d) => d,
                 Err(Error::Disconnected) => {
-                    log::error!("The device is gone, the data is incomplete.");
+                    log::error!(target: LOG_TARGET, "The device is gone, the data is incomplete.");
                     return Err(Error::Disconnected);
                 }
                 Err(Error::Timeout) => {
                     log::error!(
+                        target: LOG_TARGET,
                         "No data for {:?}, the data is incomplete.",
                         protocol::TRANSFER_TIMEOUT
                     );
@@ -668,7 +697,7 @@ impl Acquisition {
                     )));
                 }
                 Err(e) => {
-                    log::debug!("Transfer failed: {e}.");
+                    log::debug!(target: LOG_TARGET, "Transfer failed: {e}.");
                     Vec::new()
                 }
             };
@@ -676,7 +705,10 @@ impl Acquisition {
             if data.len() < 2 {
                 failures += 1;
                 if failures >= MAX_EMPTY_TRANSFERS {
-                    log::error!("{failures} transfers without data, the data is incomplete.");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "{failures} transfers without data, the data is incomplete."
+                    );
                     return Err(Error::device(format!("{failures} transfers without data")));
                 }
                 continue;
@@ -691,7 +723,10 @@ impl Acquisition {
                 return Ok(());
             }
             if self.limits.reached(received, elapsed()) {
-                log::info!("Requested limit reached, stopping after {received} samples.");
+                log::info!(
+                    target: LOG_TARGET,
+                    "Requested limit reached, stopping after {received} samples."
+                );
                 return Ok(());
             }
         }

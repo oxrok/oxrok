@@ -44,6 +44,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "korad-kaxxxxp";
+
 const SCAN_OPTIONS: [Key; 3] = [Key::Conn, Key::Serialcomm, Key::ForceDetect];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::PowerSupply];
 const SERIALCOMM: &str = "9600/8n1";
@@ -127,7 +130,7 @@ impl Driver for KoradDriver {
         let (port, params) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
@@ -135,7 +138,7 @@ impl Driver for KoradDriver {
             Ok(Some(found)) => Ok(vec![Box::new(KoradDevice::new(found, conn, params))]),
             Ok(None) => Ok(Vec::new()),
             Err(e) => {
-                log::debug!("Scan failed: {e}.");
+                log::debug!(target: LOG_TARGET, "Scan failed: {e}.");
                 Ok(Vec::new())
             }
         }
@@ -157,22 +160,22 @@ fn probe(port: Box<dyn Port>, params: Params, force_detect: Option<&str>) -> Res
     let mut link = Link::new(Some(port), params, &protocol::MODELS[0]);
     let reply = link.ask_id()?;
     let text = protocol::c_string(&reply);
-    log::debug!("Received: {}, {}", reply.len(), String::from_utf8_lossy(text));
+    log::debug!(target: LOG_TARGET, "Received: {}, {}", reply.len(), String::from_utf8_lossy(text));
     let (id, serial) = protocol::split_serial(text);
     let id_shown = String::from_utf8_lossy(id);
     let mut model = protocol::lookup(id);
     if let (None, Some(forced)) = (model, force_detect) {
-        log::warn!("Could not find model ID '{id_shown}', trying '{forced}'.");
+        log::warn!(target: LOG_TARGET, "Could not find model ID '{id_shown}', trying '{forced}'.");
         model = protocol::lookup(forced.as_bytes());
         if model.is_some() {
-            log::info!("Found replacement, using it instead.");
+            log::info!(target: LOG_TARGET, "Found replacement, using it instead.");
         }
     }
     let Some(model) = model else {
-        log::error!("Unsupported model ID '{id_shown}', aborting.");
+        log::error!(target: LOG_TARGET, "Unsupported model ID '{id_shown}', aborting.");
         return Ok(None);
     };
-    log::debug!("Found: {} {}.", model.vendor, model.name);
+    log::debug!(target: LOG_TARGET, "Found: {} {}.", model.vendor, model.name);
     link.model = model;
     link.get_all_values()?;
     link.port = None;
@@ -495,7 +498,7 @@ impl Capture {
         let answered = match link.get_value(target) {
             Ok(answered) => answered,
             Err(e) => {
-                log::error!("Acquisition failed: {e}.");
+                log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                 return Step::Failed(e);
             }
         };
@@ -503,7 +506,10 @@ impl Capture {
         if reading {
             *silent = if answered { 0 } else { *silent + 1 };
             if *silent >= MAX_SILENT_READINGS {
-                log::error!("Acquisition failed: {silent} readings with no answer.");
+                log::error!(
+                    target: LOG_TARGET,
+                    "Acquisition failed: {silent} readings with no answer."
+                );
                 return Step::Failed(Error::device(format!("{silent} readings with no answer")));
             }
         }

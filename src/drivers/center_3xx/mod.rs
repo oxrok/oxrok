@@ -72,6 +72,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "center-3xx";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Thermometer];
 const SET: Access = Access { get: false, set: true, list: false };
@@ -168,11 +171,11 @@ fn scan(brand: Brand, options: &[(Key, Value)]) -> Result<Vec<Box<dyn Device>>> 
             params
         }
         Err(e) => {
-            log::error!("{e}");
+            log::error!(target: LOG_TARGET, "{e}");
             return Ok(Vec::new());
         }
     };
-    log::info!("Found device on port {conn}.");
+    log::info!(target: LOG_TARGET, "Found device on port {conn}.");
     Ok(vec![Box::new(CenterDevice::new(brand, conn, params))])
 }
 
@@ -745,7 +748,7 @@ impl Capture {
         let mut tally = Tally::default();
         let outcome = self.passes(sink, stop, started, &mut requests, &mut tally);
         if tally.wrong > 1 {
-            log::warn!("{}", bursts_line(tally.wrong));
+            log::warn!(target: LOG_TARGET, "{}", bursts_line(tally.wrong));
         }
         self.link.lock().expect("link lock").out = requests.out;
         outcome
@@ -783,7 +786,11 @@ impl Capture {
     fn send_request(&self, requests: &mut Requests) -> Result<()> {
         let mut link = self.link.lock().expect("link lock");
         if link.buffer.waiting() > 0 {
-            log::debug!("Dropping {} bytes ahead of a request.", link.buffer.waiting());
+            log::debug!(
+                target: LOG_TARGET,
+                "Dropping {} bytes ahead of a request.",
+                link.buffer.waiting()
+            );
             link.buffer.clear();
         }
         let timeout = serial_timeout(&link.params, 1);
@@ -791,7 +798,7 @@ impl Capture {
             return Err(Error::device("device is not open"));
         };
         if let Err(e) = port.write_timeout(REQUEST, timeout) {
-            log::error!("{}", send_error_line(&e));
+            log::error!(target: LOG_TARGET, "{}", send_error_line(&e));
             return Err(Error::device("unable to send a request"));
         }
         drop(link);
@@ -810,32 +817,35 @@ impl Capture {
         tally: &mut Tally,
     ) -> bool {
         while let Some(bytes) = self.next_packet(settled) {
-            if log::log_enabled!(log::Level::Trace) {
-                log::trace!("Packet: {bytes:02x?}");
+            if log::log_enabled!(target: LOG_TARGET, log::Level::Trace) {
+                log::trace!(target: LOG_TARGET, "Packet: {bytes:02x?}");
             }
             tally.packet = true;
             if requests.packet(Instant::now()) {
-                log::debug!("Dropping a reply from the capture before.");
+                log::debug!(target: LOG_TARGET, "Dropping a reply from the capture before.");
                 continue;
             }
             // A read holding two packets sends both, past the limit, as C does. Not
             // where the second answers a request C would not have sent.
             if requests.expired && self.limit_samples > 0 && tally.samples >= self.limit_samples {
-                log::debug!("Dropping a reply past the limit, after an expiry.");
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Dropping a reply past the limit, after an expiry."
+                );
                 continue;
             }
             if !tally.told_mode
                 && let Some(line) = protocol::mode_warning(bytes[1])
             {
                 tally.told_mode = true;
-                log::warn!("{line}");
+                log::warn!(target: LOG_TARGET, "{line}");
             }
             if !self.send_reading(sink, stop, &protocol::parse(&bytes)) {
                 return false;
             }
             tally.samples += 1;
             if let Some(after) = silence.sample(Instant::now()) {
-                log::warn!("{}", back_line(after));
+                log::warn!(target: LOG_TARGET, "{}", back_line(after));
             }
         }
         true
@@ -857,7 +867,7 @@ impl Capture {
         if tally.packet && !tally.burst.is_multiple_of(PACKET_SIZE) {
             tally.wrong += 1;
             if tally.wrong == 1 {
-                log::warn!("{}", burst_warning(tally.burst));
+                log::warn!(target: LOG_TARGET, "{}", burst_warning(tally.burst));
             }
         }
         tally.burst = 0;
@@ -908,7 +918,7 @@ impl Capture {
             // with no read and a failed request.
             let wait = due.saturating_duration_since(Instant::now()).min(STOP_CHECK);
             let got = self.read(wait).map_err(|e| {
-                log::error!("{}", read_error_line(&e));
+                log::error!(target: LOG_TARGET, "{}", read_error_line(&e));
                 Error::device("the port gone")
             })?;
             let now = Instant::now();
@@ -947,7 +957,7 @@ impl Capture {
                 }
                 let turn = requests.turn(now);
                 if turn == Turn::Expired {
-                    log::debug!("Request expired, with {} out.", requests.out);
+                    log::debug!(target: LOG_TARGET, "Request expired, with {} out.", requests.out);
                     requests.expire();
                 }
                 if turn != Turn::Wait {
@@ -965,11 +975,11 @@ impl Capture {
             match silence.check(only_samples, now) {
                 None => {}
                 Some(Outage::Warn(what)) => {
-                    log::warn!("{}", outage_warning(what, self.silence_bound));
+                    log::warn!(target: LOG_TARGET, "{}", outage_warning(what, self.silence_bound));
                 }
                 Some(Outage::Fail(what, after)) => {
                     let (line, why) = outage_failure(what, after);
-                    log::error!("{line}");
+                    log::error!(target: LOG_TARGET, "{line}");
                     return Err(Error::device(why));
                 }
             }

@@ -25,6 +25,7 @@
 
 #![forbid(unsafe_code)]
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::serial::{Port, read_blocking};
 use std::time::Duration;
@@ -94,21 +95,21 @@ pub fn send_byte(port: &mut dyn Port, byte: u8) -> Result<()> {
 /// exists.
 pub fn identify(port: &mut dyn Port) -> Result<Option<u8>> {
     send_byte(port, CMD_ID).inspect_err(|_| {
-        log::debug!("Could not send identification request.");
+        log::debug!(target: LOG_TARGET, "Could not send identification request.");
     })?;
     let mut id = [0u8];
     let got = read_blocking(port, &mut id, SERIAL_TIMEOUT);
     match got {
         Ok(1) => {
-            log::debug!("Identification response 0x{:02x}.", id[0]);
+            log::debug!(target: LOG_TARGET, "Identification response 0x{:02x}.", id[0]);
             Ok(Some(id[0]))
         }
         Ok(_) => {
-            log::debug!("Could not receive identification response.");
+            log::debug!(target: LOG_TARGET, "Could not receive identification response.");
             Ok(None)
         }
         Err(e) => {
-            log::debug!("Could not receive identification response.");
+            log::debug!(target: LOG_TARGET, "Could not receive identification response.");
             Err(e)
         }
     }

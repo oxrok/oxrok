@@ -65,6 +65,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = DRIVER;
+
 /// The driver's name in sigrok.
 pub const DRIVER: &str = "kern-ew-6200-2nm";
 const SERIALCOMM: &str = "1200/8n2";
@@ -144,7 +147,7 @@ impl Driver for KernScaleDriver {
         let (params, mut port) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{DRIVER}: {e}");
+                log::error!(target: LOG_TARGET, "{DRIVER}: {e}");
                 return Ok(Vec::new());
             }
         };
@@ -159,21 +162,21 @@ impl Driver for KernScaleDriver {
 
 /// Asks for continuous output, with what went wrong in words of its own.
 fn send_o1(port: &mut dyn Port) -> Result<()> {
-    log::trace!("Set O1 mode (continuous values, stable and unstable ones).");
+    log::trace!(target: LOG_TARGET, "Set O1 mode (continuous values, stable and unstable ones).");
     port.write(O1).map_err(|e| Error::device(format!("could not send O1: {e}")))
 }
 
 /// What a scan does on the open port.
 fn probe(port: &mut dyn Port, params: &Params, conn: &str, timeout: Duration) -> bool {
-    log::info!("Probing serial port {conn}.");
+    log::info!(target: LOG_TARGET, "Probing serial port {conn}.");
     if let Err(e) = send_o1(port) {
-        log::warn!("{conn}: {e}.");
+        log::warn!(target: LOG_TARGET, "{conn}: {e}.");
         return false;
     }
     if !detect(port, params, timeout) {
         return false;
     }
-    log::info!("Found device on port {conn}.");
+    log::info!(target: LOG_TARGET, "Found device on port {conn}.");
     true
 }
 
@@ -191,7 +194,7 @@ fn detect(port: &mut dyn Port, params: &Params, timeout: Duration) -> bool {
             Ok(0) => {}
             Ok(_) => buf.push(byte[0]),
             Err(e) => {
-                log::debug!("Scan read: {e}.");
+                log::debug!(target: LOG_TARGET, "Scan read: {e}.");
                 std::thread::sleep(byte_delay);
             }
         }
@@ -205,7 +208,7 @@ fn detect(port: &mut dyn Port, params: &Params, timeout: Duration) -> bool {
             break;
         }
     }
-    log::info!("Didn't find a valid packet (read {} bytes).", buf.len());
+    log::info!(target: LOG_TARGET, "Didn't find a valid packet (read {} bytes).", buf.len());
     false
 }
 
@@ -405,7 +408,7 @@ impl Device for KernScaleDevice {
         if self.captured
             && let Err(e) = port.purge()
         {
-            log::debug!("Flush: {e}.");
+            log::debug!(target: LOG_TARGET, "Flush: {e}.");
         }
         if let Err(e) = send_o1(port.as_mut()) {
             *self.port.lock().expect("port lock") = Some(port);
@@ -487,13 +490,13 @@ impl Capture {
         while !stop.load(Ordering::SeqCst) {
             let room = BUF_SIZE - buf.len();
             let n = port.read(&mut chunk[..room], READ_TIMEOUT).map_err(|e| {
-                log::error!("Serial port read error: {e}.");
+                log::error!(target: LOG_TARGET, "Serial port read error: {e}.");
                 e
             })?;
             buf.extend_from_slice(&chunk[..n]);
             if !refused && buf.windows(E01.len()).any(|w| w == E01) {
                 refused = true;
-                log::warn!("The scale answered E01 to O1.");
+                log::warn!(target: LOG_TARGET, "The scale answered E01 to O1.");
             }
             // handle_new_data: as many packets as there are.
             let before = samples;
@@ -506,10 +509,15 @@ impl Capture {
                         let packet = &buf[at..at + len];
                         let Some(reading) = protocol::parse(packet) else {
                             if warned {
-                                log::debug!("No reading in {}.", packet.escape_ascii());
+                                log::debug!(
+                                    target: LOG_TARGET,
+                                    "No reading in {}.",
+                                    packet.escape_ascii()
+                                );
                             } else {
                                 warned = true;
                                 log::warn!(
+                                    target: LOG_TARGET,
                                     "Dropped a packet whose digits are no number: {}.",
                                     packet.escape_ascii()
                                 );
@@ -547,7 +555,10 @@ impl Capture {
                     "It was told to send without being asked, so it is off, its cable is out, \
                      its line differs, or a power cycle took it back to another output mode."
                 };
-                log::error!("No usable packet from the scale for {seconds} s. {about}");
+                log::error!(
+                    target: LOG_TARGET,
+                    "No usable packet from the scale for {seconds} s. {about}"
+                );
                 let and = if refused { ", and it answered E01" } else { "" };
                 return Err(Error::device(format!(
                     "no usable packet from the scale for {seconds} s{and}"

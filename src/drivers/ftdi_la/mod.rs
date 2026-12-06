@@ -59,6 +59,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "ftdi-la";
+
 /// One chip the driver knows: `struct ftdi_chip_desc`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChipDesc {
@@ -189,6 +192,7 @@ impl Driver for FtdiLaDriver {
             }
             let Some(chip) = find_chip(info.vendor_id, info.product_id) else {
                 log::trace!(
+                    target: LOG_TARGET,
                     "Unsupported FTDI device 0x{:04x}:0x{:04x}.",
                     info.vendor_id,
                     info.product_id
@@ -198,7 +202,7 @@ impl Driver for FtdiLaDriver {
             let strings = match read_strings(&info) {
                 Ok(s) => s,
                 Err(e) => {
-                    log::error!("Failed to get the FTDI strings: {e}");
+                    log::error!(target: LOG_TARGET, "Failed to get the FTDI strings: {e}");
                     continue;
                 }
             };
@@ -223,7 +227,7 @@ fn read_strings(info: &UsbDeviceInfo) -> Result<Vec<String>> {
         match crate::usb::read_string_ascii(t.as_mut(), i) {
             Ok(s) => out.push(s),
             Err(e) => {
-                log::debug!("The device lacks a {what} descriptor ({e}).");
+                log::debug!(target: LOG_TARGET, "The device lacks a {what} descriptor ({e}).");
                 break;
             }
         }
@@ -257,7 +261,7 @@ impl FtdiLaDevice {
         transport: Option<Box<dyn Transport>>,
     ) -> Self {
         let (vendor, model, serial) = names(usb.product_id, strings);
-        log::debug!("Found an FTDI device: {model}.");
+        log::debug!(target: LOG_TARGET, "Found an FTDI device: {model}.");
         FtdiLaDevice {
             info: DeviceInfo {
                 driver: "ftdi-la",
@@ -308,7 +312,11 @@ impl FtdiLaDevice {
     fn send_samplerate(ctx: &mut Context, chip: &ChipDesc, samplerate: u64) -> Result<()> {
         ctx.set_baudrate(protocol::baud_rate(samplerate, chip.samplerate_div)).map(|_| ()).map_err(
             |e| {
-                log::error!("Failed to set baudrate ({samplerate}): {}.", e.message);
+                log::error!(
+                    target: LOG_TARGET,
+                    "Failed to set baudrate ({samplerate}): {}.",
+                    e.message
+                );
                 Error::from(e)
             },
         )
@@ -319,19 +327,19 @@ impl FtdiLaDevice {
 /// with every pin an input.
 fn set_up(t: Box<dyn Transport>) -> Result<Context> {
     let mut ctx = Context::open(t).map_err(|e| {
-        log::error!("Failed to open device {e}");
+        log::error!(target: LOG_TARGET, "Failed to open device {e}");
         Error::from(e)
     })?;
     ctx.tcioflush().map_err(|e| {
-        log::error!("Failed to purge FTDI RX/TX buffers {e}.");
+        log::error!(target: LOG_TARGET, "Failed to purge FTDI RX/TX buffers {e}.");
         Error::from(e)
     })?;
     ctx.set_bitmode(0, BitMode::Reset as u8).map_err(|e| {
-        log::error!("Failed to reset the FTDI chip bitmode {e}.");
+        log::error!(target: LOG_TARGET, "Failed to reset the FTDI chip bitmode {e}.");
         Error::from(e)
     })?;
     ctx.set_bitmode(0, BitMode::BitBang as u8).map_err(|e| {
-        log::error!("Failed to put FTDI chip into bitbang mode {e}.");
+        log::error!(target: LOG_TARGET, "Failed to put FTDI chip into bitbang mode {e}.");
         Error::from(e)
     })?;
     Ok(ctx)
@@ -459,7 +467,10 @@ impl Device for FtdiLaDevice {
         // dev_acquisition_start() (api.c:461) ignores what this
         // returns and reads anyway.
         if let Err(e) = ctx.set_bitmode(0, BitMode::BitBang as u8) {
-            log::debug!("Setting bit-bang mode again failed {e}; reading anyway.");
+            log::debug!(
+                target: LOG_TARGET,
+                "Setting bit-bang mode again failed {e}; reading anyway."
+            );
         }
         let limit = self.limit_samples;
         let slot = Arc::clone(&self.ctx);

@@ -18,6 +18,7 @@
 //! means nothing and its first sample is dropped: its second is the value the next
 //! chunk's repeats start from (`protocol.c`, `omega_rtm_cli_open`).
 
+use super::LOG_TARGET;
 use std::time::{Duration, Instant};
 
 /// The one rate: samples 5 ns apart.
@@ -54,19 +55,19 @@ pub fn parse_conn(conn: Option<&str>) -> Option<Conn> {
         return Some(Conn::default());
     };
     let Some(serno) = conn.strip_prefix("sn=") else {
-        log::error!("conn= must specify a serial number.");
+        log::error!(target: LOG_TARGET, "conn= must specify a serial number.");
         return None;
     };
     let mut serial = (!serno.is_empty()).then(|| serno.to_owned());
     if let Some(s) = &serial {
-        log::debug!("User specified serial number: {s}");
+        log::debug!(target: LOG_TARGET, "User specified serial number: {s}");
         if s.len() == 4 {
-            log::debug!("Adding 03 prefix to user specified serial number");
+            log::debug!(target: LOG_TARGET, "Adding 03 prefix to user specified serial number");
             serial = Some(format!("03{s}"));
         }
     }
     if serial.as_ref().is_some_and(|s| s.len() != 6 && s.len() != 8) {
-        log::error!("Serial number must be 03xxxx or A603xxxx");
+        log::error!(target: LOG_TARGET, "Serial number must be 03xxxx or A603xxxx");
         serial = None;
     }
     Some(Conn { serial, conn: Some(conn.to_owned()) })

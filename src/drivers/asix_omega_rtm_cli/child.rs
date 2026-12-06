@@ -18,6 +18,7 @@
 //! wrapper script and the program it runs), and always waits for it. A dropped
 //! [`Child`] does the same.
 
+use super::LOG_TARGET;
 use std::ffi::OsString;
 use std::io::{self, Read};
 use std::process::{ChildStdin, Command, ExitStatus, Stdio};
@@ -253,6 +254,7 @@ impl Child {
             return Ended::Exited(status.into());
         }
         log::warn!(
+            target: LOG_TARGET,
             "The vendor application was still running {} s after its pipes closed: killed.",
             CLOSE_GRACE.as_secs()
         );

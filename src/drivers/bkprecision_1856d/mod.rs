@@ -67,6 +67,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "bkprecision-1856d";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::FrequencyCounter];
 
@@ -437,27 +440,27 @@ impl Capture {
             Ok(n) => {
                 self.failed_writes = 0;
                 if n < 1 {
-                    log::error!("{complaint}");
+                    log::error!(target: LOG_TARGET, "{complaint}");
                 }
             }
             Err(e) => {
                 self.failed_writes += 1;
-                log::debug!("Write failed: {e}.");
-                log::error!("{complaint}");
+                log::debug!(target: LOG_TARGET, "Write failed: {e}.");
+                log::error!(target: LOG_TARGET, "{complaint}");
             }
         }
     }
 
     fn flush(&mut self) {
         if let Err(e) = self.port().purge() {
-            log::debug!("Flush failed: {e}.");
+            log::debug!(target: LOG_TARGET, "Flush failed: {e}.");
         }
     }
 
     /// `bkprecision_1856d_send_input_sel`.
     fn send_input(&mut self) {
         let input = self.settings.input();
-        log::trace!("selecting input {}", input.name());
+        log::trace!(target: LOG_TARGET, "selecting input {}", input.name());
         self.write(*input.command(), &format!("unable to send function {} command", input.name()));
         self.selected = input;
     }
@@ -465,14 +468,14 @@ impl Capture {
     /// `bkprecision_1856d_send_gate_time`: false when a stop came in the sleep.
     fn send_gate(&mut self) -> bool {
         let gate = &GATES[self.settings.gate()];
-        log::info!("{}", gate.info);
+        log::info!(target: LOG_TARGET, "{}", gate.info);
         self.write(*gate.command, "unable to send gate time command");
         self.wait(gate.sleep)
     }
 
     /// `bkprecision_1856d_request_data`.
     fn send_request(&mut self) {
-        log::trace!("requesting data");
+        log::trace!(target: LOG_TARGET, "requesting data");
         *self.settings.last_request.lock().expect("settings lock") = Some(Instant::now());
         self.write(*DATA_REQUEST, "unable to send request data command");
     }
@@ -544,7 +547,7 @@ impl Capture {
             }
             if self.failed_writes >= MAX_FAILED_WRITES {
                 let what = format!("{} commands could not go out", self.failed_writes);
-                log::error!("Acquisition failed: {what}.");
+                log::error!(target: LOG_TARGET, "Acquisition failed: {what}.");
                 return Err(Error::device(what));
             }
             // Whether time is up is asked ahead of a read and acted on after it, so an
@@ -559,7 +562,7 @@ impl Capture {
             let got = match self.port().read(&mut buffer[level..], wait) {
                 Ok(got) => got,
                 Err(e) => {
-                    log::debug!("Read failed: {e}.");
+                    log::debug!(target: LOG_TARGET, "Read failed: {e}.");
                     0
                 }
             };
@@ -576,7 +579,7 @@ impl Capture {
                 continue;
             }
             if silent {
-                log::error!("No usable answer from the device for {bound:?}.");
+                log::error!(target: LOG_TARGET, "No usable answer from the device for {bound:?}.");
                 return Err(Error::device(format!(
                     "no usable answer from the device for {bound:?}"
                 )));
@@ -600,7 +603,7 @@ impl Capture {
     fn answer(&mut self, buffer: &[u8; MSG_SIZE]) -> bool {
         match protocol::parse(buffer) {
             Frame::NoCr => {
-                log::error!("expected cr at end of message.");
+                log::error!(target: LOG_TARGET, "expected cr at end of message.");
                 self.flush();
                 let changed = self.input_changed();
                 self.send_input();
@@ -612,12 +615,12 @@ impl Capture {
                 self.send_request();
             }
             Frame::Empty => {
-                log::trace!("received an empty packet");
+                log::trace!(target: LOG_TARGET, "received an empty packet");
                 self.last_answer = Instant::now();
                 self.send_request();
             }
             Frame::NotFrequency => {
-                log::error!("not a frequency returned");
+                log::error!(target: LOG_TARGET, "not a frequency returned");
                 let changed = self.input_changed();
                 self.send_input();
                 if !self.send_gate() {

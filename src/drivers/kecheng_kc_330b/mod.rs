@@ -70,6 +70,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "kecheng-kc-330b";
+
 /// Answers in a row a live capture takes that fail or do not parse.
 pub const MAX_BAD_ANSWERS: u32 = 5;
 
@@ -99,13 +102,25 @@ fn identify(t: &mut dyn Transport) -> Result<String> {
     t.claim_interface(protocol::INTERFACE)?;
     let result = (|| {
         t.bulk_out(protocol::EP_OUT, &[protocol::IDENTIFY], protocol::OUT_TIMEOUT).inspect_err(
-            |e| log::debug!("Failed to send Identify command: {}", libusb_error_name(e)),
+            |e| {
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Failed to send Identify command: {}",
+                    libusb_error_name(e)
+                );
+            },
         )?;
         let answer = t
             .bulk_in(protocol::EP_IN, protocol::IDENTIFY_READ, protocol::ANSWER_TIMEOUT)
-            .inspect_err(|e| log::debug!("Failed to receive response: {}", libusb_error_name(e)))?;
+            .inspect_err(|e| {
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Failed to receive response: {}",
+                    libusb_error_name(e)
+                );
+            })?;
         protocol::parse_identify(&answer).ok_or_else(|| {
-            log::debug!("Invalid response to Identify command");
+            log::debug!(target: LOG_TARGET, "Invalid response to Identify command");
             Error::device("invalid response to Identify command")
         })
     })();
@@ -147,7 +162,7 @@ impl Driver for Kc330bDriver {
         let conn = match conn.as_deref().map(split_conn).transpose() {
             Ok(c) => c,
             Err(msg) => {
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Ok(Vec::new());
             }
         };
@@ -208,14 +223,26 @@ impl Shared {
 }
 
 fn configure(t: &mut dyn Transport, settings: &Settings) -> Result<()> {
-    log::debug!("Configuring device.");
-    t.bulk_out(protocol::EP_OUT, &settings.command(), protocol::OUT_TIMEOUT)
-        .inspect_err(|e| log::debug!("Failed to configure device: {}", libusb_error_name(e)))?;
+    log::debug!(target: LOG_TARGET, "Configuring device.");
+    t.bulk_out(protocol::EP_OUT, &settings.command(), protocol::OUT_TIMEOUT).inspect_err(|e| {
+        log::debug!(
+            target: LOG_TARGET,
+            "Failed to configure device: {}",
+            libusb_error_name(e)
+        );
+    })?;
     let answer = t.bulk_in(protocol::EP_IN, 1, protocol::CONFIGURE_TIMEOUT).inspect_err(|e| {
-        log::debug!("Failed to configure device (no ack): {}", libusb_error_name(e));
+        log::debug!(
+            target: LOG_TARGET,
+            "Failed to configure device (no ack): {}",
+            libusb_error_name(e)
+        );
     })?;
     if answer != [protocol::CONFIGURE | 0x80] {
-        log::debug!("Failed to configure device: invalid response {answer:02x?}");
+        log::debug!(
+            target: LOG_TARGET,
+            "Failed to configure device: invalid response {answer:02x?}"
+        );
         return Err(Error::device("invalid response to the configure command"));
     }
     Ok(())
@@ -223,27 +250,47 @@ fn configure(t: &mut dyn Transport, settings: &Settings) -> Result<()> {
 
 /// Whether the meter is activated.
 fn status(t: &mut dyn Transport) -> Result<bool> {
-    log::debug!("Getting device status.");
-    t.bulk_out(protocol::EP_OUT, &[protocol::STATUS], protocol::OUT_TIMEOUT)
-        .inspect_err(|e| log::debug!("Failed to get status: {}", libusb_error_name(e)))?;
-    let answer = t
-        .bulk_in(protocol::EP_IN, 1, protocol::ANSWER_TIMEOUT)
-        .inspect_err(|e| log::debug!("Failed to get status (no ack): {}", libusb_error_name(e)))?;
+    log::debug!(target: LOG_TARGET, "Getting device status.");
+    t.bulk_out(protocol::EP_OUT, &[protocol::STATUS], protocol::OUT_TIMEOUT).inspect_err(|e| {
+        log::debug!(
+            target: LOG_TARGET,
+            "Failed to get status: {}",
+            libusb_error_name(e)
+        );
+    })?;
+    let answer = t.bulk_in(protocol::EP_IN, 1, protocol::ANSWER_TIMEOUT).inspect_err(|e| {
+        log::debug!(
+            target: LOG_TARGET,
+            "Failed to get status (no ack): {}",
+            libusb_error_name(e)
+        );
+    })?;
     protocol::parse_status(&answer).ok_or_else(|| {
-        log::debug!("Failed to get status: invalid response {answer:02x?}");
+        log::debug!(target: LOG_TARGET, "Failed to get status: invalid response {answer:02x?}");
         Error::device("invalid response to the status command")
     })
 }
 
 fn log_info(t: &mut dyn Transport) -> Result<protocol::LogInfo> {
-    log::debug!("Getting logging info.");
-    t.bulk_out(protocol::EP_OUT, &[protocol::LOG_INFO], protocol::OUT_TIMEOUT)
-        .inspect_err(|e| log::debug!("Failed to get status: {}", libusb_error_name(e)))?;
-    let answer = t
-        .bulk_in(protocol::EP_IN, 9, protocol::ANSWER_TIMEOUT)
-        .inspect_err(|e| log::debug!("Failed to get status (no ack): {}", libusb_error_name(e)))?;
+    log::debug!(target: LOG_TARGET, "Getting logging info.");
+    t.bulk_out(protocol::EP_OUT, &[protocol::LOG_INFO], protocol::OUT_TIMEOUT).inspect_err(
+        |e| {
+            log::debug!(
+                target: LOG_TARGET,
+                "Failed to get status: {}",
+                libusb_error_name(e)
+            );
+        },
+    )?;
+    let answer = t.bulk_in(protocol::EP_IN, 9, protocol::ANSWER_TIMEOUT).inspect_err(|e| {
+        log::debug!(
+            target: LOG_TARGET,
+            "Failed to get status (no ack): {}",
+            libusb_error_name(e)
+        );
+    })?;
     protocol::parse_log_info(&answer).ok_or_else(|| {
-        log::debug!("Failed to get log info: invalid response {answer:02x?}");
+        log::debug!(target: LOG_TARGET, "Failed to get log info: invalid response {answer:02x?}");
         Error::device("invalid response to the log info command")
     })
 }
@@ -295,18 +342,22 @@ fn run_live(
                         return Ok(());
                     }
                 } else {
-                    log::debug!("Received invalid SPL packet.");
+                    log::debug!(target: LOG_TARGET, "Received invalid SPL packet.");
                     bad += 1;
                 }
             }
             Err(Error::Disconnected) => return Err(Error::Disconnected),
             Err(e) => {
-                log::debug!("Failed to read a level: {}", libusb_error_name(&e));
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Failed to read a level: {}",
+                    libusb_error_name(&e)
+                );
                 bad += 1;
             }
         }
         if bad >= MAX_BAD_ANSWERS {
-            log::error!("{bad} bad answers in a row: giving up.");
+            log::error!(target: LOG_TARGET, "{bad} bad answers in a row: giving up.");
             return Err(Error::device(format!("{bad} bad answers in a row")));
         }
         while sent.elapsed() <= interval {
@@ -319,7 +370,11 @@ fn run_live(
             return Ok(());
         }
         if let Err(e) = t.bulk_out(protocol::EP_OUT, &[protocol::LIVE], protocol::OUT_TIMEOUT) {
-            log::debug!("Failed to request new acquisition: {}", libusb_error_name(&e));
+            log::debug!(
+                target: LOG_TARGET,
+                "Failed to request new acquisition: {}",
+                libusb_error_name(&e)
+            );
             return Err(e);
         }
         sent = Instant::now();
@@ -345,18 +400,26 @@ fn run_log(
         ) {
             Ok(a) => a,
             Err(e) => {
-                log::error!("Failed to read the log: {}.", libusb_error_name(&e));
+                log::error!(
+                    target: LOG_TARGET,
+                    "Failed to read the log: {}.",
+                    libusb_error_name(&e)
+                );
                 return Err(e);
             }
         };
         let Some(levels) = protocol::parse_log_data(&answer) else {
-            log::debug!("Received invalid stored SPL packet.");
-            log::error!("Failed to read the log: an invalid answer.");
+            log::debug!(target: LOG_TARGET, "Received invalid stored SPL packet.");
+            log::error!(target: LOG_TARGET, "Failed to read the log: an invalid answer.");
             return Err(Error::device("failed to read the log: an invalid answer"));
         };
         let got = levels.len();
         if got != usize::from(want[3]) {
-            log::error!("Failed to read the log: {got} samples of {}.", want[3]);
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to read the log: {got} samples of {}.",
+                want[3]
+            );
             if got > 0 {
                 sink.send(analog(levels, flags));
             }
@@ -377,7 +440,11 @@ fn run_log(
         }
         let next = protocol::log_request(done, total);
         if let Err(e) = t.bulk_out(protocol::EP_OUT, &next, protocol::OUT_TIMEOUT) {
-            log::error!("Failed to request next chunk: {}.", libusb_error_name(&e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to request next chunk: {}.",
+                libusb_error_name(&e)
+            );
             return Err(e);
         }
     }
@@ -458,14 +525,18 @@ impl Kc330bDevice {
                 if !status(t.as_mut())? {
                     // The C's comment: it reads 30.0 until the button is
                     // pressed, so it goes on.
-                    log::error!("Device is inactive");
+                    log::error!(target: LOG_TARGET, "Device is inactive");
                 }
                 let flags = flags_of(shared.settings.slow, shared.settings.c_weight);
                 let interval =
                     Duration::from_millis(protocol::INTERVALS_MS[shared.settings.interval]);
                 t.bulk_out(protocol::EP_OUT, &[protocol::LIVE], protocol::OUT_TIMEOUT)
                     .inspect_err(|e| {
-                        log::debug!("Failed to start acquisition: {}", libusb_error_name(e));
+                        log::debug!(
+                            target: LOG_TARGET,
+                            "Failed to start acquisition: {}",
+                            libusb_error_name(e)
+                        );
                     })?;
                 Ok((Job::Live { interval, limit, sent: Instant::now(), flags }, Vec::new()))
             }
@@ -487,7 +558,11 @@ impl Kc330bDevice {
                     protocol::OUT_TIMEOUT,
                 )
                 .inspect_err(|e| {
-                    log::debug!("Failed to start acquisition: {}", libusb_error_name(e));
+                    log::debug!(
+                        target: LOG_TARGET,
+                        "Failed to start acquisition: {}",
+                        libusb_error_name(e)
+                    );
                 })?;
                 let meta =
                     vec![(Key::SampleInterval, Value::U64(protocol::INTERVALS_MS[info.interval]))];
@@ -621,10 +696,14 @@ impl Device for Kc330bDevice {
         let mut t = crate::usb::open(&info)?;
         // libusb_set_configuration() goes out whatever is active (api.c:164).
         t.force_configuration(protocol::CONFIGURATION).inspect_err(|e| {
-            log::error!("Failed to set configuration: {}.", libusb_error_name(e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to set configuration: {}.",
+                libusb_error_name(e)
+            );
         })?;
         t.claim_interface(protocol::INTERFACE).inspect_err(|e| {
-            log::error!("Failed to claim interface: {}.", libusb_error_name(e));
+            log::error!(target: LOG_TARGET, "Failed to claim interface: {}.", libusb_error_name(e));
         })?;
         shared.transport = Some(t);
         Ok(())

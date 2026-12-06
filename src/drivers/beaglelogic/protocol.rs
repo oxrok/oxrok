@@ -24,6 +24,7 @@
 //! answer, so a late one would pass for the next one's: [`Link`] connects again rather
 //! than take that.
 
+use super::LOG_TARGET;
 use crate::core::{Error, LogicData, Packet, Result, SoftTriggerLogic};
 use crate::serial::Port;
 use std::time::Duration;
@@ -464,10 +465,13 @@ impl Link {
     /// `beaglelogic_tcp_send_cmd`.
     pub fn send(&mut self, command: &str) -> Result<()> {
         if self.stale {
-            log::debug!("Connecting again: something may still come on the old connection.");
+            log::debug!(
+                target: LOG_TARGET,
+                "Connecting again: something may still come on the old connection."
+            );
             self.connect()?;
         }
-        log::trace!("Sending command: {command:?}.");
+        log::trace!(target: LOG_TARGET, "Sending command: {command:?}.");
         let line = format!("{command}\n");
         match self.port()?.write(line.as_bytes()) {
             Err(Error::Disconnected) => {
@@ -508,7 +512,11 @@ impl Link {
             }
             if let Some(end) = line.iter().position(|b| *b == b'\n') {
                 if end + 1 < line.len() {
-                    log::debug!("{} bytes came behind an answer.", line.len() - end - 1);
+                    log::debug!(
+                        target: LOG_TARGET,
+                        "{} bytes came behind an answer.",
+                        line.len() - end - 1
+                    );
                     self.stale = true;
                 }
                 line.truncate(end + 1);
@@ -527,7 +535,7 @@ impl Link {
             }
         }
         if heard.is_some_and(|at| at > times.late) {
-            log::error!("Timed out waiting for response.");
+            log::error!(target: LOG_TARGET, "Timed out waiting for response.");
             return Err(Error::Timeout);
         }
         Ok(strip_line(&line))
@@ -537,7 +545,7 @@ impl Link {
     pub fn ask(&mut self, command: &str) -> Result<String> {
         self.send(command)?;
         let answer = self.answer(command)?;
-        log::trace!("Got response: {answer:?}.");
+        log::trace!(target: LOG_TARGET, "Got response: {answer:?}.");
         Ok(answer)
     }
 
@@ -555,7 +563,10 @@ impl Link {
             // It may have got there, with its answer lost or late.
             Err(e) => {
                 if self.is_connected() {
-                    log::warn!("'{line}' got no answer in time, and may have taken effect.");
+                    log::warn!(
+                        target: LOG_TARGET,
+                        "'{line}' got no answer in time, and may have taken effect."
+                    );
                 }
                 return Err(e);
             }
@@ -594,14 +605,14 @@ impl Link {
                 Ok(0) => quiet += looked.elapsed().min(wait.saturating_mul(2)),
                 Ok(n) => drained += n,
                 Err(Error::Disconnected) => {
-                    log::trace!("Drained {drained} bytes of data.");
+                    log::trace!(target: LOG_TARGET, "Drained {drained} bytes of data.");
                     self.close();
                     return Ok(true);
                 }
                 Err(e) => return Err(e),
             }
         }
-        log::trace!("Drained {drained} bytes of data.");
+        log::trace!(target: LOG_TARGET, "Drained {drained} bytes of data.");
         Ok(false)
     }
 
