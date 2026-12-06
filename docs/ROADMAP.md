@@ -330,6 +330,12 @@ skills and `track.py` are in
   Windows build against `wgpu-hal`'s 0.62): a `cargo update` reverts
   it and the Windows package job fails again. Drop the edit when
   `wgpu`/`gpu-allocator`/`async-hid` agree on one `windows` version.
+  No pull request would catch the revert: `ui.yml` does not run on a
+  `Cargo.lock` change, and runs Windows only on push to main, which is
+  how the 0.61.3 resolution broke `UI check (windows-latest)` on main
+  twice (runs 47319458715, 47377240398). Run the UI tier on
+  `Cargo.lock` too, or check that `gpu-allocator` and `wgpu-hal` share
+  one `windows` in the oxrok tier.
 - `crates.yml` publishes both crates when a release is published,
   through trusted publishing, and has not run yet. Each crate needs the
   one-time setup in its crates.io settings (RELEASING.md) before the

@@ -438,6 +438,16 @@ struct Progress {
     quiet_since: Instant,
 }
 
+impl Progress {
+    /// A setting dropped the reading on its way: what has been quiet since was
+    /// the setting's wait, not the device, and the clock starts again.
+    fn restart_if_dropped(&mut self, link: &mut Link) {
+        if std::mem::take(&mut link.reading_dropped) {
+            self.quiet_since = Instant::now();
+        }
+    }
+}
+
 impl Capture {
     fn run(&self, sink: &PacketSink, stop: &AtomicBool) -> Result<()> {
         sink.send(Packet::header());
@@ -467,6 +477,9 @@ impl Capture {
     /// A byte, if one comes. False when nobody listens any more.
     fn pass(&self, sink: &PacketSink, progress: &mut Progress) -> Result<bool> {
         let mut link = self.link.lock().expect("link lock");
+        // A setting that came in ahead of this pass restarts the clock before
+        // the bound looks at it, or its wait would count as silence.
+        progress.restart_if_dropped(&mut link);
         let byte = match link.read_byte(POLL) {
             Ok(byte) => byte,
             Err(e) => {
@@ -499,9 +512,7 @@ impl Capture {
     /// The next `GETD` if it is time, as the end of `hcs_receive_data`.
     fn request(&self, progress: &mut Progress) -> Result<()> {
         let mut link = self.link.lock().expect("link lock");
-        if std::mem::take(&mut link.reading_dropped) {
-            progress.quiet_since = Instant::now();
-        }
+        progress.restart_if_dropped(&mut link);
         if link.reply_pending {
             if progress.sent_at.is_some_and(|at| at.elapsed() > protocol::REQ_TIMEOUT) {
                 link.reply_pending = false;
