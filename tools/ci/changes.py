@@ -87,6 +87,8 @@ IGNORED_FILES = {
     "tools/libsigrok-drivers.txt",
     # Builds the sigrok oracle, which CI does not run (no --oracle).
     "tools/oracle-build.sh",
+    # Records tests/fixtures/cli with sigrok-cli: CI does not run it.
+    "tools/cli-fixtures.sh",
     "tools/udev-diff.py",
     # The release workflow's gate and its tests, which the `check` job runs.
     "tools/ci/release.py",
@@ -525,7 +527,9 @@ def classify(
                 uses += "; python"
             sel.note(path, f"shared module {parts[1]}: {uses}")
         elif path.startswith("tests/"):
-            if path.startswith("tests/decoder_") or path.startswith("tests/support/"):
+            if path.startswith("tests/cli/") and len(parts) == 3:
+                sel.note(path, "software case golden: the cli job")
+            elif path.startswith("tests/decoder_") or path.startswith("tests/support/"):
                 sel.python = True
                 sel.note(path, "decoder tests: python")
             elif path.startswith("tests/fixtures/"):

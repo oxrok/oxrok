@@ -70,8 +70,12 @@ replay fixture so it is tested without the hardware, and an entry in
 Outputs are compared with sigrok-cli byte for byte after the header
 line. When adding an output or changing one, capture the reference with
 sigrok-cli and put it in the test next to the command that produced it.
-`tools/diffcli.sh --oracle` runs the documented flows through both tools,
-with `--hw` for the attached hardware.
+`sh tools/diffcli.sh --software` runs the documented flows (the demo
+driver, the formats, the decoders) through oxrok against the goldens in
+`tests/cli`, on any OS and in CI; `EMU_BLESS=1` re-records them. A
+golden is checked against sigrok-cli with `--oracle --software`, which
+runs both tools and holds oxrok to each; `--oracle --hw` adds the attached
+hardware.
 
 A change to a driver is checked with `sh tools/diffcli.sh --emu-model
 MODEL`, which runs oxrok alone against the model's committed goldens on

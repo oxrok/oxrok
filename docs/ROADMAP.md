@@ -24,22 +24,16 @@ the detail, and leaves this list when they are gone.
    time for every driver on a queue nobody reads (`NOT_BOUNDED` in
    `tests/close_unread_queue.rs` is empty), and when the CLI closes its
    device on every exit.
-2. The software cases of `diffcli.sh` checked by default again (#136;
-   the last entry of [Harness and CI](#harness-and-ci)): the demo
-   driver, the formats and the decoders on the command line have had no
-   check outside `--oracle` since the goldens replaced the oracle. Done
-   when each has a golden or a `cargo test` that covers it, and CI runs
-   them.
-3. An emulator tier that gates a merge ([Harness and CI](#harness-and-ci):
+2. An emulator tier that gates a merge ([Harness and CI](#harness-and-ci):
    the vusb `CMD_UNLINK` race's fix in vusb, then the `vhci-hcd` skip).
    Done when an emulator run that was selected and failed, or did not
    happen, blocks the pull request, and the race no longer makes that a
    coin toss (the harness runs a case it hit again: RETRY lines).
-4. A stable 0.3.0, the first release that is not a pre-release to go
+3. A stable 0.3.0, the first release that is not a pre-release to go
    through the rewritten workflow
    ([Packaging and release](#packaging-and-release)), with the two
    breaking changes under [Structure](#structure) in it (#138).
-5. A way in for hardware reports (the head of
+4. A way in for hardware reports (the head of
    [Open verification](#open-verification)): 81 of the 91 entries of
    `docs/drivers.toml` have met only the emulator, 6 a real device. Done
    when a user with a device can file a report that has what a
@@ -48,13 +42,11 @@ the detail, and leaves this list when they are gone.
 ## 0.3.0 stable blockers
 
 What a stable 0.3.0 does not ship without: the open issues of the
-`0.3.0` milestone, #134, #135, #136 and #138. Everything else on this
+`0.3.0` milestone, #134, #135 and #138. Everything else on this
 page can follow it.
 
 - Item 1 of [Next](#next) (#134): a capture whose close can hang is not
   stable.
-- Item 2 of [Next](#next) (#136), at least for the demo driver and the
-  outputs: the part of the command line every user meets.
 - A decision on the breaking changes under [Structure](#structure) (#138:
   the `Device` trait's channel defaults, the typed failure kind): in before
   0.3.0 is stable, or kept for 0.4.
@@ -839,13 +831,21 @@ The models are plain Rust with no I/O for this reason; see
   `tests/emu` (it holds today). The README's Status paragraph counts
   the driver modules and ids by hand (91 and 197 on 2026-12-06), and
   nothing checks them: generate the numbers, test them or drop them.
-- The software cases in `diffcli.sh` (`case_`, about 70 lines: the demo
-  driver, input and output modules, the `.sr`/`.vcd` round trips, the
-  decoders, 9 of them only with the python feature) compare oxrok with
-  sigrok-cli live and have no goldens, so they now run only under
-  `--oracle` and nothing checks them by default. Give them goldens (a
-  `tests/cli/` directory compared like the emulator's), or confirm that
-  `cargo test` covers each, then run them in the default mode and in CI.
+- `diffcli.sh`'s `strip_header` runs `grep -v` over the output, which
+  stops at binary data: GNU grep writes nothing (and "binary file
+  matches" on stderr), BSD grep a line of its own. So the `--digest`
+  of the emulator's `-O binary` cases (`yokogawa-dlm`, `sysclk-sla5032`,
+  `ipdbg-la`, `dreamsourcelab-dslogic`, `asix-omega-rtm-cli`) is the
+  digest of nothing. `grep -a` under `LC_ALL=C` fixes it; their goldens
+  then need re-recording on Linux. The software case `demo binary`
+  keeps its header to go around it.
+- The software cases (`tests/cli`) compare only what each case's flags
+  keep: a case that runs oxrok on a missing input file and prints
+  nothing holds an empty golden as well as a real one, and the exit
+  status is not compared. Keep the status in the golden (both tools
+  agree on it for the cases there are, to be checked under `--oracle`);
+  an empty output alone proves nothing, as `demo null` prints nothing
+  by right.
 
 ### Test machines
 
