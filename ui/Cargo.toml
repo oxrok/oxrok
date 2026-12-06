@@ -38,13 +38,13 @@ serde_json = "1"
 fuzzy-matcher = "0.3"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 thiserror = "2"
-parking_lot = "0.12"
+parking_lot = "0.13"
 crossbeam-channel = "0.5"
 tar = { version = "0.4", default-features = false }
 zstd = { version = "0.14", default-features = false }
-egui = "0.37"
-eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "accesskit", "persistence", "clipboard", "links"] }
-rfd = "0.17"
+egui = "0.38"
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "wgpu", "accesskit", "persistence", "clipboard", "links"] }
+rfd = "0.18"
 dirs = "7"
 pollster = "1"
 log = { version = "0.4", features = ["std"] }
@@ -59,14 +59,14 @@ serialport = { version = "4", default-features = false }
 # Cmd+Q must reach the app, not winit's default macOS menu.
 [target.'cfg(target_os = "macos")'.dependencies]
 winit = "0.30"
-muda = { version = "0.21", optional = true, default-features = false }
+muda = { version = "0.22", optional = true, default-features = false }
 objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSWindow"] }
 objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std"] }
 
 [dev-dependencies]
-egui_kittest = { version = "0.37", features = ["snapshot", "wgpu", "eframe"] }
+egui_kittest = { version = "0.38", features = ["snapshot", "wgpu", "eframe"] }
 tempfile = "3"
-rand = "0.9"
+rand = "0.10"
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
