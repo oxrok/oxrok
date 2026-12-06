@@ -1,0 +1,185 @@
+{{ define "main" }}
+{{ $m := hugo.Data.decoders.meta }}
+{{ $decs := hugo.Data.decoders.decoders }}
+{{ $cls := dict "parity" "hw" "exception" "standin" "native" "emu" "python" "replay" }}
+  <h1>{{ .Title }}</h1>
+  <p>{{ T "dec_intro" (dict "native" $m.native "total" $m.total "ref" $m.reference) | safeHTML }}</p>
+
+  <div class="strip">
+    <div class="stat"><b>{{ $m.native }}</b><span>{{ T "dec_stat_native" (dict "total" $m.total "ref" $m.reference) }}</span></div>
+    <div class="stat"><b>{{ $m.parity }}</b><span>{{ T "dec_stat_parity" }}</span></div>
+    <div class="stat"><b>{{ $m.logic }}</b><span>{{ T "dec_stat_logic" }}</span></div>
+    <div class="stat"><b>{{ $m.stacked }}</b><span>{{ T "dec_stat_stacked" }}</span></div>
+  </div>
+
+  <h2>{{ T "dec_backends_h" }}</h2>
+  <p>{{ T "dec_backends_p" }}</p>
+  <div class="cols">
+    <div>
+      <h3>{{ T "dec_native_h" }}</h3>
+      <p>{{ T "dec_native_p" | safeHTML }}</p>
+    </div>
+    <div>
+      <h3>{{ T "dec_rustpython_h" }}</h3>
+      <p>{{ T "dec_rustpython_p" | safeHTML }}</p>
+    </div>
+    <div>
+      <h3>{{ T "dec_cpython_h" }}</h3>
+      <p>{{ T "dec_cpython_p" | safeHTML }}</p>
+    </div>
+  </div>
+
+  <table class="backends">
+    <thead>
+      <tr>
+        <th></th>
+        <th>{{ T "dec_native_h" }}</th>
+        <th>{{ T "dec_rustpython_h" }}</th>
+        <th>{{ T "dec_cpython_h" }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th>{{ T "dec_row_build" }}</th>
+        <td>{{ T "dec_build_native" }}</td>
+        <td><code>--features rustpython</code><br>{{ T "dec_build_rustpython_note" }}</td>
+        <td><code>--features python</code></td>
+      </tr>
+      <tr>
+        <th>{{ T "dec_row_runs" }}</th>
+        <td>{{ T "dec_runs_native" }}</td>
+        <td colspan="2">{{ T "dec_runs_python" | safeHTML }}</td>
+      </tr>
+      <tr>
+        <th>{{ T "dec_row_needs" }}</th>
+        <td>{{ T "dec_needs_native" }}</td>
+        <td>{{ T "dec_needs_rustpython" | safeHTML }}</td>
+        <td>{{ T "dec_needs_cpython" | safeHTML }}</td>
+      </tr>
+      <tr>
+        <th>{{ T "dec_row_for" }}</th>
+        <td>{{ T "dec_for_native" }}</td>
+        <td>{{ T "dec_for_rustpython" }}</td>
+        <td>{{ T "dec_for_cpython" }}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>{{ T "dec_choose_h" }}</h3>
+  <p>{{ T "dec_choose_p" | safeHTML }}</p>
+  {{ $install := printf "<a href=\"%s\">%s</a>" (relLangURL "install/") (T "dec_install_link") }}
+  <p>{{ replace (T "dec_install_p") "{link}" $install | safeHTML }}</p>
+
+  <h2>{{ T "dec_checked_h" }}</h2>
+  {{ $docs := printf "<a href=\"%s\">%s</a>" (relURL "docs/decoders/") (T "dec_docs_link") }}
+  <p>{{ replace (T "dec_checked_p") "{link}" $docs | safeHTML }}</p>
+
+  <h2 id="examples">{{ T "dec_examples_h" }}</h2>
+  <p>{{ T "dec_examples_p" }}</p>
+  {{ range hugo.Data.decoders.examples }}
+  <h3>{{ T (printf "dec_ex_%s_h" .key) }}</h3>
+  <p>{{ T (printf "dec_ex_%s_p" .key) | safeHTML }}</p>
+  {{ partial "decoder-example.html" (dict "ex" . "ctx" $) }}
+  {{ end }}
+
+  <h2 id="all">{{ T "dec_all_h" }}</h2>
+  <form class="filters" action="{{ "decoders/" | relLangURL }}" method="get">
+    <input type="search" id="q" name="q" placeholder="{{ T "dec_search_placeholder" }}" aria-label="{{ T "dec_search_aria" }}">
+    <select id="input" name="input" aria-label="{{ T "dec_input_aria" }}">
+      <option value="">{{ T "dec_all_inputs" }}</option>
+      <option value="logic">{{ T "dec_input_logic" }}</option>
+      <option value="stacked">{{ T "dec_input_stacked" }}</option>
+    </select>
+    <select id="tag" name="tag" aria-label="{{ T "dec_tag_aria" }}">
+      <option value="">{{ T "dec_all_tags" }}</option>
+      {{ range $m.tags }}<option value="{{ . }}">{{ . }}</option>
+      {{ end }}
+    </select>
+    <button type="button" class="clear" id="clear" style="display:none">{{ T "devices_clear" }}</button>
+  </form>
+  <p class="count" id="count" aria-live="polite"></p>
+
+  <table class="devtable dectable">
+    <thead>
+      <tr>
+        <th>{{ T "col_decoder" }}</th>
+        <th>{{ T "col_input" }}</th>
+        <th>{{ T "col_tags" }}</th>
+        <th>{{ T "col_status" }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr id="none" style="display:none"><td colspan="4">{{ T "dec_none" }}</td></tr>
+      {{ range $decs }}
+      <tr data-kind="{{ .kind }}" data-tags="|{{ delimit .tags "|" }}|"
+          data-search="{{ .id }} {{ .name }} {{ .longname }} {{ .desc }}">
+        <td data-label="{{ T "col_decoder" }}"><a href="{{ printf "decoders/%s/" .id | relLangURL }}">{{ .name }}</a><br>
+          <span class="id">{{ .id }}</span></td>
+        <td data-label="{{ T "col_input" }}"><code>{{ .input }}</code></td>
+        <td data-label="{{ T "col_tags" }}" class="models">{{ delimit .tags ", " }}</td>
+        <td data-label="{{ T "col_status" }}"><span class="badge {{ index $cls .status }}">{{ T (printf "dec_status_%s" .status) }}</span></td>
+      </tr>
+      {{ end }}
+    </tbody>
+  </table>
+
+  <table>
+    <tr>
+      <th>{{ T "col_status" }}</th>
+      <th>{{ T "status_meaning_h" }}</th>
+    </tr>
+    <tr><td><span class="badge hw">{{ T "dec_status_parity" }}</span></td><td>{{ T "dec_status_parity_meaning" }}</td></tr>
+    <tr><td><span class="badge standin">{{ T "dec_status_exception" }}</span></td><td>{{ T "dec_status_exception_meaning" }}</td></tr>
+    <tr><td><span class="badge emu">{{ T "dec_status_native" }}</span></td><td>{{ T "dec_status_native_meaning" }}</td></tr>
+    <tr><td><span class="badge replay">{{ T "dec_status_python" }}</span></td><td>{{ T "dec_status_python_meaning" }}</td></tr>
+  </table>
+
+  <script>
+    (function () {
+      var q = document.getElementById("q");
+      var input = document.getElementById("input");
+      var tag = document.getElementById("tag");
+      var clear = document.getElementById("clear");
+      var count = document.getElementById("count");
+      var none = document.getElementById("none");
+      var rows = Array.from(document.querySelectorAll(".dectable tbody tr[data-kind]"));
+
+      var shownTpl = {{ T "dec_count_shown" | jsonify | safeJS }};
+      var totalTpl = {{ T "dec_count_total" | jsonify | safeJS }};
+
+      var params = new URLSearchParams(location.search);
+      if (params.get("q")) q.value = params.get("q");
+      if (params.get("input")) input.value = params.get("input");
+      if (params.get("tag")) tag.value = params.get("tag");
+
+      function apply() {
+        var needle = q.value.trim().toLowerCase();
+        var shown = 0;
+        rows.forEach(function (r) {
+          var ok = true;
+          if (needle && r.dataset.search.toLowerCase().indexOf(needle) === -1) ok = false;
+          if (input.value && r.dataset.kind !== input.value) ok = false;
+          if (tag.value && r.dataset.tags.indexOf("|" + tag.value + "|") === -1) ok = false;
+          r.style.display = ok ? "" : "none";
+          if (ok) shown++;
+        });
+        none.style.display = shown ? "none" : "";
+        var filtered = q.value || input.value || tag.value;
+        clear.style.display = filtered ? "" : "none";
+        count.textContent = filtered
+          ? shownTpl.replace("{shown}", shown).replace("{total}", rows.length)
+          : totalTpl.replace("{total}", rows.length);
+      }
+      [q, input, tag].forEach(function (el) {
+        el.addEventListener("input", apply);
+      });
+      clear.addEventListener("click", function () {
+        q.value = ""; input.value = ""; tag.value = "";
+        history.replaceState(null, "", location.pathname);
+        apply();
+        q.focus();
+      });
+      apply();
+    })();
+  </script>
+{{ end }}

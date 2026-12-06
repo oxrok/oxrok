@@ -1,0 +1,36 @@
+{
+  "ui": {
+    "version": "0.3.0-alpha.8",
+    "source": "../oxrok/ui/docs/screenshots",
+    "files": {
+      "analyzers.png": {
+        "sha256": "6c7846bf9d7cc3740c1f2a72460bd9c81f3e40b10215263a57dc668acea061bb",
+        "size": 327880
+      },
+      "capture-light.png": {
+        "sha256": "66d209fcbacad5c3ad5fe84cac919808ed55d9850c68059782351d9ef7d344af",
+        "size": 243756
+      },
+      "capture.png": {
+        "sha256": "544fd3d3bd2cea43042ea26cf78dd92884ccbb338e486f4fe3fda13d60bef446",
+        "size": 234340
+      },
+      "markers.png": {
+        "sha256": "d7277d8e3a82f8e69a856e59b0eaf06d02caa3fe4e2a813658ba208b3ba2bb04",
+        "size": 217598
+      },
+      "row-menu.png": {
+        "sha256": "72b49a688adfcbc90eb15c94d6b4e56bd8bb84da7566722ca2ad369768ec6ff8",
+        "size": 298353
+      },
+      "start-screen.png": {
+        "sha256": "9a1ea84129b84e9fb38359d20478ce45ffce7cd8d761a28c7364a5357b6ace4e",
+        "size": 179409
+      },
+      "zoom-tool.png": {
+        "sha256": "472c4f889fc6884815f175722a4aa605ce4b4c185d6cb0423ace1f44937fc486",
+        "size": 282881
+      }
+    }
+  }
+}

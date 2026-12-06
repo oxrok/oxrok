@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="{{ .Site.Language.Lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ if not .IsHome }}{{ .Title }} · {{ end }}oxrok</title>
+  <meta name="description" content="{{ .Description | default .Site.Params.description }}">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fbfbf9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101216" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="{{ .Permalink }}">
+  <meta property="og:title" content="{{ if not .IsHome }}{{ .Title }} · {{ end }}oxrok">
+  <meta property="og:description" content="{{ .Description | default .Site.Params.description }}">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="{{ .Permalink }}">
+  <meta property="og:image" content="{{ "logo/avatar.png" | absURL }}">
+  {{ range .AllTranslations }}<link rel="alternate" hreflang="{{ .Language.Locale }}" href="{{ .Permalink }}">
+  {{ end }}<link rel="alternate" hreflang="x-default" href="{{ hugo.Sites.Default.Home.Permalink }}">
+  <link rel="icon" href="{{ "logo/mark.svg" | relURL }}">
+  <link rel="stylesheet" href="{{ "css/site.css" | relURL }}">
+  <link rel="stylesheet" href="/pagefind/pagefind-component-ui.css">
+  <link rel="alternate" type="application/rss+xml" title="oxrok" href="{{ "index.xml" | relLangURL }}">
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="{{ "/" | relLangURL }}">
+      <img src="{{ "logo/lockup.svg" | relURL }}" alt="oxrok" width="132" height="47">
+    </a>
+    {{ $p := .RelPermalink }}
+    <nav aria-label="{{ T "aria_site" }}">
+      <a href="{{ "devices/" | relLangURL }}"{{ if hasPrefix $p (relLangURL "devices/") }} aria-current="page"{{ end }}>{{ T "nav_devices" }}</a>
+      <a href="{{ "decoders/" | relLangURL }}"{{ if hasPrefix $p (relLangURL "decoders/") }} aria-current="page"{{ end }}>{{ T "nav_decoders" }}</a>
+      <a href="{{ "start/" | relLangURL }}"{{ if hasPrefix $p (relLangURL "start/") }} aria-current="page"{{ end }}>{{ T "nav_start" }}</a>
+      <a href="{{ "testing/" | relLangURL }}"{{ if hasPrefix $p (relLangURL "testing/") }} aria-current="page"{{ end }}>{{ T "nav_testing" }}</a>
+      <a href="{{ "docs/" | relLangURL }}"{{ if hasPrefix $p (relLangURL "docs/") }} aria-current="page"{{ end }}>{{ T "nav_docs" }}</a>
+      <a href="{{ "blog/" | relLangURL }}"{{ if hasPrefix $p (relLangURL "blog/") }} aria-current="page"{{ end }}>{{ T "nav_blog" }}</a>
+      <a href="{{ "changelog/" | relLangURL }}"{{ if hasPrefix $p (relLangURL "changelog/") }} aria-current="page"{{ end }}>{{ T "nav_changelog" }}</a>
+      <a class="gh" href="{{ .Site.Params.repo }}" rel="noopener">{{ T "nav_github" }}</a>
+      <span id="pagefind"></span>
+    </nav>
+    {{- if gt (len .AllTranslations) 1 }}
+    <nav class="langs" aria-label="{{ T "aria_language" }}">
+      {{- range .AllTranslations }}
+      <a href="{{ .RelPermalink }}"{{ if eq .Lang $.Lang }} aria-current="true"{{ end }}>{{ .Language.Label }}</a>
+      {{- end }}
+    </nav>
+    {{- end }}
+  </div>
+</header>
+<main class="wrap" id="main">
+  {{ block "main" . }}{{ end }}
+</main>
+<footer class="site">
+  <div class="wrap">
+    <p>
+      <a href="{{ .Site.Params.repo }}">{{ T "nav_github" }}</a>
+      · <a href="{{ .Site.Params.website_repo }}">{{ T "footer_this_site" }}</a>
+      · <a href="{{ .Site.Params.repo }}/blob/main/docs/DEVICES.md">{{ T "footer_device_docs" }}</a>
+      · <a href="{{ .Site.Params.repo }}/blob/main/docs/ROADMAP.md">{{ T "footer_roadmap" }}</a>
+      · <a href="{{ "ui/" | relLangURL }}">{{ T "footer_ui" }}</a>
+      · <a href="{{ "index.xml" | relLangURL }}">{{ T "footer_rss" }}</a>
+    </p>
+    <p class="fine">GPL-3.0-or-later · {{ T "footer_llm_disclosure" }}</p>
+  </div>
+</footer>
+<script src="/pagefind/pagefind-component-ui.js" charset="utf-8" defer></script>
+<script>
+  window.addEventListener("DOMContentLoaded", function () {
+    new PagefindUI({ element: "#pagefind", showSubFields: true });
+  });
+</script>
+<script>
+  // Copy buttons on terminal blocks and connect lines.
+  var COPY = {{ T "copy" | jsonify | safeJS }};
+  var COPIED = {{ T "copied" | jsonify | safeJS }};
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button.copy");
+    if (!b) return;
+    var host = b.closest(".term") || b.closest(".connbox");
+    if (!host) return;
+    var src = host.querySelector("pre, .conn");
+    if (!src) return;
+    var copy = src.cloneNode(true);
+    copy.querySelectorAll(".prompt").forEach(function (el) { el.remove(); });
+    var cmds = copy.querySelectorAll(".cmd");
+    var text = cmds.length
+      ? Array.prototype.map.call(cmds, function (el) { return el.textContent.trim(); }).join("\n")
+      : copy.innerText.trim();
+    var done = function () {
+      b.textContent = COPIED;
+      b.classList.add("done");
+      setTimeout(function () {
+        b.textContent = COPY;
+        b.classList.remove("done");
+      }, 1400);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () {});
+    } else {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); done(); } catch (err) {}
+      document.body.removeChild(ta);
+    }
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,530 @@
+# Simplified Chinese (zh-Hans). Same keys as i18n/en.toml.
+
+[nav_devices]
+other = "设备"
+[nav_start]
+other = "开始使用"
+[nav_testing]
+other = "测试"
+[nav_docs]
+other = "文档"
+[nav_blog]
+other = "博客"
+[nav_changelog]
+other = "更新日志"
+[nav_github]
+other = "GitHub"
+
+[footer_this_site]
+other = "本站"
+[footer_device_docs]
+other = "设备文档"
+[footer_roadmap]
+other = "路线图"
+[footer_ui]
+other = "UI"
+[footer_rss]
+other = "RSS"
+[footer_llm_disclosure]
+other = "由大语言模型撰写，人工指导"
+
+[aria_site]
+other = "站点"
+[aria_language]
+other = "语言"
+
+[copy]
+other = "复制"
+[copied]
+other = "已复制"
+
+[home_h1]
+other = "用 Rust 实现的 sigrok 技术栈"
+[home_lede]
+other = "用于逻辑分析仪、示波器和万用表的库、驱动和命令行工具。只需 <code>cargo</code> 即可构建，不链接任何 C 语言的 sigrok 库，并沿用 sigrok-cli 的参数、文件格式、驱动 id 和协议解码器 id。"
+[home_tag]
+other = "{{ . }} 个驱动已在真实硬件上验证"
+[home_cta_start]
+other = "开始使用"
+[home_cta_devices]
+other = "查找你的设备"
+[home_cta_ui]
+other = "自带图形界面"
+
+[home_find_h]
+other = "查找你的设备"
+
+[home_col1_h]
+other = "与 sigrok 接口一致"
+[home_col1_p]
+other = "沿用 sigrok-cli 的参数、文件格式、驱动和协议解码器 id。libsigrokdecode 的 Python 协议解码器无需修改即可运行，既可在内置的 RustPython 解释器上，也可在系统的 CPython 上。"
+[home_col2_h]
+other = "单个二进制"
+[home_col2_p]
+other = "不依赖 C 库。为 Linux、macOS 和 Windows 提供静态构建，协议解码器随二进制一起提供。"
+[home_col3_h]
+other = "对照 C 实现进行测试"
+[home_col3_p]
+other = "每个驱动都会在一个内核无法与真实硬件区分的设备模型上，与 libsigrok 进行对比。{link}。"
+[home_col3_link]
+other = "方法"
+
+[home_ui_h]
+other = "图形界面"
+[home_ui_alt]
+other = "oxrok-ui 的采集视图：波形与解码后的协议"
+[home_ui_link]
+other = "oxrok-ui"
+[home_ui_p]
+other = "{link} 是 oxrok 的采集、显示、测量和解码界面，基于 egui 用 Rust 编写。它可以在内置的模拟设备上运行，因此你无需硬件即可试用。"
+
+[home_stat_drivers]
+other = "libsigrok 的 {{ . }} 个驱动中"
+[home_stat_cases]
+other = "个仿真用例"
+[home_stat_hardware]
+other = "在真实硬件上"
+[numbers]
+other = "{{ .total }} 个驱动中已移植 {{ .ported }} 个，{{ .cases }} 个仿真用例，{{ .hardware }} 个在真实硬件上运行"
+[home_all_drivers]
+other = "全部驱动 →"
+
+[home_search_placeholder]
+other = "搜索设备与型号，如 UT61E"
+[home_search_aria]
+other = "搜索设备"
+[home_search_try]
+other = "试试："
+
+[home_written_h]
+other = "它是如何写成的"
+[home_written_p1]
+other = "oxrok 是把 sigrok 的 C 与 Python 代码翻译为 Rust 的成果，由大语言模型完成，并由人工主导工作：选择要移植什么、审查结构和协议处理、连接测试台硬件并运行对比。阅读代码时请牢记这一点，并可查阅{link}来了解每个驱动经过哪些验证。"
+[home_written_link]
+other = "驱动表"
+[home_written_p2]
+other = "来了解每个驱动经过哪些验证。"
+
+[home_tested_h]
+other = "它是如何测试的"
+[home_tested_p]
+other = "这些驱动中的大多数硬件我们并不拥有，因此我们让内核以为我们拥有它们：每个驱动都是一个 Rust 模型，通过 USB/IP（<code>vhci-hcd</code>）挂载，在内核看来就是一个真实的 USB 设备。真实的 sigrok-cli 和 oxrok 随后不加修改地对同一设备运行，每一次传输都被记录并对比。这些模型被刻意设计为会出错——停止响应、拔插、延迟回复、错误帧。{link}。"
+[home_tested_link]
+other = "完整的方法及其局限"
+
+[home_vusb_p1]
+other = "这些模型运行在{link}之上——这是一个虚拟 USB 库，它把一个纯 Rust 代码构成的设备放到了总线上。"
+[home_vusb_link]
+other = "vusb"
+[home_vusb_p2]
+other = "之上——这是一个虚拟 USB 库，它把一个纯 Rust 代码构成的设备放到了总线上。"
+
+[emu_aria]
+other = "oxrok-emu，一个用 Rust 编写的设备模型，通过 USB/IP 挂载到 Linux 内核；sigrok-cli 和 oxrok 都通过 USB 总线对它运行，并对两者的每一次传输进行对比。"
+[emu_oxrokemu]
+other = "oxrok-emu"
+[emu_model]
+other = "Rust 设备模型"
+[emu_pedantic]
+other = "严格检查"
+[emu_fault]
+other = "故障注入"
+[emu_tlog]
+other = "传输日志"
+[emu_kernel]
+other = "Linux 内核"
+[emu_vhci]
+other = "vhci-hcd"
+[emu_vhost]
+other = "（虚拟主机控制器）"
+[emu_usbcore]
+other = "usbcore · usbhid"
+[emu_sigrok]
+other = "sigrok-cli"
+[emu_oracle]
+other = "通过 libusb 的基准"
+[emu_oxrok]
+other = "oxrok"
+[emu_port]
+other = "通过 nusb 的移植版"
+[emu_usbip]
+other = "基于 TCP 的 USB/IP"
+[emu_usbbus]
+other = "USB 总线"
+
+[devices_intro]
+other = "我能信任它到什么程度？驱动的<strong>状态</strong>说明了它是如何被验证的，从最强到最弱。大多数驱动从未接触过它们的设备；{link}说明了每种状态能证明什么、不能证明什么。"
+[devices_intro_link]
+other = "测试页"
+[devices_intro_p2]
+other = "说明了每种状态能证明什么、不能证明什么。"
+
+[devices_search_placeholder]
+other = "搜索名称和型号"
+[devices_search_aria]
+other = "搜索设备"
+[devices_kind_aria]
+other = "按类型筛选"
+[devices_status_aria]
+other = "按状态筛选"
+[devices_conn_aria]
+other = "按连接方式筛选"
+[devices_all_kinds]
+other = "全部类型"
+[devices_all_statuses]
+other = "全部状态"
+[devices_all_conns]
+other = "全部连接方式"
+[devices_clear]
+other = "清除"
+
+[col_device]
+other = "设备"
+[col_kind]
+other = "类型"
+[col_connection]
+other = "连接"
+[col_status]
+other = "状态"
+[col_cases]
+other = "用例"
+
+[devices_none]
+other = "没有驱动符合这些筛选条件。"
+
+[status_meaning_h]
+other = "含义"
+
+[status_hardware]
+other = "硬件"
+[status_stand-in]
+other = "替身"
+[status_emulated]
+other = "仿真"
+[status_software]
+other = "软件"
+[status_replay]
+other = "回放"
+[status_not-ported]
+other = "未移植"
+
+[status_hardware_meaning]
+other = "由我们在真实设备上运行"
+[status_standin_meaning]
+other = "在充当该设备的微控制器上、通过真实总线运行"
+[status_emulated_meaning]
+other = "在仿真设备上与 libsigrok 对比；从未在真实硬件上运行"
+[status_software_meaning]
+other = "软件驱动，由差分脚本的软件用例检查"
+[status_replay_meaning]
+other = "仅对照录制数据检查"
+[status_notported_meaning]
+other = "存在于 libsigrok，此处尚未移植"
+
+[kind_logic-analyzer]
+other = "逻辑分析仪"
+[kind_scope]
+other = "示波器"
+[kind_meter]
+other = "万用表"
+[kind_supply]
+other = "电源"
+[kind_load]
+other = "负载"
+[kind_generator]
+other = "发生器"
+[kind_other]
+other = "其他"
+
+[conn_usb]
+other = "USB"
+[conn_serial]
+other = "串口"
+[conn_tcp]
+other = "TCP"
+[conn_hid]
+other = "HID"
+[conn_none]
+other = "无"
+
+[devices_have_one]
+other = "有这台设备？告诉我们"
+[devices_have_one_p]
+other = "来自一台真实设备的报告，比再多一个仿真用例都更有价值。"
+
+[devices_count_shown]
+other = "共 {total} 个驱动，显示 {shown} 个"
+[devices_count_total]
+other = "共 {total} 个驱动"
+
+[dpage_back]
+other = "← 全部驱动"
+[dpage_covers]
+other = "覆盖型号"
+[dpage_not_ported]
+other = "尚未移植。"
+[dpage_connect]
+other = "连接"
+[dpage_no_id]
+other = "尚无驱动 id。"
+[dpage_capabilities]
+other = "能力"
+[dpage_show_usb]
+other = """仿真器无法以 USB 3 速度连接设备，因此在 USB 3 下更快的设备在这里显示的是 USB 2 下的采样率。"""
+[dpage_show_note]
+other = """一个仿真设备在一种配置下 <code>--show</code> 的输出（{golden}）。采样率等选项常取决于启用的通道数和连接方式：其余情况见下方的行为与限制两节。"""
+[dpage_checked]
+other = "它是如何被验证的"
+[dpage_behaviour]
+other = "需要了解的行为"
+[dpage_limits]
+other = "已知限制"
+[dpage_cases]
+other = "个仿真用例"
+[dpage_cases_coverage]
+other = "，覆盖 C 驱动 {{ . }}% 的代码行。"
+[dpage_cases_note]
+other = "{link}说明了这个数字能证明什么、不能证明什么。"
+[dpage_cases_link]
+other = "测试页"
+[dpage_cases_note2]
+other = "说明了这个数字能证明什么、不能证明什么。"
+[dpage_source]
+other = "源代码"
+[dpage_device_docs]
+other = "设备文档"
+[dpage_report]
+other = "报告测试结果"
+[dpage_not_found]
+other = "未找到该驱动"
+
+# --- Decoders (layouts/decoders/list.html) ----------------------------------
+
+[nav_decoders]
+other = "解码器"
+
+[dec_intro]
+other = "oxrok 使用 sigrok-cli 的参数运行 sigrok 的协议解码器：<code>-P</code> 运行解码器，<code>-A</code> 和 <code>-B</code> 选择输出。libsigrokdecode {{ .ref }} 的 {{ .total }} 个解码器中有 {{ .native }} 个是原生 Rust 实现；未经修改的 Python 解码器也能运行，可选 RustPython 或 CPython。"
+[dec_stat_native]
+other = "libsigrokdecode {{ .ref }} 的 {{ .total }} 个解码器已原生实现"
+[dec_stat_parity]
+other = "与 Python 原版做过一致性测试"
+[dec_stat_logic]
+other = "读取逻辑采样"
+[dec_stat_stacked]
+other = "堆叠在其他解码器之上"
+
+[dec_backends_h]
+other = "运行解码器的三种方式"
+[dec_backends_p]
+other = "同一个解码器 id 在哪里含义都一样：相同的通道、选项、注释类别和输出。不同的只是运行它的代码。"
+[dec_native_h]
+other = "原生"
+[dec_native_p]
+other = "用 Rust 编写、编译进 oxrok 的解码器。每个构建都包含它们，无需解释器，也无需安装任何文件。默认运行的就是它们。"
+[dec_rustpython_h]
+other = "RustPython"
+[dec_rustpython_p]
+other = "用 Rust 编写的 Python 解释器，连同标准库一起内置于程序中。它可直接运行 libsigrokdecode 的 <code>pd.py</code> 文件，机器上无需安装 Python。"
+[dec_cpython_h]
+other = "CPython"
+[dec_cpython_p]
+other = "系统自带的 Python，通过 PyO3 链接。它运行同样的 <code>pd.py</code> 文件，是两个 Python 宿主中较快的一个。"
+
+[dec_row_build]
+other = "构建"
+[dec_build_native]
+other = "始终启用"
+[dec_build_rustpython_note]
+other = "发布版二进制已启用"
+[dec_row_runs]
+other = "运行内容"
+[dec_runs_native]
+other = "编译进来的 Rust 解码器"
+[dec_runs_python]
+other = "libsigrokdecode 的 <code>pd.py</code> 解码器，原样运行，通过 oxrok 提供的 <code>sigrokdecode</code> 模块"
+[dec_row_needs]
+other = "运行时需要"
+[dec_needs_native]
+other = "无"
+[dec_needs_rustpython]
+other = "<code>decoders/</code> 目录"
+[dec_needs_cpython]
+other = "带共享库的 Python 3.9+，以及 <code>decoders/</code> 目录"
+[dec_row_for]
+other = "适用于"
+[dec_for_native]
+other = "日常解码"
+[dec_for_rustpython]
+other = "自己的或更新的 Python 解码器，无需安装其他东西"
+[dec_for_cpython]
+other = "已装有 Python 的机器上、在意解码耗时的 Python 解码器"
+
+[dec_choose_h]
+other = "实际运行哪一个"
+[dec_choose_p]
+other = "原生解码器总是优先于同 id 的 Python 解码器。Python 解码器的查找位置依次为 <code>OXROK_DECODERS_DIR</code>、<code>SIGROKDECODE_DIR</code>、可执行文件旁的 <code>decoders</code>、<code>~/.local/share/libsigrokdecode/decoders</code> 以及系统目录。两个 Python 宿主都编译进来时，除非设置 <code>OXROK_PYTHON=rustpython</code>，否则使用 CPython。原生与 Python 解码器可以自由堆叠：无论每一层由谁运行，<code>-P uart,midi</code> 都能工作。"
+[dec_install_p]
+other = "各个特性的构建命令见{link}。"
+[dec_install_link]
+other = "安装页面"
+
+[dec_checked_h]
+other = "如何验证"
+[dec_checked_p]
+other = "每个原生解码器都有一致性测试：它与移植来源的 Python 解码器在同一进程中、用相同的采集数据和配置运行，完整的输出序列（注释、采样范围、二进制输出、传给上层解码器的数据项和元数据）必须一致。sigrok-test 语料库是同一比较的更大规模、可选的运行。<code>uart</code>、<code>i2c</code> 和 <code>spi</code> 还与 sigrok-cli 逐字节比较。在 sigrok-test 的各项运行中，两个 Python 宿主输出的字节完全相同。详见{link}（英文）。"
+[dec_docs_link]
+other = "解码器文档"
+
+[dec_all_h]
+other = "全部解码器"
+[dec_search_placeholder]
+other = "搜索 id、名称和描述"
+[dec_search_aria]
+other = "搜索解码器"
+[dec_input_aria]
+other = "按输入筛选"
+[dec_tag_aria]
+other = "按标签筛选"
+[dec_all_inputs]
+other = "全部输入"
+[dec_all_tags]
+other = "全部标签"
+[dec_input_logic]
+other = "逻辑"
+[dec_input_stacked]
+other = "堆叠"
+
+[col_decoder]
+other = "解码器"
+[col_input]
+other = "输入"
+[col_tags]
+other = "标签"
+
+[dec_none]
+other = "没有符合筛选条件的解码器。"
+[dec_count_shown]
+other = "显示 {shown} / {total} 个解码器"
+[dec_count_total]
+other = "{total} 个解码器"
+
+[dec_status_parity]
+other = "原生"
+[dec_status_exception]
+other = "原生，有例外"
+[dec_status_native]
+other = "原生，未测试"
+[dec_status_python]
+other = "仅 Python"
+[dec_status_parity_meaning]
+other = "原生实现，一致性测试中输出与 Python 原版完全相同"
+[dec_status_exception_meaning]
+other = "原生实现，与 Python 原版有一处已记录的差异"
+[dec_status_native_meaning]
+other = "原生实现，尚未做一致性测试"
+[dec_status_python_meaning]
+other = "libsigrokdecode 中有，尚未原生实现；在 RustPython 或 CPython 上运行"
+
+# --- Decoder page (layouts/decoders/single.html) ----------------------------
+
+[decpage_back]
+other = "← 全部解码器"
+[decpage_run]
+other = "运行"
+[decpage_chain]
+other = "该解码器堆叠在其他解码器之上，因此命令会运行整条链。请按你的采集数据分配通道。"
+[decpage_backends]
+other = "后端"
+[decpage_native_yes]
+other = "原生：内置于每个 oxrok 二进制，默认使用。"
+[decpage_python_ref]
+other = "Python：原版 pd.py 也能在 RustPython 和 CPython 上运行，但原生解码器优先。"
+[decpage_native_no]
+other = "原生：尚未实现。"
+[decpage_python_only]
+other = "Python：在启用 <code>rustpython</code> 或 <code>python</code> 特性的构建上，从 libsigrokdecode 的 <code>decoders/</code> 运行。"
+[decpage_parity]
+other = "已通过一致性测试：在相同的采集数据和配置下，原生与 Python 解码器产生相同的输出序列。"
+[decpage_exception]
+other = "已记录的差异："
+[decpage_about]
+other = "说明"
+[decpage_channels]
+other = "通道"
+[decpage_required]
+other = "必需"
+[decpage_optional]
+other = "可选"
+[decpage_options]
+other = "选项"
+[decpage_col_id]
+other = "Id"
+[decpage_col_name]
+other = "名称"
+[decpage_col_desc]
+other = "描述"
+[decpage_col_default]
+other = "默认值"
+[decpage_col_values]
+other = "取值"
+[decpage_stacking]
+other = "堆叠"
+[decpage_input]
+other = "输入"
+[decpage_output]
+other = "输出"
+[decpage_stacked_by]
+other = "堆叠在其上的解码器"
+[decpage_annotations]
+other = "注释"
+[decpage_annotations_p]
+other = "用 -A {{ .id }}=行 或 -A {{ .id }}=类别:类别 选择注释行或类别。"
+[decpage_col_row]
+other = "行"
+[decpage_col_classes]
+other = "类别"
+[decpage_binary]
+other = "二进制输出"
+[decpage_binary_p]
+other = "用 -B {{ .id }}=类别 将某个类别写到标准输出。"
+[decpage_checklist]
+other = "原生解码器清单"
+[decpage_not_found]
+other = "未找到解码器"
+
+# --- Decoder examples (data/decoders.json "examples") -----------------------
+
+[dec_examples_h]
+other = "示例"
+[dec_examples_p]
+other = "在 oxrok 测试夹具中的采集数据上真实运行；输出就是本版本打印的内容，每次构建都会重新生成。通道名称来自采集数据：用 通道=名称 把解码器通道映射到采集中的通道。"
+[dec_ex_uart_h]
+other = "解码一条总线"
+[dec_ex_uart_p]
+other = "选项跟在解码器 id 后面，用冒号分隔。<code>-A</code> 只保留一个注释类别，这里是接收到的字节，以 ASCII 显示。"
+[dec_ex_can_h]
+other = "设置比特率，选择注释行"
+[dec_ex_can_p]
+other = "一条 125 kbit/s 的 CAN 总线。<code>-A can=fields</code> 选择整行注释，而不是单个类别。"
+[dec_ex_midi_h]
+other = "堆叠解码器"
+[dec_ex_midi_p]
+other = "逗号把一个解码器堆叠在前一个之上：<code>uart</code> 把线路信号变成字节，<code>midi</code> 把字节变成音符。只显示最上层。"
+[dec_ex_eeprom_h]
+other = "显示多层"
+[dec_ex_eeprom_p]
+other = "<code>-A</code> 接受一个列表，每个解码器一项。各层按解码顺序交错输出，与 sigrok-cli 相同。"
+[dec_ex_binary_h]
+other = "二进制输出"
+[dec_ex_binary_p]
+other = "<code>-B</code> 把一个二进制类别写到标准输出而不是注释，这里是 I²C 总线上写入的字节。"
+[dec_ex_meta_h]
+other = "元数据"
+[dec_ex_meta_p]
+other = "<code>-M</code> 显示解码器测得的值，这里是每次传输的 I²C 比特率。"
+
+# --- Changelog (layouts/changelog/) ------------------------------------------
+
+[changelog_latest]
+other = "最新：{{ . }}"

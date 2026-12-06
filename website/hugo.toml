@@ -1,0 +1,61 @@
+baseURL = "https://oxrok.dev/"
+title = "oxrok"
+copyright = "GPL-3.0-or-later"
+
+enableRobotsTXT = true
+
+# Multilingual: English stays at the root (no /en/ prefix); other languages
+# live under /<lang>/. See docs/internationalization.md.
+#
+# A language is only declared here once it has content, so an empty language
+# site is never built. To add a language: add its [languages.xx] block and its
+# content/xx/ (and i18n/xx.toml) in the same change.
+defaultContentLanguage = "en"
+defaultContentLanguageInSubdir = false
+
+[languages.en]
+locale = "en"
+label = "English"
+contentDir = "content"
+weight = 1
+
+[languages.zh]
+locale = "zh-Hans"
+label = "简体中文"
+contentDir = "content/zh"
+weight = 2
+
+[languages.es]
+locale = "es"
+label = "Español"
+contentDir = "content/es"
+weight = 3
+
+# [languages.ja]
+# locale = "ja"
+# label = "日本語"
+# weight = 4
+#
+# [languages.fr]
+# locale = "fr"
+# label = "Français"
+# weight = 5
+#
+# [languages.de]
+# locale = "de"
+# label = "Deutsch"
+# weight = 6
+
+[params]
+description = "A sigrok-compatible stack in Rust for logic analyzers, scopes and meters"
+repo = "https://github.com/oxrok/oxrok"
+website_repo = "https://github.com/oxrok/website"
+vusb_repo = "https://github.com/oxrok/vusb"
+
+[markup]
+[markup.goldmark]
+[markup.goldmark.renderer]
+unsafe = true
+
+[outputs]
+home = ["HTML", "RSS"]

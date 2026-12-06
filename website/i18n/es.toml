@@ -1,0 +1,530 @@
+# Spanish. Same keys as i18n/en.toml.
+
+[nav_devices]
+other = "Dispositivos"
+[nav_start]
+other = "Empezar"
+[nav_testing]
+other = "Pruebas"
+[nav_docs]
+other = "Documentación"
+[nav_blog]
+other = "Blog"
+[nav_changelog]
+other = "Cambios"
+[nav_github]
+other = "GitHub"
+
+[footer_this_site]
+other = "este sitio"
+[footer_device_docs]
+other = "documentación de dispositivos"
+[footer_roadmap]
+other = "hoja de ruta"
+[footer_ui]
+other = "UI"
+[footer_rss]
+other = "RSS"
+[footer_llm_disclosure]
+other = "escrito por un LLM, dirigido por una persona"
+
+[aria_site]
+other = "Sitio"
+[aria_language]
+other = "Idioma"
+
+[copy]
+other = "copiar"
+[copied]
+other = "copiado"
+
+[home_h1]
+other = "La pila de sigrok, en Rust"
+[home_lede]
+other = "Una biblioteca, drivers y una herramienta de línea de comandos para analizadores lógicos, osciloscopios y multímetros. Se compila solo con <code>cargo</code>, no enlaza ninguna biblioteca C de sigrok y acepta las opciones, formatos de archivo, ids de driver e ids de decodificador de sigrok-cli."
+[home_tag]
+other = "{{ . }} drivers ya verificados en hardware real"
+[home_cta_start]
+other = "Empezar"
+[home_cta_devices]
+other = "Encuentra tu dispositivo"
+[home_cta_ui]
+other = "Incluye una interfaz"
+
+[home_find_h]
+other = "Encuentra tu dispositivo"
+
+[home_col1_h]
+other = "Misma interfaz que sigrok"
+[home_col1_p]
+other = "Las opciones, formatos de archivo e ids de driver y decodificador de sigrok-cli. Los decodificadores Python de libsigrokdecode se ejecutan sin cambios, en un intérprete RustPython integrado o en el CPython del sistema."
+[home_col2_h]
+other = "Un solo binario"
+[home_col2_p]
+other = "Sin bibliotecas C. Compilaciones estáticas para Linux, macOS y Windows, con los decodificadores junto a él."
+[home_col3_h]
+other = "Probado contra el C"
+[home_col3_p]
+other = "Cada driver se compara con libsigrok sobre un modelo de dispositivo que el kernel no puede distinguir del hardware. {link}."
+[home_col3_link]
+other = "Cómo"
+
+[home_ui_h]
+other = "La interfaz"
+[home_ui_alt]
+other = "La vista de captura de oxrok-ui: formas de onda y protocolos decodificados"
+[home_ui_link]
+other = "oxrok-ui"
+[home_ui_p]
+other = "{link} es la interfaz de captura, visualización, medición y decodificación de oxrok, escrita en Rust sobre egui. Funciona con los dispositivos simulados integrados, así que puedes probarla sin hardware."
+
+[home_stat_drivers]
+other = "de los {{ . }} drivers de libsigrok"
+[home_stat_cases]
+other = "casos del emulador"
+[home_stat_hardware]
+other = "en hardware real"
+[numbers]
+other = "{{ .ported }} de {{ .total }} drivers portados, {{ .cases }} casos del emulador, {{ .hardware }} en hardware real"
+[home_all_drivers]
+other = "todos los drivers →"
+
+[home_search_placeholder]
+other = "Busca dispositivos y modelos, p. ej. UT61E"
+[home_search_aria]
+other = "Buscar dispositivos"
+[home_search_try]
+other = "Prueba:"
+
+[home_written_h]
+other = "Cómo se escribió"
+[home_written_p1]
+other = "oxrok es una traducción del código C y Python de sigrok a Rust, realizada por un modelo de lenguaje de gran tamaño, con una persona dirigiendo el trabajo: eligiendo qué portar, revisando la estructura y el manejo de protocolos, conectando el hardware de banco y ejecutando las comparaciones. Lee el código con eso en mente y consulta la {link} para ver qué tipo de evidencia ha tenido cada uno."
+[home_written_link]
+other = "tabla de drivers"
+[home_written_p2]
+other = "para ver qué tipo de evidencia ha tenido cada uno."
+
+[home_tested_h]
+other = "Cómo se prueba"
+[home_tested_p]
+other = "No tenemos el hardware de la mayoría de estos drivers, así que hacemos que el kernel crea que sí: cada uno es un modelo en Rust, conectado por USB/IP (<code>vhci-hcd</code>) para que sea un dispositivo USB real a ojos del kernel. El sigrok-cli real y oxrok se ejecutan sin modificaciones contra el mismo dispositivo, registrando y comparando cada transacción. Los modelos están hechos para comportarse mal: bloqueos, desconexiones, respuestas tardías, tramas defectuosas. {link}."
+[home_tested_link]
+other = "El método completo, y sus límites"
+
+[home_vusb_p1]
+other = "Los modelos se ejecutan sobre {link}, una biblioteca USB virtual que pone en el bus un dispositivo que es solo código Rust."
+[home_vusb_link]
+other = "vusb"
+[home_vusb_p2]
+other = "una biblioteca USB virtual que pone en el bus un dispositivo que es solo código Rust."
+
+[emu_aria]
+other = "oxrok-emu, un modelo de dispositivo en Rust, se conecta al kernel de Linux mediante USB/IP; tanto sigrok-cli como oxrok se ejecutan contra él a través del bus USB, y se comparan sus transacciones."
+[emu_oxrokemu]
+other = "oxrok-emu"
+[emu_model]
+other = "modelo de dispositivo en Rust"
+[emu_pedantic]
+other = "comprobaciones rigurosas"
+[emu_fault]
+other = "inyección de fallos"
+[emu_tlog]
+other = "registro de transacciones"
+[emu_kernel]
+other = "kernel de Linux"
+[emu_vhci]
+other = "vhci-hcd"
+[emu_vhost]
+other = "(controlador de host virtual)"
+[emu_usbcore]
+other = "usbcore · usbhid"
+[emu_sigrok]
+other = "sigrok-cli"
+[emu_oracle]
+other = "el oráculo, a través de libusb"
+[emu_oxrok]
+other = "oxrok"
+[emu_port]
+other = "el port, a través de nusb"
+[emu_usbip]
+other = "USB/IP sobre TCP"
+[emu_usbbus]
+other = "bus USB"
+
+[devices_intro]
+other = "¿Hasta dónde puedo confiar en esto? El <strong>estado</strong> de un driver dice cómo se comprobó, de más fuerte a más débil. La mayoría nunca ha visto su dispositivo; la {link} explica qué demuestra y qué no cada estado."
+[devices_intro_link]
+other = "página de pruebas"
+[devices_intro_p2]
+other = "explica qué demuestra y qué no cada estado."
+
+[devices_search_placeholder]
+other = "Buscar nombres y modelos"
+[devices_search_aria]
+other = "Buscar dispositivos"
+[devices_kind_aria]
+other = "Filtrar por tipo"
+[devices_status_aria]
+other = "Filtrar por estado"
+[devices_conn_aria]
+other = "Filtrar por conexión"
+[devices_all_kinds]
+other = "Todos los tipos"
+[devices_all_statuses]
+other = "Todos los estados"
+[devices_all_conns]
+other = "Todas las conexiones"
+[devices_clear]
+other = "limpiar"
+
+[col_device]
+other = "Dispositivo"
+[col_kind]
+other = "Tipo"
+[col_connection]
+other = "Conexión"
+[col_status]
+other = "Estado"
+[col_cases]
+other = "Casos"
+
+[devices_none]
+other = "Ningún driver coincide con esos filtros."
+
+[status_meaning_h]
+other = "Significado"
+
+[status_hardware]
+other = "Hardware"
+[status_stand-in]
+other = "Sustituto"
+[status_emulated]
+other = "Emulado"
+[status_software]
+other = "Software"
+[status_replay]
+other = "Reproducción"
+[status_not-ported]
+other = "No portado"
+
+[status_hardware_meaning]
+other = "Ejecutado en el dispositivo real, por nosotros"
+[status_standin_meaning]
+other = "Ejecutado sobre un bus real con un microcontrolador que actúa como el dispositivo"
+[status_emulated_meaning]
+other = "Comparado con libsigrok en un dispositivo emulado; nunca en hardware"
+[status_software_meaning]
+other = "Un driver de software, comprobado por los casos de software del script diferencial"
+[status_replay_meaning]
+other = "Comprobado solo contra grabaciones"
+[status_notported_meaning]
+other = "En libsigrok, aún no aquí"
+
+[kind_logic-analyzer]
+other = "Analizador lógico"
+[kind_scope]
+other = "Osciloscopio"
+[kind_meter]
+other = "Multímetro"
+[kind_supply]
+other = "Fuente"
+[kind_load]
+other = "Carga"
+[kind_generator]
+other = "Generador"
+[kind_other]
+other = "Otro"
+
+[conn_usb]
+other = "USB"
+[conn_serial]
+other = "Serie"
+[conn_tcp]
+other = "TCP"
+[conn_hid]
+other = "HID"
+[conn_none]
+other = "Ninguna"
+
+[devices_have_one]
+other = "¿Tienes una? Cuéntanos"
+[devices_have_one_p]
+other = "un informe de una unidad real vale más que otro caso del emulador."
+
+[devices_count_shown]
+other = "{shown} de {total} drivers mostrados"
+[devices_count_total]
+other = "{total} drivers"
+
+[dpage_back]
+other = "← Todos los drivers"
+[dpage_covers]
+other = "Cubre"
+[dpage_not_ported]
+other = "Aún no portado."
+[dpage_connect]
+other = "Conectar"
+[dpage_no_id]
+other = "Aún no hay id de driver."
+[dpage_capabilities]
+other = "Capacidades"
+[dpage_show_usb]
+other = """El emulador no puede conectar un dispositivo a velocidad USB 3, así que uno más rápido por USB 3 muestra aquí sus frecuencias de USB 2."""
+[dpage_show_note]
+other = """Lo que imprime <code>--show</code> para un dispositivo emulado en una configuración ({golden}). Las frecuencias de muestreo y otras opciones dependen a menudo de los canales activos y del enlace: el resto está en las secciones de comportamiento y límites más abajo."""
+[dpage_checked]
+other = "Cómo se comprobó"
+[dpage_behaviour]
+other = "Comportamiento a conocer"
+[dpage_limits]
+other = "Límites conocidos"
+[dpage_cases]
+other = "casos del emulador"
+[dpage_cases_coverage]
+other = ", cubriendo el {{ . }}% de las líneas del driver en C. "
+[dpage_cases_note]
+other = "La {link} explica qué demuestra y qué no esa cifra."
+[dpage_cases_link]
+other = "página de pruebas"
+[dpage_cases_note2]
+other = "explica qué demuestra y qué no esa cifra."
+[dpage_source]
+other = "código"
+[dpage_device_docs]
+other = "documentación del dispositivo"
+[dpage_report]
+other = "informar de un resultado"
+[dpage_not_found]
+other = "Driver no encontrado"
+
+# --- Decoders (layouts/decoders/list.html) ----------------------------------
+
+[nav_decoders]
+other = "Decodificadores"
+
+[dec_intro]
+other = "oxrok ejecuta los decodificadores de protocolo de sigrok con las opciones de sigrok-cli: <code>-P</code> para ejecutar uno, <code>-A</code> y <code>-B</code> para elegir la salida. {{ .native }} de los {{ .total }} decodificadores de libsigrokdecode {{ .ref }} son Rust nativo, y los decodificadores Python sin modificar también funcionan, sobre RustPython o CPython."
+[dec_stat_native]
+other = "de los {{ .total }} decodificadores de libsigrokdecode {{ .ref }}, nativos"
+[dec_stat_parity]
+other = "con prueba de paridad frente al original en Python"
+[dec_stat_logic]
+other = "leen muestras lógicas"
+[dec_stat_stacked]
+other = "se apilan sobre otro decodificador"
+
+[dec_backends_h]
+other = "Tres formas de ejecutar un decodificador"
+[dec_backends_p]
+other = "Un id de decodificador significa lo mismo en todas partes: los mismos canales, opciones, clases de anotación y salida. Lo que cambia es el código que lo ejecuta."
+[dec_native_h]
+other = "Nativo"
+[dec_native_p]
+other = "Decodificadores escritos en Rust y compilados dentro de oxrok. Todas las compilaciones los incluyen, sin intérprete y sin archivos que instalar. Son los que se ejecutan por defecto."
+[dec_rustpython_h]
+other = "RustPython"
+[dec_rustpython_p]
+other = "Un intérprete de Python escrito en Rust, incluido en el binario junto con su biblioteca estándar. Ejecuta los archivos <code>pd.py</code> de libsigrokdecode sin cambios y no necesita Python en la máquina."
+[dec_cpython_h]
+other = "CPython"
+[dec_cpython_p]
+other = "El Python del sistema, enlazado mediante PyO3. Ejecuta los mismos archivos <code>pd.py</code> y es el más rápido de los dos anfitriones Python."
+
+[dec_row_build]
+other = "Compilación"
+[dec_build_native]
+other = "Siempre activo"
+[dec_build_rustpython_note]
+other = "activo en los binarios publicados"
+[dec_row_runs]
+other = "Ejecuta"
+[dec_runs_native]
+other = "Decodificadores Rust compilados dentro"
+[dec_runs_python]
+other = "Los decodificadores <code>pd.py</code> de libsigrokdecode, sin cambios, mediante un módulo <code>sigrokdecode</code> que aporta oxrok"
+[dec_row_needs]
+other = "Necesita al ejecutarse"
+[dec_needs_native]
+other = "Nada"
+[dec_needs_rustpython]
+other = "El directorio <code>decoders/</code>"
+[dec_needs_cpython]
+other = "Python 3.9+ con su biblioteca compartida, y el directorio <code>decoders/</code>"
+[dec_row_for]
+other = "Úsalo para"
+[dec_for_native]
+other = "Decodificar a diario"
+[dec_for_rustpython]
+other = "Decodificadores Python propios o más nuevos, sin instalar nada más"
+[dec_for_cpython]
+other = "Decodificadores Python en una máquina con Python, cuando importa el tiempo de decodificación"
+
+[dec_choose_h]
+other = "Cuál se ejecuta"
+[dec_choose_p]
+other = "Un decodificador nativo siempre tiene prioridad sobre un decodificador Python con el mismo id. Los decodificadores Python se buscan en <code>OXROK_DECODERS_DIR</code>, <code>SIGROKDECODE_DIR</code>, <code>decoders</code> junto al ejecutable, <code>~/.local/share/libsigrokdecode/decoders</code> y los directorios del sistema. Con los dos anfitriones Python compilados, se usa CPython salvo que se indique <code>OXROK_PYTHON=rustpython</code>. Los decodificadores nativos y Python se apilan libremente: <code>-P uart,midi</code> funciona ejecute quien ejecute cada capa."
+[dec_install_p]
+other = "La {link} tiene los comandos de compilación de cada opción."
+[dec_install_link]
+other = "página de instalación"
+
+[dec_checked_h]
+other = "Cómo se comprueban"
+[dec_checked_p]
+other = "Cada decodificador nativo tiene una prueba de paridad: se ejecuta en el mismo proceso que el decodificador Python del que se portó, con la misma captura y configuración, y toda la secuencia de salida (anotaciones, rangos de muestras, salida binaria, elementos pasados a decodificadores apilados y metadatos) debe coincidir. El corpus de sigrok-test es una ejecución más amplia y opcional de la misma comparación. <code>uart</code>, <code>i2c</code> y <code>spi</code> también se comparan byte a byte con sigrok-cli. Los dos anfitriones Python imprimen los mismos bytes en las ejecuciones de sigrok-test. La {link} (en inglés) tiene los detalles."
+[dec_docs_link]
+other = "documentación de decodificadores"
+
+[dec_all_h]
+other = "Todos los decodificadores"
+[dec_search_placeholder]
+other = "Buscar ids, nombres y descripciones"
+[dec_search_aria]
+other = "Buscar decodificadores"
+[dec_input_aria]
+other = "Filtrar por entrada"
+[dec_tag_aria]
+other = "Filtrar por etiqueta"
+[dec_all_inputs]
+other = "Todas las entradas"
+[dec_all_tags]
+other = "Todas las etiquetas"
+[dec_input_logic]
+other = "Lógica"
+[dec_input_stacked]
+other = "Apilado"
+
+[col_decoder]
+other = "Decodificador"
+[col_input]
+other = "Entrada"
+[col_tags]
+other = "Etiquetas"
+
+[dec_none]
+other = "Ningún decodificador coincide con esos filtros."
+[dec_count_shown]
+other = "{shown} de {total} decodificadores"
+[dec_count_total]
+other = "{total} decodificadores"
+
+[dec_status_parity]
+other = "Nativo"
+[dec_status_exception]
+other = "Nativo, excepción"
+[dec_status_native]
+other = "Nativo, sin probar"
+[dec_status_python]
+other = "Solo Python"
+[dec_status_parity_meaning]
+other = "Nativo, con salida idéntica al original en Python en la prueba de paridad"
+[dec_status_exception_meaning]
+other = "Nativo, con una diferencia documentada respecto al original en Python"
+[dec_status_native_meaning]
+other = "Nativo, aún sin prueba de paridad"
+[dec_status_python_meaning]
+other = "En libsigrokdecode, aún no nativo; se ejecuta sobre RustPython o CPython"
+
+# --- Decoder page (layouts/decoders/single.html) ----------------------------
+
+[decpage_back]
+other = "← Todos los decodificadores"
+[decpage_run]
+other = "Ejecutarlo"
+[decpage_chain]
+other = "Este decodificador se apila sobre otro, así que el comando ejecuta toda la cadena. Asigna los canales según tu captura."
+[decpage_backends]
+other = "Motores"
+[decpage_native_yes]
+other = "Nativo: incluido en todos los binarios de oxrok, se usa por defecto."
+[decpage_python_ref]
+other = "Python: el pd.py original también funciona sobre RustPython y CPython, pero el decodificador nativo tiene prioridad."
+[decpage_native_no]
+other = "Nativo: todavía no."
+[decpage_python_only]
+other = "Python: se ejecuta desde el <code>decoders/</code> de libsigrokdecode en una compilación con la opción <code>rustpython</code> o <code>python</code>."
+[decpage_parity]
+other = "Comprobado por la prueba de paridad: con la misma captura y configuración, los decodificadores nativo y Python producen la misma secuencia de salida."
+[decpage_exception]
+other = "Diferencia documentada:"
+[decpage_about]
+other = "Descripción"
+[decpage_channels]
+other = "Canales"
+[decpage_required]
+other = "obligatorio"
+[decpage_optional]
+other = "opcional"
+[decpage_options]
+other = "Opciones"
+[decpage_col_id]
+other = "Id"
+[decpage_col_name]
+other = "Nombre"
+[decpage_col_desc]
+other = "Descripción"
+[decpage_col_default]
+other = "Por defecto"
+[decpage_col_values]
+other = "Valores"
+[decpage_stacking]
+other = "Apilamiento"
+[decpage_input]
+other = "Entrada"
+[decpage_output]
+other = "Salida"
+[decpage_stacked_by]
+other = "Decodificadores que se apilan sobre él"
+[decpage_annotations]
+other = "Anotaciones"
+[decpage_annotations_p]
+other = "Selecciona filas o clases con -A {{ .id }}=fila o -A {{ .id }}=clase:clase."
+[decpage_col_row]
+other = "Fila"
+[decpage_col_classes]
+other = "Clases"
+[decpage_binary]
+other = "Salida binaria"
+[decpage_binary_p]
+other = "Escribe una clase en la salida estándar con -B {{ .id }}=clase."
+[decpage_checklist]
+other = "lista de decodificadores nativos"
+[decpage_not_found]
+other = "Decodificador no encontrado"
+
+# --- Decoder examples (data/decoders.json "examples") -----------------------
+
+[dec_examples_h]
+other = "Ejemplos"
+[dec_examples_p]
+other = "Ejecuciones reales sobre capturas de los fixtures de prueba de oxrok; la salida es lo que imprime esta versión, regenerada en cada compilación. Los nombres de canal vienen de la captura: asigna un canal del decodificador a uno de ellos con canal=NOMBRE."
+[dec_ex_uart_h]
+other = "Decodificar un bus"
+[dec_ex_uart_p]
+other = "Las opciones siguen al id del decodificador, separadas por dos puntos. <code>-A</code> deja una sola clase de anotación, aquí los bytes recibidos, mostrados en ASCII."
+[dec_ex_can_h]
+other = "Fijar la velocidad, elegir una fila"
+[dec_ex_can_p]
+other = "Un bus CAN a 125 kbit/s. <code>-A can=fields</code> selecciona una fila de anotaciones entera en lugar de clases sueltas."
+[dec_ex_midi_h]
+other = "Apilar decodificadores"
+[dec_ex_midi_p]
+other = "Una coma apila un decodificador sobre el anterior: <code>uart</code> convierte la línea en bytes y <code>midi</code> convierte los bytes en notas. Solo se muestra la capa superior."
+[dec_ex_eeprom_h]
+other = "Mostrar varias capas"
+[dec_ex_eeprom_p]
+other = "<code>-A</code> acepta una lista, una entrada por decodificador. Las capas se intercalan en el orden en que se decodificaron, como en sigrok-cli."
+[dec_ex_binary_h]
+other = "Salida binaria"
+[dec_ex_binary_p]
+other = "<code>-B</code> escribe una clase binaria en la salida estándar en lugar de anotaciones, aquí los bytes escritos en el bus I²C."
+[dec_ex_meta_h]
+other = "Metadatos"
+[dec_ex_meta_p]
+other = "<code>-M</code> muestra los valores que mide un decodificador, aquí la velocidad de bits I²C de cada transferencia."
+
+# --- Changelog (layouts/changelog/) ------------------------------------------
+
+[changelog_latest]
+other = "última: {{ . }}"
