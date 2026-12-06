@@ -892,7 +892,7 @@ if [ $emu = 1 ]; then
         EMU_TCP_PORT=""
         emu_how="--attach --open-devices"
         [ "$EMU_TCP" != only ] || emu_how=""
-        [ -z "$EMU_TCP" ] || emu_how="$emu_how --tcp 127.0.0.1:0"
+        [ -z "$EMU_TCP" ] || emu_how="$emu_how --tcp 127.0.0.1:${EMU_TCP_KEEP:-0}"
         [ "$EMU_SYSFS" != 1 ] || emu_how="--sysfs $EMU_SYSFS_DIR"
         if [ "$EMU_BLE" = 1 ]; then
             # bluetoothd would claim the controller and connect a GATT client of
@@ -1059,8 +1059,8 @@ if [ $emu = 1 ]; then
     # The session again, for emu_case after the kernel dropped the device:
     # the server ended as at the session's end (a lost device makes it exit
     # 1), the violations no case reported checked, its log kept as
-    # MODEL.lost-N.log, a new server started, and the model's options and
-    # the tty's closing_wait the scenario set put back. Its scenario state
+    # MODEL.lost-N.log, a new server started on the same TCP port, and the
+    # model's options and the tty's closing_wait the scenario set put back. Its scenario state
     # is otherwise its variables', and each case resets the model.
     emu_restart() {
         emu_stop
@@ -1074,9 +1074,16 @@ if [ $emu = 1 ]; then
         sudo -n mv "$EMULOG/$EMU_MODEL.log" "$EMULOG/$EMU_MODEL.lost-$emu_race_retries.log"
         er_opts=$EMU_OPTS_NOW
         er_closing=$EMU_CLOSING_NOW
-        emu_start || return 1
-        if [ -n "$er_opts" ] && ! emu_cmd "$er_opts" >/dev/null; then
-            echo "$EMU_MODEL: the new session refused '$er_opts'" >&2
+        # The scenario keeps conn= of its TCP port in variables: the same port.
+        EMU_TCP_KEEP=$EMU_TCP_PORT
+        emu_start
+        er_st=$?
+        EMU_TCP_KEEP=""
+        [ $er_st = 0 ] || return 1
+        # Options apply from the next reset, which attaches the device as
+        # the scenario had it.
+        if [ -n "$er_opts" ] && { ! emu_cmd "$er_opts" >/dev/null || ! emu_cmd reset >/dev/null; }; then
+            echo "$EMU_MODEL: the new session refused '$er_opts' or its reset" >&2
             return 1
         fi
         emu_conns
@@ -2018,19 +2025,32 @@ EOF
     # with a new such line since the session started: a device that leaves
     # in an unplug case can be oxrok's or the model's doing. The session
     # starts again (emu_restart) and the case runs again in full, from its
-    # first tool, with the new attach's addresses and nodes in its
-    # arguments; the second run's result is the case's, so a case that
+    # first tool; the second run's result is the case's, so a case that
     # fails for itself fails as before. The first run's lines are shown,
     # prefixed, then a RETRY line that says why, and on GitHub a warning.
     # At most EMU_RACE_RETRIES (default 3) cases of a session run twice.
     emu_case() {
         if [ "$EMU_DRY" = 1 ]; then emu_case_once "$@"; return; fi
+        # After a restart, the lost attach's nodes and address in the
+        # arguments (a scenario reads them once, in variables) are the
+        # device's now.
+        if [ -s "$TMP/lost" ]; then
+            emu_retarget_rules
+            if [ -s "$TMP/case.sed" ]; then
+                ecr_args=""
+                for ecr_a in "$@"; do
+                    ecr_a=$(printf '%s\n' "$ecr_a" | sed -E -f "$TMP/case.sed")
+                    ecr_args="$ecr_args '$(printf '%s' "$ecr_a" | sed "s/'/'\\\\''/g")'"
+                done
+                eval "set -- $ecr_args"
+            fi
+        fi
         ecr_fail=$fail; ecr_pass=$pass; ecr_skipped=$skipped; ecr_slugs=$emu_slugs
         ecr_bless="$bless_new $bless_changed $bless_same $bless_failed $bless_fix_new $bless_fix_changed"
-        ecr_tty=$EMU_TTY; ecr_hidraw=$EMU_HIDRAW; ecr_usbtmc=$EMU_USBTMC; ecr_usbfs=$EMU_USBFS; ecr_usb=$EMU_USB
+        ecr_attach="$EMU_TTY $EMU_HIDRAW $EMU_USBTMC $EMU_USBFS $EMU_USB $EMU_PARPORT_NAME"
         emu_case_once "$@" >"$TMP/case.out"
         ecr_race=""
-        if [ "$fail" != "$ecr_fail" ] && [ "$emu_race_retries" -lt "${EMU_RACE_RETRIES:-3}" ]; then
+        if [ "$fail" != "$ecr_fail" ] && [ "$emu_retrying" = 0 ] && [ "$emu_race_retries" -lt "${EMU_RACE_RETRIES:-3}" ]; then
             ecr_race=$(emu_race_line)
             [ "$ecr_race" != "$EMU_RACE_SEEN" ] || ecr_race=""
         fi
@@ -2044,35 +2064,43 @@ EOF
         [ -z "${GITHUB_ACTIONS:-}" ] || echo "::warning title=emulator case run twice::$EMU_MODEL: $ecr_name: the kernel dropped the device ($ecr_race), vusb's CMD_UNLINK race; the case ran again in a new session"
         emu_race_retries=$((emu_race_retries + 1))
         emu_race_total=$((emu_race_total + 1))
-        fail=$ecr_fail; pass=$ecr_pass; skipped=$ecr_skipped; emu_slugs=$ecr_slugs
+        fail=$ecr_fail; pass=$ecr_pass; skipped=$ecr_skipped
         read -r bless_new bless_changed bless_same bless_failed bless_fix_new bless_fix_changed <<BLESS
 $ecr_bless
 BLESS
+        # The attach the case started with, and the one it lost (a replug
+        # in the case moves it).
+        for ecr_v in "$ecr_attach" "$EMU_TTY $EMU_HIDRAW $EMU_USBTMC $EMU_USBFS $EMU_USB $EMU_PARPORT_NAME"; do
+            # shellcheck disable=SC2086
+            printf '%s\n' $ecr_v >>"$TMP/lost"
+        done
         if ! emu_restart; then
             emu_fail "$ecr_name: the session did not start again after the kernel dropped the device"
             return
         fi
-        # The arguments name the device as the scenario read it: the new
-        # attach's addresses and nodes take their place.
-        : >"$TMP/case.sed"
-        emu_retarget "$ecr_tty" "$EMU_TTY"
-        emu_retarget "$ecr_hidraw" "$EMU_HIDRAW"
-        emu_retarget "$ecr_usbtmc" "$EMU_USBTMC"
-        emu_retarget "$ecr_usbfs" "$EMU_USBFS"
-        emu_retarget "$ecr_usb" "$EMU_USB" conn=
-        ecr_args=""
-        for ecr_a in "$@"; do
-            [ ! -s "$TMP/case.sed" ] || ecr_a=$(printf '%s\n' "$ecr_a" | sed -E -f "$TMP/case.sed")
-            ecr_args="$ecr_args '$(printf '%s' "$ecr_a" | sed "s/'/'\\\\''/g")'"
-        done
-        eval "set -- $ecr_args"
-        emu_case_once "$@"
+        emu_slugs=$ecr_slugs
+        emu_retrying=1
+        emu_case "$@"
+        emu_retrying=0
     }
-    # emu_retarget OLD NEW [PREFIX]: a rule of $TMP/case.sed that makes
-    # PREFIX OLD (a node, an address) PREFIX NEW, where they differ.
-    emu_retarget() {
-        [ -n "$1" ] && [ "$1" != "$2" ] || return 0
-        printf 's#%s%s([^0-9]|$)#%s%s\\1#g\n' "${3:-}" "$(echo "$1" | sed 's/[.]/\\./g')" "${3:-}" "$2" >>"$TMP/case.sed"
+    # The rules of $TMP/case.sed that make each node or address of a lost
+    # attach ($TMP/lost) the one of that kind the device has now, where
+    # they differ: one the device has again is left alone.
+    emu_retarget_rules() {
+        : >"$TMP/case.sed"
+        sort -u "$TMP/lost" | while IFS= read -r err_old; do
+            case "$err_old" in
+                /dev/tty*) err_new=$EMU_TTY; err_pre="" ;;
+                /dev/hidraw*) err_new=$EMU_HIDRAW; err_pre="" ;;
+                /dev/usbtmc*) err_new=$EMU_USBTMC; err_pre="" ;;
+                /dev/bus/usb/*) err_new=$EMU_USBFS; err_pre="" ;;
+                parport*) err_new=$EMU_PARPORT_NAME; err_pre="" ;;
+                [0-9]*.[0-9]*) err_new=$EMU_USB; err_pre="conn=" ;;
+                *) continue ;;
+            esac
+            [ -n "$err_new" ] && [ "$err_old" != "$err_new" ] || continue
+            printf 's#%s%s([^0-9]|$)#%s%s\\1#g\n' "$err_pre" "$(echo "$err_old" | sed 's/[.]/\\./g')" "$err_pre" "$err_new"
+        done >"$TMP/case.sed"
     }
 
     # emu_case --record: oxrok's recording of the case (each session it
@@ -2353,6 +2381,8 @@ BLESS
         emu_slugs=""
         emu_case_v=0
         emu_race_retries=0
+        emu_retrying=0
+        : >"$TMP/lost"
         bless_new=0; bless_changed=0; bless_same=0; bless_failed=0; bless_fix_new=0; bless_fix_changed=0; bless_removed=0
         if emu_start; then
             emu_cases
