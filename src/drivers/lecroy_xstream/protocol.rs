@@ -29,6 +29,7 @@
 //! What the format can't catch: it has no checksum, so a damaged sample or a damaged
 //! gain that stays a finite number reads as a good one.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Mq, Result, Unit};
 use std::time::{Duration, Instant};
 
@@ -232,7 +233,10 @@ impl Framer {
             }
             let digits = usize::from(count - b'0');
             if digits == 0 {
-                log::error!("unsupported INDEFINITE LENGTH ARBITRARY BLOCK RESPONSE");
+                log::error!(
+                    target: LOG_TARGET,
+                    "unsupported INDEFINITE LENGTH ARBITRARY BLOCK RESPONSE"
+                );
                 return Err(Error::device("The scope sent a block of no stated length."));
             }
             if self.buffer.len() < at + 2 + digits {
@@ -338,7 +342,7 @@ pub fn parse_waveform(data: &[u8]) -> Result<Waveform> {
     let name = template.split(|b| *b == 0).next().unwrap_or(template);
     if name != b"LECROY_2_2" && name != b"LECROY_2_3" {
         let text = String::from_utf8_lossy(name);
-        log::error!("Waveformat template '{text}' not supported.");
+        log::error!(target: LOG_TARGET, "Waveformat template '{text}' not supported.");
         return Err(Error::device(format!("Waveformat template '{text}' not supported.")));
     }
     // The enum at 34 is 0 (HIFIRST) or 1 (LOFIRST), written in its own order: 0 0 is

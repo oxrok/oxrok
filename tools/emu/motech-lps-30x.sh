@@ -13,7 +13,7 @@ EMU_GCOV_SHARED="src/serial.c src/serial_libsp.c"
 emu_cases() {
     emu_conns
     # oxrok's log prefix, on its side only, and C's errno, which it does not keep.
-    L='s/^oxrok: err: oxrok::drivers::motech_lps_30x(::protocol)?: /sr: motech-lps-30x: /
+    L='s/^oxrok: err: motech-lps-301: /sr: motech-lps-30x: /
 s/, errno=[0-9]+ [A-Za-z ]+$//'
     A='s/^(Failed to set device option .[a-z_]+.: invalid argument).*$/\1./'
     # The driver's SR_ERR in each tool's form: both say the same words.

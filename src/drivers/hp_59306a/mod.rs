@@ -53,6 +53,9 @@ use crate::core::{
 };
 use crate::scpi::{self, Resource, Scpi};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "hp-59306a";
+
 /// The relays, numbered from 1 as on the device (`api.c:74-82`).
 const RELAYS: usize = 6;
 /// How long a setting watches the line for a close. A close on a LAN takes
@@ -102,7 +105,10 @@ fn look(scpi: &mut Scpi) -> Result<()> {
             None => return Ok(()),
             Some(0) if began.elapsed() >= LOOK => return Ok(()),
             Some(0) => {}
-            Some(n) => log::debug!("{n} bytes nobody asked for: this device has none to send."),
+            Some(n) => log::debug!(
+                target: LOG_TARGET,
+                "{n} bytes nobody asked for: this device has none to send."
+            ),
         }
     }
     Ok(())
@@ -146,7 +152,7 @@ impl Driver for Hp59306aDriver {
         let resource = match Resource::parse(&conn) {
             Ok(resource) => resource,
             Err(e) => {
-                log::info!("{e}");
+                log::info!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
@@ -154,14 +160,14 @@ impl Driver for Hp59306aDriver {
             Resource::Usbtmc(None) => match scpi::scan(Some(&conn), None, |s| Ok(Some(probe(s)))) {
                 Ok(found) => found,
                 Err(e) => {
-                    log::info!("{e}");
+                    log::info!(target: LOG_TARGET, "{e}");
                     Vec::new()
                 }
             },
             resource => match scpi::open_keeping_line(&resource, None) {
                 Ok(s) => vec![probe(s)],
                 Err(e) => {
-                    log::warn!("Couldn't open SCPI device: {e}.");
+                    log::warn!(target: LOG_TARGET, "Couldn't open SCPI device: {e}.");
                     Vec::new()
                 }
             },

@@ -38,6 +38,7 @@
 //! exports one. A write's error is an error: C checks only the `fprintf` into
 //! stdio's buffer (`gpio.c:44-45`), and a shunt's or a sample rate's not at all.
 
+use super::LOG_TARGET;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -356,7 +357,7 @@ impl Sysfs {
     /// `bl_acme_is_sane`: sysfs is there.
     pub fn is_sane(&self) -> bool {
         if !self.is_dir("/sys") {
-            log::error!("/sys/ directory not found - sysfs not mounted?");
+            log::error!(target: LOG_TARGET, "/sys/ directory not found - sysfs not mounted?");
             return false;
         }
         true
@@ -371,7 +372,11 @@ impl Sysfs {
             Err(e) => {
                 // Don't log "No such file or directory" messages.
                 if e.kind() != std::io::ErrorKind::NotFound {
-                    log::debug!("Name for probe {prb_num} can't be read: {}", strerror(&e));
+                    log::debug!(
+                        target: LOG_TARGET,
+                        "Name for probe {prb_num} can't be read: {}",
+                        strerror(&e)
+                    );
                 }
                 return false;
             }
@@ -388,6 +393,7 @@ impl Sysfs {
             Ok(dir) => dir,
             Err(e) => {
                 log::error!(
+                    target: LOG_TARGET,
                     "Error opening {path}: Error opening directory “{path}”: {}",
                     strerror(&e)
                 );
@@ -398,7 +404,7 @@ impl Sysfs {
         // directory to sscanf.
         let first = dir.find_map(std::result::Result::ok);
         let Some(n) = first.and_then(|e| hwmon_number(&e.file_name().to_string_lossy())) else {
-            log::error!("Unable to determine the hwmon entry");
+            log::error!(target: LOG_TARGET, "Unable to determine the hwmon entry");
             return None;
         };
         (n >= 0).then_some(n)
@@ -452,7 +458,7 @@ impl Sysfs {
                 if e.shunt > 0
                     && let Err(e) = self.set_shunt(&probe, u64::from(e.shunt / 1000))
                 {
-                    log::debug!("The EEPROM's shunt was not set: {e}");
+                    log::debug!(target: LOG_TARGET, "The EEPROM's shunt was not set: {e}");
                 }
             }
         }
@@ -462,7 +468,7 @@ impl Sysfs {
     /// `get_shunt_path`.
     fn shunt_path(&self, probe: &Probe) -> Result<String> {
         if probe.kind != ProbeType::Energy {
-            log::error!("Probe doesn't support shunt resistance setting");
+            log::error!(target: LOG_TARGET, "Probe doesn't support shunt resistance setting");
             return Err(Error::arg("Probe doesn't support shunt resistance setting."));
         }
         let path = format!("/sys/class/hwmon/hwmon{}/shunt_resistor", probe.hwmon);
@@ -470,6 +476,7 @@ impl Sysfs {
         // since version 3.20.
         if !self.exists(&path) {
             log::error!(
+                target: LOG_TARGET,
                 "shunt_resistance attribute not present, please update your kernel to version >=3.20"
             );
             return Err(sr_error("not applicable"));
@@ -482,11 +489,18 @@ impl Sysfs {
         let path = self.shunt_path(probe)?;
         let data = read_contents(&self.path(&path)).map_err(|(opening, e)| {
             let what = if opening { "Failed to open" } else { "Error reading" };
-            log::error!("Error reading shunt resistance: {what} file “{path}”: {}", strerror(&e));
+            log::error!(
+                target: LOG_TARGET,
+                "Error reading shunt resistance: {what} file “{path}”: {}",
+                strerror(&e)
+            );
             sr_error("input/output error")
         })?;
         let Some(uohm) = parse_value(&data).and_then(|v| u64::try_from(v).ok()) else {
-            log::error!("Error reading shunt resistance: {path} holds no resistance");
+            log::error!(
+                target: LOG_TARGET,
+                "Error reading shunt resistance: {path} holds no resistance"
+            );
             return Err(Error::device(format!("{path} holds no resistance")));
         };
         Ok(uohm / 1000)
@@ -507,7 +521,7 @@ impl Sysfs {
             if self.exists(&path)
                 && let Err(e) = self.write_quiet(&path, &format!("{}\n", 1000 / samplerate.max(1)))
             {
-                log::debug!("{path}: {e}");
+                log::debug!(target: LOG_TARGET, "{path}: {e}");
             }
         }
     }
@@ -522,7 +536,7 @@ impl Sysfs {
     pub fn set_power_off(&self, probe: &Probe, off: bool) -> Result<()> {
         let gpio = Self::pws(probe)?;
         super::gpio::setval_export(self, gpio, !off).map_err(|_| {
-            log::error!("Error setting power-off state: gpio: {gpio}");
+            log::error!(target: LOG_TARGET, "Error setting power-off state: gpio: {gpio}");
             sr_error("input/output error")
         })
     }
@@ -531,7 +545,7 @@ impl Sysfs {
         if let (true, Some(gpio)) = (probe.has_pws, probe.pws_gpio) {
             return Ok(gpio);
         }
-        log::error!("Probe has no power-switch");
+        log::error!(target: LOG_TARGET, "Probe has no power-switch");
         Err(Error::arg("Probe has no power-switch."))
     }
 
@@ -558,9 +572,9 @@ impl Sysfs {
     fn write_attr(&self, path: &str, text: &str) -> Result<()> {
         self.write_raw(path, text).map_err(|(opening, e)| {
             if opening {
-                log::error!("Error opening {path}: {}", strerror(&e));
+                log::error!(target: LOG_TARGET, "Error opening {path}: {}", strerror(&e));
             } else {
-                log::error!("Error writing to {path}: {}", strerror(&e));
+                log::error!(target: LOG_TARGET, "Error writing to {path}: {}", strerror(&e));
             }
             Error::Io(e)
         })
@@ -584,7 +598,7 @@ impl Sysfs {
         match File::open(self.path(&path)) {
             Ok(file) => Ok(ValueFile { file }),
             Err(e) => {
-                log::error!("Error opening {path}: {}", strerror(&e));
+                log::error!(target: LOG_TARGET, "Error opening {path}: {}", strerror(&e));
                 Err(e)
             }
         }

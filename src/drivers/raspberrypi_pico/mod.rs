@@ -36,6 +36,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "raspberrypi-pico";
+
 /// The line parameters the firmware expects.
 pub const SERIALCOMM: &str = "115200/8n1/dtr=1/rts=0";
 const SCAN_OPTIONS: [Key; 3] = [Key::Conn, Key::Serialcomm, Key::ForceDetect];
@@ -151,7 +154,7 @@ impl Driver for RaspberryPiPicoDriver {
             return Ok(Vec::new());
         };
         let params = Params::parse(&serialcomm)?;
-        log::info!("Opening {conn}.");
+        log::info!(target: LOG_TARGET, "Opening {conn}.");
         let mut port = crate::serial::open(&conn, params)?;
         let Some(dev) = probe(port.as_mut(), force_detect.as_deref())? else {
             return Ok(Vec::new());
@@ -227,7 +230,7 @@ fn command(port: &mut dyn Port, cmd: &str, max: usize) -> Result<Vec<u8>> {
 fn command_ack(port: &mut dyn Port, cmd: &str) -> Result<()> {
     let mut junk = [0u8; 2];
     while port.read(&mut junk, Duration::from_millis(10))? > 0 {
-        log::debug!("Dropping stale bytes before {}", cmd.trim_end());
+        log::debug!(target: LOG_TARGET, "Dropping stale bytes before {}", cmd.trim_end());
     }
     port.write(cmd.as_bytes())?;
     let mut buf = [0u8; 1];
@@ -261,14 +264,14 @@ fn identify(port: &mut dyn Port, force_detect: Option<&str>) -> Result<Vec<u8>> 
 pub fn probe(port: &mut dyn Port, force_detect: Option<&str>) -> Result<Option<Identity>> {
     let mut answer = identify(port, force_detect)?;
     if answer.len() < 16 {
-        log::info!("First identify got {} bytes, retrying.", answer.len());
+        log::info!(target: LOG_TARGET, "First identify got {} bytes, retrying.", answer.len());
         std::thread::sleep(Duration::from_millis(100));
         answer = identify(port, force_detect)?;
     }
     let text = String::from_utf8_lossy(&answer).trim_end().to_owned();
     let id = parse_identity(&text);
     if id.is_none() {
-        log::info!("Bad identify response '{text}'.");
+        log::info!(target: LOG_TARGET, "Bad identify response '{text}'.");
     }
     Ok(id)
 }
@@ -290,7 +293,11 @@ fn read_analog_config(port: &mut dyn Port, analog: usize) -> Result<Vec<(f32, f3
             ))
         });
         if parsed.is_none() {
-            log::warn!("Unparseable analog scale response '{}' for A{i}.", text.trim());
+            log::warn!(
+                target: LOG_TARGET,
+                "Unparseable analog scale response '{}' for A{i}.",
+                text.trim()
+            );
         }
         out.push(parsed.unwrap_or((0.0257, 0.0)));
     }
@@ -497,7 +504,7 @@ impl Device for PicoDevice {
                 let mut port = port;
                 let outcome = acq.run(port.as_mut(), &sink, &stop2);
                 if let Err(e) = &outcome {
-                    log::error!("Acquisition failed: {e}.");
+                    log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                 }
                 sink.end(outcome);
                 *slot.lock().expect("port lock") = Some(port);
@@ -613,7 +620,10 @@ impl Decoder {
             } else {
                 self.end = if b == b'$' { StreamEnd::Stopped } else { StreamEnd::Aborted };
                 if self.end == StreamEnd::Aborted {
-                    log::error!("Data stream aborts with byte {b:#04x} at {pos}.");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Data stream aborts with byte {b:#04x} at {pos}."
+                    );
                 }
                 break;
             }
@@ -633,7 +643,10 @@ impl Decoder {
                 data_len = i;
                 self.end = if *b == b'$' { StreamEnd::Stopped } else { StreamEnd::Aborted };
                 if self.end == StreamEnd::Aborted {
-                    log::error!("Data stream aborts with byte {b:#04x} at {i}.");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Data stream aborts with byte {b:#04x} at {i}."
+                    );
                 }
                 break;
             }
@@ -646,7 +659,7 @@ impl Decoder {
                 if (1..=1568).contains(&rle) {
                     self.push_last(out, rle);
                 } else {
-                    log::error!("Bad run length {rle} in byte {b:#04x}.");
+                    log::error!(target: LOG_TARGET, "Bad run length {rle} in byte {b:#04x}.");
                 }
                 pos += 1;
                 self.byte_count += 1;
@@ -732,20 +745,20 @@ impl Acquisition {
         }
         let mut rate = self.settings.samplerate;
         if a_enabled == 3 && rate > 160_000 {
-            log::warn!("3 channel ADC sample rate above 160 kHz");
+            log::warn!(target: LOG_TARGET, "3 channel ADC sample rate above 160 kHz");
         }
         if a_enabled == 2 && rate > 250_000 {
-            log::warn!("2 channel ADC sample rate above 250 kHz");
+            log::warn!(target: LOG_TARGET, "2 channel ADC sample rate above 250 kHz");
         }
         if a_enabled == 1 && rate > 500_000 {
-            log::warn!("1 channel ADC sample rate above 500 kHz");
+            log::warn!(target: LOG_TARGET, "1 channel ADC sample rate above 500 kHz");
         }
         if rate < 5000 {
-            log::warn!("Sample rate override to min of 5 kHz");
+            log::warn!(target: LOG_TARGET, "Sample rate override to min of 5 kHz");
             rate = 5000;
         }
         if rate > 120_000_000 {
-            log::warn!("Sample rate above 120 MHz");
+            log::warn!(target: LOG_TARGET, "Sample rate above 120 MHz");
         }
         if a_enabled > 0 && d_enabled > 0 && 24_000_000 % rate != 0 {
             // Both clocks must divide 24 MHz or the streams drift apart.
@@ -754,15 +767,20 @@ impl Acquisition {
             if rate < 5000 {
                 rate = 50_000;
             }
-            log::warn!("Forcing common integer divisor sample rate of {rate} (div {div})");
+            log::warn!(
+                target: LOG_TARGET,
+                "Forcing common integer divisor sample rate of {rate} (div {div})"
+            );
         }
         if a_enabled > 0 && 48_000_000 % (rate * a_enabled as u64) != 0 {
             log::warn!(
+                target: LOG_TARGET,
                 "Non integer ADC divisor of the 48 MHz clock for sample rate {rate} may cause sample to sample variability."
             );
         }
         if d_enabled > 0 && 120_000_000 % rate != 0 {
             log::warn!(
+                target: LOG_TARGET,
                 "Non integer PIO divisor of the 120 MHz clock for sample rate {rate} may cause sample to sample variability."
             );
         }
@@ -777,13 +795,18 @@ impl Acquisition {
             )));
         }
         if answer.len() > 1 {
-            log::debug!("Sample rate response: {}", String::from_utf8_lossy(&answer[1..]).trim());
+            log::debug!(
+                target: LOG_TARGET,
+                "Sample rate response: {}",
+                String::from_utf8_lossy(&answer[1..]).trim()
+            );
         }
         // Whatever the device still had to say.
         let mut junk = vec![0u8; READ_SIZE];
         let n = port.read(&mut junk, Duration::from_millis(50))?;
         if n > 0 {
             log::info!(
+                target: LOG_TARGET,
                 "Pre-arm drain had {n} bytes: {}",
                 String::from_utf8_lossy(&junk[..n]).trim()
             );
@@ -810,10 +833,10 @@ impl Acquisition {
             }
             command_ack(port, &format!("p{pretrig}\n"))?;
             soft = SoftTrigger::new(trigger, dig_sample_bytes.max(1));
-            log::info!("Entering sw triggered mode");
+            log::info!(target: LOG_TARGET, "Entering sw triggered mode");
             port.write(b"C\n")?;
         } else {
-            log::info!("Entering fixed sample mode");
+            log::info!(target: LOG_TARGET, "Entering fixed sample mode");
             port.write(b"F\n")?;
         }
         sink.send(Packet::header());
@@ -851,7 +874,7 @@ impl Acquisition {
                 Ok(n) => n,
                 // The limit's samples are out: only the closing count is lost.
                 Err(e) if limit > 0 && sent >= limit => {
-                    log::debug!("Reading past the limit: {e}.");
+                    log::debug!(target: LOG_TARGET, "Reading past the limit: {e}.");
                     return Ok(());
                 }
                 Err(e) => return Err(e),
@@ -859,7 +882,7 @@ impl Acquisition {
             if n == 0 {
                 idle += 1;
                 if idle > 500 {
-                    log::warn!("Device stopped sending data.");
+                    log::warn!(target: LOG_TARGET, "Device stopped sending data.");
                     // With the limit met it is only the closing count missing.
                     if !(limit > 0 && sent >= limit) {
                         gave_up = Err(Error::device(format!(
@@ -896,9 +919,13 @@ impl Acquisition {
                     return Err(Error::device("the sample stream was aborted by the device"));
                 }
                 if limit > 0 && sent >= limit && dec.end == StreamEnd::Active && !stop_sent {
-                    log::debug!("Ending: sent {sent} of {limit} samples, {} bytes", dec.byte_count);
+                    log::debug!(
+                        target: LOG_TARGET,
+                        "Ending: sent {sent} of {limit} samples, {} bytes",
+                        dec.byte_count
+                    );
                     if let Err(e) = port.write(b"+") {
-                        log::debug!("Asking for the end past the limit: {e}.");
+                        log::debug!(target: LOG_TARGET, "Asking for the end past the limit: {e}.");
                         return Ok(());
                     }
                     stop_sent = true;
@@ -917,6 +944,7 @@ impl Acquisition {
                     let count: u64 = text.trim().parse().unwrap_or(0);
                     if count != dec.byte_count {
                         log::error!(
+                            target: LOG_TARGET,
                             "received {count} and counted {} bytes don't match, data may be lost",
                             dec.byte_count
                         );
@@ -927,10 +955,10 @@ impl Acquisition {
         }
         let closed = if dec.end == StreamEnd::Stopped { Ok(()) } else { port.write(b"+") };
         let closed = closed.and_then(|()| drain(port));
-        log::debug!("Sent {sent} samples.");
+        log::debug!(target: LOG_TARGET, "Sent {sent} samples.");
         if limit > 0 && sent >= limit {
             if let Err(e) = closed {
-                log::debug!("Closing past the limit: {e}.");
+                log::debug!(target: LOG_TARGET, "Closing past the limit: {e}.");
             }
             return Ok(());
         }

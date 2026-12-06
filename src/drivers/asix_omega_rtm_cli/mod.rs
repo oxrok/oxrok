@@ -72,6 +72,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "asix-omega-rtm-cli";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 const ACCEPTED_SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::ProbeNames];
 static CLASSES: [DeviceClass; 1] = [DeviceClass::LogicAnalyzer];
@@ -130,20 +133,21 @@ impl Driver for AsixOmegaRtmCliDriver {
             return Ok(Vec::new());
         };
         let exe = child::program();
-        log::debug!("Vendor application executable: {}", exe.to_string_lossy());
+        log::debug!(target: LOG_TARGET, "Vendor application executable: {}", exe.to_string_lossy());
         let output = match child::run_version(&exe, VERSION_WAIT) {
             Ok(output) => output,
             Err(child::VersionError::NotFound) => {
-                log::debug!("External RTM CLI execution failed.");
+                log::debug!(target: LOG_TARGET, "External RTM CLI execution failed.");
                 return Ok(Vec::new());
             }
             Err(child::VersionError::Spawn(e)) => {
-                log::error!("Cannot execute RTM CLI process: {e}");
-                log::debug!("External RTM CLI execution failed.");
+                log::error!(target: LOG_TARGET, "Cannot execute RTM CLI process: {e}");
+                log::debug!(target: LOG_TARGET, "External RTM CLI execution failed.");
                 return Ok(Vec::new());
             }
             Err(child::VersionError::Timeout(bound)) => {
                 log::error!(
+                    target: LOG_TARGET,
                     "The RTM CLI executable was still running {} s into -version: killed.",
                     bound.as_secs()
                 );
@@ -165,14 +169,14 @@ fn device_from(
     exe: OsString,
 ) -> Option<AsixOmegaRtmCliDevice> {
     if output.first().is_none_or(|b| *b == 0) {
-        log::debug!("External RTM CLI execution failed.");
+        log::debug!(target: LOG_TARGET, "External RTM CLI execution failed.");
         return None;
     }
     let Some(version) = protocol::parse_version(output) else {
-        log::error!("Cannot get RTM CLI executable's version.");
+        log::error!(target: LOG_TARGET, "Cannot get RTM CLI executable's version.");
         return None;
     };
-    log::info!("RTM CLI executable version: {version}");
+    log::info!(target: LOG_TARGET, "RTM CLI executable version: {version}");
     let opener: Opener = Arc::new(move |args: &[&str]| {
         child::Child::spawn(&exe, args).map(|c| Box::new(c) as Box<dyn Stream>)
     });
@@ -245,10 +249,10 @@ impl AsixOmegaRtmCliDevice {
         if let Some(s) = &self.serial {
             args.extend(["-serial", s.as_str()]);
         }
-        log::debug!("Starting vendor application");
+        log::debug!(target: LOG_TARGET, "Starting vendor application");
         (self.opener)(&args).map_err(|e| {
-            log::error!("Cannot execute RTM CLI process: {e}");
-            log::error!("Vendor application start failed.");
+            log::error!(target: LOG_TARGET, "Cannot execute RTM CLI process: {e}");
+            log::error!(target: LOG_TARGET, "Vendor application start failed.");
             Error::Io(e)
         })
     }
@@ -277,12 +281,12 @@ pub fn first_chunk(stream: &mut dyn Stream, wait: Duration, stop: &AtomicBool) -
         if began.elapsed() >= wait {
             let text =
                 format!("No first chunk from the vendor application within {} s.", wait.as_secs());
-            log::error!("{text}");
+            log::error!(target: LOG_TARGET, "{text}");
             return First::Failed(Error::device(text));
         }
         match stream.read(POLL) {
             Got::Data(d) => {
-                log::debug!("Read from vendor application, ret {}", d.len());
+                log::debug!(target: LOG_TARGET, "Read from vendor application, ret {}", d.len());
                 got.extend_from_slice(&d);
             }
             Got::Nothing => {}
@@ -294,7 +298,7 @@ pub fn first_chunk(stream: &mut dyn Stream, wait: Duration, stop: &AtomicBool) -
                     got.len(),
                     how_it_ended(why.as_deref(), status.as_ref())
                 );
-                log::error!("{text}");
+                log::error!(target: LOG_TARGET, "{text}");
                 return First::Failed(Error::device(text));
             }
         }
@@ -302,6 +306,7 @@ pub fn first_chunk(stream: &mut dyn Stream, wait: Duration, stop: &AtomicBool) -
     let mut first = [0u8; CHUNK];
     first.copy_from_slice(&got[..CHUNK]);
     log::debug!(
+        target: LOG_TARGET,
         "stamp {}, samples {:x} {:x}",
         u16::from_le_bytes([first[0], first[1]]),
         u16::from_le_bytes([first[2], first[3]]),
@@ -348,9 +353,13 @@ fn how_it_ended(why: Option<&str>, status: Option<&child::Exit>) -> String {
 
 /// Ends the program, as `omega_rtm_cli_close`, and says how.
 fn close_logged(stream: Box<dyn Stream>) {
-    log::debug!("Closing vendor application.");
+    log::debug!(target: LOG_TARGET, "Closing vendor application.");
     match stream.close() {
-        Ended::Exited(s) => log::debug!("The vendor application ended: {}.", s.text),
+        Ended::Exited(s) => log::debug!(
+            target: LOG_TARGET,
+            "The vendor application ended: {}.",
+            s.text
+        ),
         Ended::Killed => {}
     }
 }
@@ -449,7 +458,7 @@ impl Device for AsixOmegaRtmCliDevice {
     fn start(&mut self, sink: PacketSink) -> Result<()> {
         if let Some(w) = &self.worker {
             if !w.handle.is_finished() {
-                log::error!("Vendor application already running.");
+                log::error!(target: LOG_TARGET, "Vendor application already running.");
                 return Err(Error::Busy);
             }
             self.end_worker();
@@ -505,6 +514,7 @@ impl Capture {
         };
         if self.decoder.zero_stamps > 0 {
             log::warn!(
+                target: LOG_TARGET,
                 "{} chunks had a time of 0, which the vendor application never sends: \
                  taken as 1.",
                 self.decoder.zero_stamps
@@ -536,15 +546,15 @@ impl Capture {
             match stream.read(POLL) {
                 Got::Data(d) => {
                     if let Some(text) = self.silence.got(Instant::now()) {
-                        log::warn!("{text}");
+                        log::warn!(target: LOG_TARGET, "{text}");
                     }
                     fed = self.decoder.feed(&d, &mut queue, &mut send);
                 }
                 Got::Nothing => match self.silence.empty(looked) {
                     Verdict::Wait => {}
-                    Verdict::Warn(text) => log::warn!("{text}"),
+                    Verdict::Warn(text) => log::warn!(target: LOG_TARGET, "{text}"),
                     Verdict::Fail(text) => {
-                        log::error!("{text}");
+                        log::error!(target: LOG_TARGET, "{text}");
                         queue.flush(&mut send);
                         return Err(Error::device(text));
                     }
@@ -564,12 +574,14 @@ impl Capture {
         let status = stream.exited(EXIT_WAIT);
         if self.decoder.leftover() > 0 {
             log::warn!(
+                target: LOG_TARGET,
                 "The stream ended inside a chunk: {} of its {CHUNK} bytes dropped.",
                 self.decoder.leftover()
             );
         }
         if why.is_none() && status.as_ref().is_some_and(|s| s.success) {
             log::warn!(
+                target: LOG_TARGET,
                 "The vendor application ended its stream ({}), after {} samples.",
                 status.map(|s| s.text).unwrap_or_default(),
                 self.decoder.samples
@@ -581,7 +593,7 @@ impl Capture {
             how_it_ended(why, status.as_ref()),
             self.decoder.samples
         );
-        log::error!("{text}");
+        log::error!(target: LOG_TARGET, "{text}");
         Err(Error::device(text))
     }
 }

@@ -26,7 +26,7 @@ emu_cases() {
     ok() { emu_hex "$1\015OK\015"; }
     # oxrok's log prefix, on its side only, and what it adds after the error
     # sigrok-cli names.
-    L='s/^oxrok: err: oxrok::drivers::manson_hcs_3xxx: /sr: manson-hcs-3xxx: /'
+    L='s/^oxrok: err: manson-hcs-3xxx: /sr: manson-hcs-3xxx: /'
     A='s/^(Failed to set device option .[a-z_]+.: invalid argument).*$/\1./'
     B='s/^(Failed to set device option .[a-z_]+.): device error: the device did not answer OK\.$/\1: generic\/unspecified error./'
     S="$L

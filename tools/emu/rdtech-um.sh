@@ -11,7 +11,7 @@ EMU_GCOV_SHARED="src/serial.c src/serial_libsp.c"
 emu_cases() {
     emu_conns
     # oxrok's log prefix, on its side only.
-    L='s/^oxrok: (err|warn): oxrok::drivers::rdtech_um: /sr: rdtech-um: /'
+    L='s/^oxrok: (err|warn): rdtech-um: /sr: rdtech-um: /'
     # What oxrok adds after the error sigrok-cli names.
     A='s/^(Failed to set device option .[a-z_]+.: invalid argument).*$/\1./'
     STUCK_BUG="an incomplete reply, or two bytes a failed sync left, hold back every later poll (protocol.c:166-167 returns while buflen is set), so nothing more ever comes; oxrok drops an incomplete one after 10 s, or at once what has no id, and asks again"

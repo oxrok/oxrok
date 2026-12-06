@@ -27,8 +27,8 @@ emu_cases() {
     VOL_ONLY="-C P1_ENRG_VOL"
     # oxrok's log prefix, the driver's and its GPIO helpers' (gpio.c's own prefix), and
     # the core's refusal of a 0, which says why after C's words.
-    L='s/^oxrok: (err|warn|info|dbg): oxrok::drivers::baylibre_acme(::protocol)?: /sr: baylibre-acme: /
-s/^oxrok: (err|warn|info|dbg): oxrok::drivers::baylibre_acme::gpio: /sr: gpio: /
+    L='s/^oxrok: (err|warn|info|dbg): baylibre-acme: /sr: baylibre-acme: /
+s/^oxrok: (err|warn|info|dbg): gpio: /sr: gpio: /
 s/^oxrok: err: oxrok::core::hwdriver: /sr: hwdriver: /
 s/^(Failed to set device option .samplerate.: invalid argument): it cannot be 0\.$/\1./'
     EXPORT="sr_gpio_export writes direction before export (gpio.c:67-73), and the kernel has no direction until the export, so C never exports; oxrok exports first"

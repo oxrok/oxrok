@@ -92,6 +92,7 @@
 //  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 //  THE POSSIBILITY OF SUCH DAMAGE.
 
+use super::LOG_TARGET;
 use crate::core::{Error, LogicData, Packet, PacketSink, Result, Trigger, TriggerMatch};
 use crate::usb::{ControlRequest, Transport, libusb_error_name};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -442,16 +443,22 @@ pub fn trigger_regs(trigger: Option<&Trigger>, enabled: &[bool]) -> Result<Trigg
             TriggerMatch::Falling => Some(0x80),
             TriggerMatch::Edge => Some(0xc0),
             other => {
-                log::error!("Unsupported match {other:?}");
+                log::error!(target: LOG_TARGET, "Unsupported match {other:?}");
                 return Err(Error::not_supported("this trigger match"));
             }
         };
         if *slot >> pair & 3 == 3 {
-            log::warn!("Channel {channel} is asked to be high and low: the trigger may not fire.");
+            log::warn!(
+                target: LOG_TARGET,
+                "Channel {channel} is asked to be high and low: the trigger may not fire."
+            );
         }
         if let Some(kind) = edge {
             if let Some(old) = edge_channel {
-                log::warn!("The board has one edge trigger: channel {channel} replaces {old}.");
+                log::warn!(
+                    target: LOG_TARGET,
+                    "The board has one edge trigger: channel {channel} replaces {old}."
+                );
             }
             edge_channel = Some(channel);
             regs.edge = kind | u8::try_from(channel & 0x1f).unwrap_or(0);
@@ -480,7 +487,7 @@ impl Link {
     fn write_address(&mut self, reg: u8) -> Result<()> {
         let req = ControlRequest::vendor_interface(0x0c, REQ_WRITEADDR, 0);
         self.t.control_out(req, &[reg], TIMEOUT).inspect_err(|e| {
-            log::error!("gl_write_address: {}.", libusb_error_name(e));
+            log::error!(target: LOG_TARGET, "gl_write_address: {}.", libusb_error_name(e));
         })
     }
 
@@ -488,7 +495,7 @@ impl Link {
     fn write_data(&mut self, value: u8) -> Result<()> {
         let req = ControlRequest::vendor_interface(0x0c, REQ_WRITEDATA, 0);
         self.t.control_out(req, &[value], TIMEOUT).inspect_err(|e| {
-            log::error!("gl_write_data: {}.", libusb_error_name(e));
+            log::error!(target: LOG_TARGET, "gl_write_data: {}.", libusb_error_name(e));
         })
     }
 
@@ -498,11 +505,11 @@ impl Link {
         match self.t.control_in(req, 1, TIMEOUT) {
             Ok(v) if v.len() == 1 => Ok(v[0]),
             Ok(_) => {
-                log::error!("gl_read_data: LIBUSB_SUCCESS, val=0.");
+                log::error!(target: LOG_TARGET, "gl_read_data: LIBUSB_SUCCESS, val=0.");
                 Err(Error::device("empty register read"))
             }
             Err(e) => {
-                log::error!("gl_read_data: {}, val=0.", libusb_error_name(&e));
+                log::error!(target: LOG_TARGET, "gl_read_data: {}, val=0.", libusb_error_name(&e));
                 Err(e)
             }
         }
@@ -588,12 +595,20 @@ impl Link {
         let packet = [0, 0, 0, 0, size[0], size[1], size[2], size[3]];
         let req = ControlRequest::vendor_interface(0x04, REQ_READBULK, 0);
         if let Err(e) = self.t.control_out(req, &packet, TIMEOUT) {
-            log::error!("gl_read_bulk: libusb_control_transfer: {}.", libusb_error_name(&e));
+            log::error!(
+                target: LOG_TARGET,
+                "gl_read_bulk: libusb_control_transfer: {}.",
+                libusb_error_name(&e)
+            );
         }
         match self.t.bulk_in(EP1_BULK_IN, PACKET_SIZE, TIMEOUT) {
             Ok(data) => data,
             Err(e) => {
-                log::error!("gl_read_bulk: libusb_bulk_transfer: {}.", libusb_error_name(&e));
+                log::error!(
+                    target: LOG_TARGET,
+                    "gl_read_bulk: libusb_bulk_transfer: {}.",
+                    libusb_error_name(&e)
+                );
                 Vec::new()
             }
         }
@@ -607,6 +622,7 @@ impl Link {
             return Err(Error::arg("no such rate"));
         };
         log::debug!(
+            target: LOG_TARGET,
             "Setting samplerate regs (freq={freq}, scale={}): reg0: {div}, reg1: {mul}, reg2: 2, reg3: {sel}.",
             scale as u8
         );
@@ -855,7 +871,7 @@ pub fn run(
 ) {
     link.configure(regs);
     link.start();
-    log::info!("Waiting for data.");
+    log::info!(target: LOG_TARGET, "Waiting for data.");
     match wait_data(&mut link, stop, failed_poll_pause) {
         Wait::Data => {}
         Wait::Stopped => {
@@ -865,7 +881,10 @@ pub fn run(
             return;
         }
         Wait::Failed { gone, why } => {
-            log::error!("Lost the board while waiting for the data: no samples.");
+            log::error!(
+                target: LOG_TARGET,
+                "Lost the board while waiting for the data: no samples."
+            );
             if !gone {
                 link.reset();
             }
@@ -877,7 +896,7 @@ pub fn run(
     let (status, stop_address, now_address, trigger_address) = match read_addresses(&mut link) {
         Ok(a) => a,
         Err(e) => {
-            log::error!("Cannot read where the capture is ({e}): no samples.");
+            log::error!(target: LOG_TARGET, "Cannot read where the capture is ({e}): no samples.");
             sink.send(Packet::header());
             end(link, give_back, sink, Err(e));
             return;
@@ -885,13 +904,13 @@ pub fn run(
     };
     let n = memory_bytes(regs.memory_size);
     let memory_size = n / 4;
-    log::info!("Status = 0x{status:x}.");
-    log::info!("Stop address       = 0x{stop_address:x}.");
-    log::info!("Now address        = 0x{now_address:x}.");
-    log::info!("Trigger address    = 0x{trigger_address:x}.");
-    log::info!("Triggerbar address = 0x{:x}.", regs.triggerbar);
-    log::info!("Ramsize trigger    = 0x{:x}.", regs.ramsize_trigger);
-    log::info!("Memory size        = 0x{memory_size:x}.");
+    log::info!(target: LOG_TARGET, "Status = 0x{status:x}.");
+    log::info!(target: LOG_TARGET, "Stop address       = 0x{stop_address:x}.");
+    log::info!(target: LOG_TARGET, "Now address        = 0x{now_address:x}.");
+    log::info!(target: LOG_TARGET, "Trigger address    = 0x{trigger_address:x}.");
+    log::info!(target: LOG_TARGET, "Triggerbar address = 0x{:x}.", regs.triggerbar);
+    log::info!(target: LOG_TARGET, "Ramsize trigger    = 0x{:x}.", regs.ramsize_trigger);
+    log::info!(target: LOG_TARGET, "Memory size        = 0x{memory_size:x}.");
     sink.send(Packet::header());
     // An empty capture (api.c:548).
     if status & STATUS_READY != 0 && stop_address == 0 {
@@ -901,7 +920,7 @@ pub fn run(
     link.read_start();
     let wanted = regs.ramsize_trigger.wrapping_add(regs.triggerbar);
     let plan = plan(status, stop_address, now_address, trigger_address, memory_size, wanted);
-    log::info!("Need to discard {} samples.", plan.discard);
+    log::info!(target: LOG_TARGET, "Need to discard {} samples.", plan.discard);
     let read = read_samples(&mut link, plan, n, sink, stop);
     link.read_stop();
     if matches!(read, Ok(true)) {
@@ -926,7 +945,11 @@ fn read_samples(
         }
         let data = link.read_packet();
         if data.len() != PACKET_SIZE {
-            log::warn!("Tried to read {PACKET_SIZE} bytes, actually read {}.", data.len());
+            log::warn!(
+                target: LOG_TARGET,
+                "Tried to read {PACKET_SIZE} bytes, actually read {}.",
+                data.len()
+            );
         }
         let feed = readout.feed(data.len());
         let done = feed == Feed::Done;
@@ -948,6 +971,7 @@ fn read_samples(
             // What follows would not join on what came: the board's
             // read pointer is unknown, and a halted endpoint stays so.
             log::error!(
+                target: LOG_TARGET,
                 "The readout is cut short: the capture ends after {} samples.",
                 readout.samples_read()
             );

@@ -1,10 +1,10 @@
-oxrok: err: oxrok::drivers::logicport::protocol: FPGA did not accept the configuration.
-oxrok: err: oxrok::drivers::logicport::protocol: FPGA did not accept the configuration.
-oxrok: err: oxrok::drivers::logicport::protocol: FPGA did not accept the configuration.
-oxrok: err: oxrok::drivers::logicport::protocol: Failed to configure the FPGA.
-oxrok: err: oxrok::drivers::logicport::protocol: FPGA did not accept the configuration.
-oxrok: err: oxrok::drivers::logicport::protocol: FPGA did not accept the configuration.
-oxrok: err: oxrok::drivers::logicport::protocol: FPGA did not accept the configuration.
-oxrok: err: oxrok::drivers::logicport::protocol: Failed to configure the FPGA.
-oxrok: err: oxrok::drivers::logicport: Acquisition failed: timeout.
+oxrok: err: intronix-logicport: FPGA did not accept the configuration.
+oxrok: err: intronix-logicport: FPGA did not accept the configuration.
+oxrok: err: intronix-logicport: FPGA did not accept the configuration.
+oxrok: err: intronix-logicport: Failed to configure the FPGA.
+oxrok: err: intronix-logicport: FPGA did not accept the configuration.
+oxrok: err: intronix-logicport: FPGA did not accept the configuration.
+oxrok: err: intronix-logicport: FPGA did not accept the configuration.
+oxrok: err: intronix-logicport: Failed to configure the FPGA.
+oxrok: err: intronix-logicport: Acquisition failed: timeout.
 capture failed: timeout

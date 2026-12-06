@@ -13,7 +13,7 @@ emu_cases() {
     # A frame of the 15 bytes the parser reads, as the model's replies= wants it.
     R() { emu_hex "$1"; }
     # oxrok's log prefix, on its side only.
-    L='s/^oxrok: err: oxrok::drivers::bkprecision_1856d: /sr: bkprecision-1856d: /'
+    L='s/^oxrok: err: bkprecision-1856d: /sr: bkprecision-1856d: /'
     UNLISTED="sr_driver_scan drops a scan option the driver does not list and finds nothing (hwdriver.c:584-585), with exit 0; oxrok says what is wrong"
     TIMER="a choice, not a bug of C, which still gets the reading: after an expiry its next 100 ms include the sleep after G (session.c:108-109, :134), so at 10 s G3 and D0 go a third time; oxrok's 100 ms run from the request"
     QUEUED="the driver reads what lies queued as the answer to the request it just sent (protocol.c:330); oxrok flushes ahead of a request after a reading, so what lies there stays out of the next reading"

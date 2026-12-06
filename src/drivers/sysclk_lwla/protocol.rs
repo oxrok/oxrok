@@ -42,6 +42,7 @@
 //! every 100 ms until the time limit, a full memory or a stop, the capture's
 //! length, then the memory read block by block until the sample limit.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::usb::{Transport, UsbId, libusb_error_name};
 use std::time::Duration;
@@ -524,18 +525,24 @@ pub(super) type LoadBitstream = fn(&str) -> Result<Vec<u8>>;
 /// `load_bitstream()`: the file, if it is there and of a sane size.
 fn load_bitstream(name: &str) -> Result<Vec<u8>> {
     let Some(path) = crate::core::firmware::find_file(name) else {
-        log::error!("Failed to open resource '{name}' (use loglevel 5/spew for details).");
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to open resource '{name}' (use loglevel 5/spew for details)."
+        );
         crate::core::firmware::note_missing(name);
         return Err(Error::Firmware(name.to_owned()));
     };
     let size = std::fs::metadata(&path)?.len();
     if size == 0 || size > BITSTREAM_MAX_SIZE {
-        log::error!("Refusing to load bitstream of unreasonable size ({size} bytes).");
+        log::error!(
+            target: LOG_TARGET,
+            "Refusing to load bitstream of unreasonable size ({size} bytes)."
+        );
         return Err(Error::Firmware(name.to_owned()));
     }
     std::fs::read(&path)
         .inspect_err(|_| {
-            log::error!("Failed to read bitstream '{name}'.");
+            log::error!(target: LOG_TARGET, "Failed to read bitstream '{name}'.");
         })
         .map_err(Error::from)
 }
@@ -574,6 +581,7 @@ impl Link {
                 Err(Error::Timeout) => break,
                 Err(e) => {
                     log::error!(
+                        target: LOG_TARGET,
                         "Failed to drain USB endpoint {}: {}.",
                         EP_REPLY & 0x7f,
                         libusb_error_name(&e)
@@ -583,7 +591,11 @@ impl Link {
             }
         }
         if drained > 0 {
-            log::warn!("Drained {drained} bytes from USB endpoint {}.", EP_REPLY & 0x7f);
+            log::warn!(
+                target: LOG_TARGET,
+                "Drained {drained} bytes from USB endpoint {}.",
+                EP_REPLY & 0x7f
+            );
         }
         Ok(())
     }
@@ -597,15 +609,22 @@ impl Link {
         // Fits: the size was checked above.
         stream.extend_from_slice(&(length as u32).to_be_bytes());
         stream.extend_from_slice(&bits);
-        log::info!("Downloading FPGA bitstream '{name}'.");
+        log::info!(target: LOG_TARGET, "Downloading FPGA bitstream '{name}'.");
         let sent = self.transport.bulk_out(EP_CONFIG, &stream, USB_TIMEOUT).inspect_err(|e| {
-            log::error!("Failed to transfer bitstream: {}.", libusb_error_name(e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to transfer bitstream: {}.",
+                libusb_error_name(e)
+            );
         })?;
         if sent != length {
-            log::error!("Failed to transfer bitstream: incorrect length {sent} != {length}.");
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to transfer bitstream: incorrect length {sent} != {length}."
+            );
             return Err(Error::device("short bitstream transfer"));
         }
-        log::info!("FPGA bitstream download of {sent} bytes done.");
+        log::info!(target: LOG_TARGET, "FPGA bitstream download of {sent} bytes done.");
         std::thread::sleep(Duration::from_millis(30));
         Ok(())
     }
@@ -626,11 +645,16 @@ impl Link {
         let first = u16::from_le_bytes([command[0], command[1]]);
         match self.transport.bulk_out(EP_COMMAND, command, USB_TIMEOUT) {
             Err(e) => {
-                log::debug!("Failed to send command {first}: {}.", libusb_error_name(&e));
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Failed to send command {first}: {}.",
+                    libusb_error_name(&e)
+                );
                 Err(e)
             }
             Ok(n) if n != command.len() => {
                 log::debug!(
+                    target: LOG_TARGET,
                     "Failed to send command {first}: incorrect length {n} != {}.",
                     command.len()
                 );
@@ -643,7 +667,7 @@ impl Link {
     /// `lwla_receive_reply()`.
     fn receive(&mut self) -> Result<Vec<u8>> {
         self.transport.bulk_in(EP_REPLY, SYNC_RECV_LEN, USB_TIMEOUT).inspect_err(|e| {
-            log::debug!("Failed to receive reply: {}.", libusb_error_name(e));
+            log::debug!(target: LOG_TARGET, "Failed to receive reply: {}.", libusb_error_name(e));
         })
     }
 
@@ -652,7 +676,11 @@ impl Link {
         self.send(&read_reg_command(reg))?;
         let reply = self.receive()?;
         if reply.len() != 4 {
-            log::debug!("Invalid register read response of length {}.", reply.len());
+            log::debug!(
+                target: LOG_TARGET,
+                "Invalid register read response of length {}.",
+                reply.len()
+            );
             return Err(Error::device("bad register read response"));
         }
         Ok(decode32(&reply))
@@ -690,7 +718,7 @@ impl Link {
         let _ = self.read_long_reg(r34::LREG_TEST_ID);
         let value = self.read_long_reg(r34::LREG_TEST_ID)?;
         if value != 0x1234_5678_8765_4321 {
-            log::error!("Received invalid test word 0x{value:016X}.");
+            log::error!(target: LOG_TARGET, "Received invalid test word 0x{value:016X}.");
             return Err(Error::device("invalid test word"));
         }
         self.detect_short_transfer_quirk()
@@ -712,7 +740,7 @@ impl Link {
                 return Ok(());
             }
         }
-        log::error!("Received response of unexpected length {len}.");
+        log::error!(target: LOG_TARGET, "Received response of unexpected length {len}.");
         Err(Error::device("unexpected response length"))
     }
 
@@ -721,7 +749,7 @@ impl Link {
         let _ = self.read_reg(r16::TEST_ID);
         let value = self.read_reg(r16::TEST_ID)?;
         if value != 0x1234_5678 {
-            log::error!("Received invalid test word 0x{value:08X}.");
+            log::error!(target: LOG_TARGET, "Received invalid test word 0x{value:08X}.");
             return Err(Error::device("invalid test word"));
         }
         self.write_regs(&[(r16::MEM_CTRL, r16::MEM_CTRL_RESET), (r16::MEM_CTRL, 0)])?;
@@ -742,7 +770,7 @@ impl Link {
             got += len;
         }
         if got != total {
-            log::error!("Invalid read response of unexpected length {len}.");
+            log::error!(target: LOG_TARGET, "Invalid read response of unexpected length {len}.");
             return Err(Error::device("unexpected response length"));
         }
         Ok(())

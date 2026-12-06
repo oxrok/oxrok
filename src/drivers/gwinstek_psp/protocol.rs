@@ -25,6 +25,7 @@
 //! A stop can come with an answer on its way. It is not left for the next read
 //! to take for its own: see [`Link::poll`].
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::serial::{Params, Port, read_blocking};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -75,7 +76,7 @@ pub fn model_lookup(id: &str) -> Option<&'static Model> {
         id.as_bytes().get(..m.name.len()).is_some_and(|h| h.eq_ignore_ascii_case(m.name.as_bytes()))
     });
     if found.is_none() && !id.is_empty() {
-        log::debug!("Could not find a matching model for: [{id}].");
+        log::debug!(target: LOG_TARGET, "Could not find a matching model for: [{id}].");
     }
     found
 }
@@ -364,9 +365,9 @@ impl Link {
         if let Some(due) = self.next_request {
             std::thread::sleep(due.saturating_duration_since(Instant::now()));
         }
-        log::debug!("Sending '{}'.", command.escape_default());
+        log::debug!(target: LOG_TARGET, "Sending '{}'.", command.escape_default());
         let sent = self.port()?.write(command.as_bytes()).inspect_err(|e| {
-            log::error!("Error sending command: {e}.");
+            log::error!(target: LOG_TARGET, "Error sending command: {e}.");
         });
         self.next_request = Some(Instant::now() + PROCESSING_TIME);
         sent
@@ -394,7 +395,7 @@ impl Link {
         let mut byte = [0u8];
         while self.read(&mut byte, READ_TIME, stop)? > 0 {
             if started.elapsed() >= DRAIN_BOUND {
-                log::warn!("The device keeps talking after {DRAIN_BOUND:?}.");
+                log::warn!(target: LOG_TARGET, "The device keeps talking after {DRAIN_BOUND:?}.");
                 break;
             }
         }
@@ -431,7 +432,7 @@ impl Link {
         if let Some(delta) = self.last_query.map(|last| now.duration_since(last))
             && delta <= STATUS_POLL_TIME
         {
-            log::trace!("Last status query was only {delta:?} ago, returning");
+            log::trace!(target: LOG_TARGET, "Last status query was only {delta:?} ago, returning");
             return Ok(Poll::Cached);
         }
         let sent = self.send("L\r\n");
@@ -440,16 +441,16 @@ impl Link {
         let wanted = RESPONSE_LEN + self.terminator_len;
         let mut reply = [0u8; 50];
         let got = self.read(&mut reply[..wanted], READ_TIME, stop).inspect_err(|e| {
-            log::error!("Error {e} reading from device.");
+            log::error!(target: LOG_TARGET, "Error {e} reading from device.");
         })?;
         if stop.load(Ordering::SeqCst) {
             self.unread = Some((wanted - got, now));
             return Ok(Poll::Stopped);
         }
-        log::debug!("Received: '{}'", reply[..got].escape_ascii());
+        log::debug!(target: LOG_TARGET, "Received: '{}'", reply[..got].escape_ascii());
         let status = (got == wanted).then(|| parse_status(&reply[..got])).flatten();
         let Some(status) = status else {
-            log::error!("Parsing status payload failed");
+            log::error!(target: LOG_TARGET, "Parsing status payload failed");
             self.drain(stop)?;
             if stop.load(Ordering::SeqCst) {
                 self.unread = Some((0, now));
@@ -467,6 +468,7 @@ impl Link {
             self.voltage_or_0 = 0.0;
         }
         log::trace!(
+            target: LOG_TARGET,
             "Status: voltage_or_0={:.2}, voltage_target={:.2}, current={:.3}, power={:.1}, \
              voltage_limit={}, current_limit={:.2}",
             self.voltage_or_0,
@@ -498,15 +500,15 @@ impl Link {
             }
             left += n;
         }
-        log::debug!("{left} bytes left in buffer");
+        log::debug!(target: LOG_TARGET, "{left} bytes left in buffer");
         match left {
-            0 => log::debug!("Device is in URPSP2 mode, terminator is CRLF"),
+            0 => log::debug!(target: LOG_TARGET, "Device is in URPSP2 mode, terminator is CRLF"),
             1 => {
                 self.terminator_len = 3;
-                log::debug!("Device is in URPSP1 mode, terminator is CRCRLF");
+                log::debug!(target: LOG_TARGET, "Device is in URPSP1 mode, terminator is CRCRLF");
             }
             _ => {
-                log::error!("Don't know how to deal with {left} bytes left");
+                log::error!(target: LOG_TARGET, "Don't know how to deal with {left} bytes left");
                 return Err(Error::device("too much after the status"));
             }
         }
@@ -521,9 +523,16 @@ impl Link {
         let s = self.status;
         if !s.output_enabled || f64::from((s.current - s.current_limit).abs()) >= 0.01 {
             self.voltage_target = s.voltage;
-            log::debug!("Set initial voltage target to {:.2}", self.voltage_target);
+            log::debug!(
+                target: LOG_TARGET,
+                "Set initial voltage target to {:.2}",
+                self.voltage_target
+            );
         } else {
-            log::warn!("Could not determine actual voltage target, falling back to 0");
+            log::warn!(
+                target: LOG_TARGET,
+                "Could not determine actual voltage target, falling back to 0"
+            );
             self.voltage_target = 0.0;
         }
     }
@@ -538,7 +547,7 @@ impl Link {
     pub fn set_voltage(&mut self, volts: f64) -> Result<()> {
         let limit = limit_for(volts);
         if self.status.voltage_limit == limit {
-            log::debug!("Correct limit ({limit}V) already set");
+            log::debug!(target: LOG_TARGET, "Correct limit ({limit}V) already set");
         } else {
             self.send(&format!("SU {limit}\r\n"))?;
             self.status.voltage_limit = limit;

@@ -82,6 +82,7 @@
 //! recording could settle it: capture a counter with `--time` and check
 //! whether the last sample continues the count.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Packet, PacketSink, Result, Trigger, TriggerMatch};
 use crate::ftdi::libftdi::Context;
 use std::time::{Duration, Instant};
@@ -1105,7 +1106,7 @@ impl Link {
     /// `sigma_read_raw`: the bytes read, logged on failure.
     fn read_raw(&mut self, buf: &mut [u8]) -> Result<usize> {
         self.ctx.read_data(buf).map_err(|e| {
-            log::error!("USB data read failed: {}", e.message);
+            log::error!(target: LOG_TARGET, "USB data read failed: {}", e.message);
             io()
         })
     }
@@ -1115,12 +1116,12 @@ impl Link {
         match self.ctx.write_data(buf) {
             Ok(n) => {
                 if n != buf.len() {
-                    log::error!("USB data write length mismatch.");
+                    log::error!(target: LOG_TARGET, "USB data write length mismatch.");
                 }
                 Ok(n)
             }
             Err(e) => {
-                log::error!("USB data write failed: {}", e.message);
+                log::error!(target: LOG_TARGET, "USB data write failed: {}", e.message);
                 Err(io())
             }
         }
@@ -1143,7 +1144,11 @@ impl Link {
     /// A failed write.
     pub fn write_register(&mut self, reg: u8, data: &[u8]) -> Result<()> {
         if data.len() > MAX_REG_DEPTH {
-            log::error!("Short write buffer for {} bytes to reg {reg}.", data.len());
+            log::error!(
+                target: LOG_TARGET,
+                "Short write buffer for {} bytes to reg {reg}.",
+                data.len()
+            );
             return Err(Error::arg("register write too long"));
         }
         self.write_sr(&register_write(reg, data))
@@ -1269,16 +1274,16 @@ impl Link {
     /// scratch register.
     fn fpga_init_la(&mut self) -> Result<()> {
         if let Err(e) = self.write_sr(&init_la_commands()) {
-            log::error!("Could not request LA start response.");
+            log::error!(target: LOG_TARGET, "Could not request LA start response.");
             return Err(e);
         }
         let mut r = [0u8; 3];
         if self.read_sr(&mut r).is_err() {
-            log::error!("Could not receive LA start response.");
+            log::error!(target: LOG_TARGET, "Could not receive LA start response.");
             return Err(io());
         }
         let bad = |msg: &str| {
-            log::error!("{msg}");
+            log::error!(target: LOG_TARGET, "{msg}");
             Err(Error::device(msg.trim_end_matches('.').to_owned()))
         };
         if r[0] != 0xa6 {
@@ -1313,47 +1318,51 @@ impl Link {
     ) -> Result<()> {
         let name = fw.file();
         if *running == Some(fw) {
-            log::info!("Not uploading firmware file '{name}' again.");
+            log::info!(target: LOG_TARGET, "Not uploading firmware file '{name}' again.");
             return Ok(());
         }
         *running = None;
         if let Err(e) = self.ctx.set_bitmode(pin::MASK, crate::ftdi::BitMode::BitBang as u8) {
-            log::error!("Could not setup cable mode for upload: {}", e.message);
+            log::error!(target: LOG_TARGET, "Could not setup cable mode for upload: {}", e.message);
             return Err(e.into());
         }
         if let Err(e) = self.ctx.set_baudrate(BB_BITRATE) {
-            log::error!("Could not setup bitrate for upload: {}", e.message);
+            log::error!(target: LOG_TARGET, "Could not setup bitrate for upload: {}", e.message);
             return Err(e.into());
         }
         if let Err(e) = self.fpga_init_bitbang() {
-            log::error!("Could not initiate firmware upload to hardware");
+            log::error!(target: LOG_TARGET, "Could not initiate firmware upload to hardware");
             return Err(e);
         }
         let stream = match load(name) {
             Ok(s) => s,
             Err(e) => {
-                log::error!("Could not prepare file {name} for upload.");
+                log::error!(target: LOG_TARGET, "Could not prepare file {name} for upload.");
                 return Err(e);
             }
         };
-        log::info!("Uploading firmware file '{name}'.");
+        log::info!(target: LOG_TARGET, "Uploading firmware file '{name}'.");
         if let Err(e) = self.write_sr(&stream) {
-            log::error!("Could not upload firmware file '{name}'.");
+            log::error!(target: LOG_TARGET, "Could not upload firmware file '{name}'.");
             return Err(e);
         }
         if let Err(e) = self.ctx.set_bitmode(0, crate::ftdi::BitMode::Reset as u8) {
-            log::error!("Could not setup cable mode after upload: {}", e.message);
+            log::error!(
+                target: LOG_TARGET,
+                "Could not setup cable mode after upload: {}",
+                e.message
+            );
             return Err(e.into());
         }
         let _ = self.ctx.tcioflush();
         let mut pins = [0u8];
         while matches!(self.read_raw(&mut pins), Ok(n) if n > 0) {}
         if let Err(e) = self.fpga_init_la() {
-            log::error!("Hardware response after firmware upload failed.");
+            log::error!(target: LOG_TARGET, "Hardware response after firmware upload failed.");
             return Err(e);
         }
         *running = Some(fw);
-        log::info!("Firmware uploaded.");
+        log::info!(target: LOG_TARGET, "Firmware uploaded.");
         Ok(())
     }
 }
@@ -1485,25 +1494,31 @@ impl Acquisition {
         feed: &mut dyn Feed,
         stop: &std::sync::atomic::AtomicBool,
     ) -> Result<()> {
-        let mode = link
-            .get_register(rreg::MODE)
-            .inspect_err(|_| log::error!("Could not determine current device state."))?;
+        let mode = link.get_register(rreg::MODE).inspect_err(|_| {
+            log::error!(
+                target: LOG_TARGET,
+                "Could not determine current device state."
+            );
+        })?;
         if mode & rmr::POSTTRIGGERED == 0 {
-            log::info!("Downloading sample data.");
+            log::info!(target: LOG_TARGET, "Downloading sample data.");
             self.state = State::Download;
             link.set_register(wreg::MODE, wmr::FORCESTOP | wmr::SDRAMWRITEEN)?;
             let mut polls = 0;
             loop {
-                let m = link
-                    .get_register(rreg::MODE)
-                    .inspect_err(|_| log::error!("Could not poll for post-trigger state."))?;
+                let m = link.get_register(rreg::MODE).inspect_err(|_| {
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Could not poll for post-trigger state."
+                    );
+                })?;
                 if m & rmr::POSTTRIGGERED != 0 {
                     break;
                 }
                 polls += 1;
                 let stopping = stop.load(std::sync::atomic::Ordering::SeqCst);
                 if polls >= if stopping { MAX_STOP_POLLS_STOPPING } else { MAX_STOP_POLLS } {
-                    log::error!("Could not poll for post-trigger state.");
+                    log::error!(target: LOG_TARGET, "Could not poll for post-trigger state.");
                     return Err(Error::device(format!(
                         "the forced stop did not complete in {polls} mode reads"
                     )));
@@ -1512,9 +1527,12 @@ impl Acquisition {
         }
         if self.decoder.is_none() {
             link.set_register(wreg::MODE, wmr::SDRAMREADEN)?;
-            let (stop_pos, trig_pos, mode) = link
-                .read_pos()
-                .inspect_err(|_| log::error!("Could not query capture positions/state."))?;
+            let (stop_pos, trig_pos, mode) = link.read_pos().inspect_err(|_| {
+                log::error!(
+                    target: LOG_TARGET,
+                    "Could not query capture positions/state."
+                );
+            })?;
             let trig_pos = if self.trigger.is_none() || mode & rmr::TRIGGERED == 0 {
                 u32::MAX
             } else {

@@ -38,8 +38,9 @@ impl Log for Stderr {
             WARNINGS.fetch_add(1, Ordering::Relaxed);
         }
         // Up to -l 4 only oxrok's own messages are shown; -l 5 shows
-        // the libraries' too.
-        let ours = record.target().starts_with("oxrok");
+        // the libraries' too. Whose a record is goes by where it was
+        // logged: a driver's target is its id (`fx2lafw`), not a path.
+        let ours = record.module_path().unwrap_or(record.target()).starts_with("oxrok");
         if self.enabled(record.metadata()) && (ours || filter() >= LevelFilter::Trace) {
             let level = match record.level() {
                 Level::Error => "err",

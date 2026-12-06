@@ -22,7 +22,7 @@ hp_case() {
 emu_cases() {
     T=hp-3457a:conn=tcp-raw/127.0.0.1/$EMU_TCP_PORT
     # oxrok's log prefix on its side only.
-    L='s/^oxrok: (err|warn): oxrok::drivers::hp_3457a(::protocol)?: /sr: hp-3457a: /'
+    L='s/^oxrok: (err|warn): hp-3457a: /sr: hp-3457a: /'
     # The core's count of a limit unmet: C never sends an End to count at.
     S="$L
 /^oxrok: warn: oxrok::cli::pipeline: Device only sent 9 samples\\.$/d"

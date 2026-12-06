@@ -64,6 +64,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "ipdbg-la";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 static CLASSES: [DeviceClass; 1] = [DeviceClass::LogicAnalyzer];
 static DEV_OPTIONS: [OptionDesc; 3] = [
@@ -143,7 +146,7 @@ fn connect(host: &str, port: Option<&str>) -> Result<Box<dyn Wire>> {
     let shown = port.unwrap_or("(no port)");
     let lookup = |why: &dyn std::fmt::Display| {
         let message = format!("Address lookup failed: {host}:{shown}: {why}");
-        log::error!("{message}");
+        log::error!(target: LOG_TARGET, "{message}");
         Error::device(message)
     };
     let number = match port.map(str::parse::<u16>) {
@@ -167,7 +170,7 @@ fn connect(host: &str, port: Option<&str>) -> Result<Box<dyn Wire>> {
         }
     }
     let message = format!("Failed to connect to {host}:{shown}: {last}");
-    log::error!("{message}");
+    log::error!(target: LOG_TARGET, "{message}");
     Err(Error::device(message))
 }
 
@@ -194,7 +197,7 @@ fn receive_blocking(wire: &mut dyn Wire, buf: &mut [u8]) -> usize {
             Ok(n) => received += n,
             Err(Error::Disconnected) => break,
             Err(e) => {
-                log::error!("Receive error: {e}");
+                log::error!(target: LOG_TARGET, "Receive error: {e}");
                 break;
             }
         }
@@ -205,8 +208,8 @@ fn receive_blocking(wire: &mut dyn Wire, buf: &mut [u8]) -> usize {
 /// `tcp_send` with its warning: C goes on, and what comes next says the rest.
 fn send_or_warn(wire: &mut dyn Wire, data: &[u8], what: &str) {
     if let Err(e) = wire.write(data) {
-        log::error!("Send error: {e}");
-        log::warn!("{what}");
+        log::error!(target: LOG_TARGET, "Send error: {e}");
+        log::warn!(target: LOG_TARGET, "{what}");
     }
 }
 
@@ -223,26 +226,30 @@ fn probe(wire: &mut dyn Wire) -> Option<Widths> {
     send_or_warn(wire, &[protocol::CMD_GET_LA_ID], "Couldn't send ID request");
     let mut id = [0u8; 4];
     if receive_blocking(wire, &mut id) != id.len() {
-        log::error!("Couldn't read device ID");
+        log::error!(target: LOG_TARGET, "Couldn't read device ID");
         return None;
     }
     if &id != protocol::ID {
-        log::error!("Invalid device ID: expected 'IDBG', got '{}'.", id.escape_ascii());
+        log::error!(
+            target: LOG_TARGET,
+            "Invalid device ID: expected 'IDBG', got '{}'.",
+            id.escape_ascii()
+        );
         return None;
     }
     send_or_warn(wire, &[protocol::CMD_GET_BUS_WIDTHS], "Can't send read command");
     let mut sizes = [0u8; 8];
     if receive_blocking(wire, &mut sizes) != sizes.len() {
-        log::warn!("Can't get address and data width from device");
+        log::warn!(target: LOG_TARGET, "Can't get address and data width from device");
         return None;
     }
     match protocol::parse_widths(sizes) {
         Ok((data, addr)) => {
-            log::debug!("addr_width = {addr}, data_width = {data}");
+            log::debug!(target: LOG_TARGET, "addr_width = {addr}, data_width = {data}");
             Some(Widths { data, addr })
         }
         Err(message) => {
-            log::error!("{message}");
+            log::error!(target: LOG_TARGET, "{message}");
             None
         }
     }
@@ -440,6 +447,7 @@ impl Device for IpdbgLaDevice {
                     self.limit_samples = limit;
                 } else {
                     log::warn!(
+                        target: LOG_TARGET,
                         "{limit} samples are more than the core's memory of {}: the limit stays {}.",
                         self.limit_samples_max,
                         self.limit_samples
@@ -510,7 +518,7 @@ impl Device for IpdbgLaDevice {
         } else {
             match wire.purge() {
                 Err(Error::Disconnected) | Ok(()) => {}
-                Err(e) => log::debug!("A purge failed: {e}"),
+                Err(e) => log::debug!(target: LOG_TARGET, "A purge failed: {e}"),
             }
         }
         let enabled: Vec<bool> = self.channels.iter().map(|c| c.enabled).collect();
@@ -527,7 +535,7 @@ impl Device for IpdbgLaDevice {
             stop_silence: STOP_SILENCE,
         };
         if let Err(e) = wire.write(&protocol::configuration(&fields, delay, self.addr_bytes)) {
-            log::error!("Send error: {e}");
+            log::error!(target: LOG_TARGET, "Send error: {e}");
             self.lock().wire = Some(wire);
             return Err(e);
         }
@@ -570,7 +578,7 @@ impl Capture {
             return (Ok(()), false);
         }
         if let Err(e) = wire.write(&[protocol::CMD_START]) {
-            log::error!("Send error: {e}");
+            log::error!(target: LOG_TARGET, "Send error: {e}");
             return (Err(e), false);
         }
         let mut kept: Vec<u8> = Vec::new();
@@ -585,15 +593,15 @@ impl Capture {
             match wire.read(&mut buf, STOP_CHECK) {
                 Ok(0) => match silence.empty() {
                     Verdict::Wait => {}
-                    Verdict::Warn(text) => log::warn!("{text}"),
+                    Verdict::Warn(text) => log::warn!(target: LOG_TARGET, "{text}"),
                     Verdict::Fail(text) => {
-                        log::error!("{text}");
+                        log::error!(target: LOG_TARGET, "{text}");
                         return (Err(Error::device(text)), true);
                     }
                 },
                 Ok(n) => {
                     if let Some(text) = silence.got(Instant::now(), n as u64) {
-                        log::warn!("{text}");
+                        log::warn!(target: LOG_TARGET, "{text}");
                     }
                     let room = self.keep_bytes.saturating_sub(received);
                     let take = room.min(n as u64) as usize;
@@ -605,11 +613,11 @@ impl Capture {
                         "The server closed the connection, at {received} of {} bytes.",
                         self.total_bytes
                     );
-                    log::error!("{text}");
+                    log::error!(target: LOG_TARGET, "{text}");
                     return (Err(Error::device(text)), false);
                 }
                 Err(e) => {
-                    log::error!("Receive error: {e}");
+                    log::error!(target: LOG_TARGET, "Receive error: {e}");
                     return (Err(e), false);
                 }
             }
@@ -643,6 +651,7 @@ impl Capture {
                     Ok(0) => {
                         if looked.saturating_duration_since(last) >= self.stop_silence {
                             log::warn!(
+                                target: LOG_TARGET,
                                 "A stop gave up on the dump, at {received} of {} bytes.",
                                 self.total_bytes
                             );

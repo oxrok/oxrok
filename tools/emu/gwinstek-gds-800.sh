@@ -13,7 +13,7 @@ emu_cases() {
     A='1~64!d'
     G=gwinstek-gds-800:conn=$EMU_TTY
     # Log lines in C's form; the driver's words stay as they are.
-    L='s/^oxrok: err: oxrok::drivers::gwinstek_gds_800: /sr: gwinstek-gds-800: /'
+    L='s/^oxrok: err: gwinstek-gds-800: /sr: gwinstek-gds-800: /'
     # A block refused at its head goes on arriving as a tool closes: how much is the
     # clock's. Its length goes, so that the rest of the line can still be compared.
     CUT_TX='s/^bulk_in 82 [0-9]+ -> (@|23|6a).*$/bulk_in 82 (a block, as far as the close let it)/'

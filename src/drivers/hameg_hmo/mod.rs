@@ -42,6 +42,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "hameg-hmo";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const DRIVER_CLASSES: [DeviceClass; 2] = [DeviceClass::Oscilloscope, DeviceClass::LogicAnalyzer];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Oscilloscope];
@@ -111,7 +114,7 @@ impl Driver for HamegHmoDriver {
             let id = match scpi.hw_id() {
                 Ok(id) => id,
                 Err(e) => {
-                    log::info!("Couldn't get IDN response: {e}");
+                    log::info!(target: LOG_TARGET, "Couldn't get IDN response: {e}");
                     return Ok(None);
                 }
             };
@@ -119,7 +122,7 @@ impl Driver for HamegHmoDriver {
                 return Ok(None);
             }
             let Some(model) = models::find(&id.model) else {
-                log::debug!("Unsupported device.");
+                log::debug!(target: LOG_TARGET, "Unsupported device.");
                 return Ok(None);
             };
             // The probe's connection ends with it; the device's open makes one.
@@ -239,7 +242,7 @@ impl HamegDevice {
     fn group(&self, group: Option<&str>) -> Result<Group> {
         let Some(g) = group else { return Ok(Group::None) };
         let Some(i) = self.groups.iter().position(|cg| cg.name == g) else {
-            log::error!("Invalid channel group specified.");
+            log::error!(target: LOG_TARGET, "Invalid channel group specified.");
             return Err(Error::ChannelGroup(g.to_owned()));
         };
         Ok(if i < self.model.analog {
@@ -257,6 +260,7 @@ impl HamegDevice {
             s.get_opc().inspect_err(|_| {
                 self.doubt.store(true, Ordering::SeqCst);
                 log::warn!(
+                    target: LOG_TARGET,
                     "'{command}' wasn't confirmed, and the scope may have taken it. \
                      Its state is read again before the next use."
                 );
@@ -689,7 +693,7 @@ impl Device for HamegDevice {
             }
         }
         if protocol::channels_conflict(&analog, &pods) {
-            log::error!("Invalid channel configuration specified!");
+            log::error!(target: LOG_TARGET, "Invalid channel configuration specified!");
             return Err(Error::not_supported("an analog channel and a pod share their inputs"));
         }
         let mut scpi = self
@@ -699,7 +703,7 @@ impl Device for HamegDevice {
             .take()
             .ok_or_else(|| Error::device("device is not open"))?;
         if let Err(e) = self.setup_channels(&mut scpi) {
-            log::error!("Failed to setup channel configuration!");
+            log::error!(target: LOG_TARGET, "Failed to setup channel configuration!");
             *self.scpi.lock().expect("scpi lock") = Some(scpi);
             return Err(e);
         }
@@ -728,7 +732,7 @@ impl Device for HamegDevice {
             .spawn(move || {
                 let outcome = capture.run(&mut scpi, &sink);
                 if let Err(e) = &outcome {
-                    log::error!("Acquisition failed: {e}");
+                    log::error!(target: LOG_TARGET, "Acquisition failed: {e}");
                 }
                 // Back before the End, so that a client can start when it sees it.
                 *slot.lock().expect("scpi lock") = Some(scpi);
@@ -784,13 +788,18 @@ impl Capture {
                 BlockRead::Stopped => return Ok(None),
                 BlockRead::Whole(data) => {
                     if data.is_empty() {
-                        log::warn!("The scope sent an empty block for {}.", ch.name);
+                        log::warn!(
+                            target: LOG_TARGET,
+                            "The scope sent an empty block for {}.",
+                            ch.name
+                        );
                     }
                     Capture::heard(wait);
                     return Ok(Some(data));
                 }
                 BlockRead::Short { data, announced } => {
                     log::warn!(
+                        target: LOG_TARGET,
                         "The scope sent {} of the {announced} bytes it announced for {}.",
                         data.len(),
                         ch.name
@@ -803,7 +812,7 @@ impl Capture {
             };
             match wait.look(before, junk) {
                 Verdict::Wait => {}
-                Verdict::Warn(text) => log::warn!("{text}"),
+                Verdict::Warn(text) => log::warn!(target: LOG_TARGET, "{text}"),
                 Verdict::Fail(text) => return Err(Error::device(text)),
             }
             if junk {
@@ -814,7 +823,7 @@ impl Capture {
 
     fn heard(wait: &mut Wait) {
         if wait.block() {
-            log::warn!("The scope is answering again.");
+            log::warn!(target: LOG_TARGET, "The scope is answering again.");
         }
     }
 

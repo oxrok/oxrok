@@ -88,3 +88,17 @@ root, and `ui/Cargo.toml` never needs a release edit. The oxrok tier's
 workspace commands exclude `ui`; the UI's own tier runs when `ui/`, the
 root `Cargo.toml` or the toolchain pin change (macOS jobs on a pull
 request, the full matrix on push to main, on demand otherwise).
+
+## The website, in website/
+
+oxrok.dev is the Hugo site in `website/`, with its own rules in
+`website/AGENTS.md` (generated, not written; the release checklist;
+internationalization). `make -C website` builds it from this tree.
+Its workflow (`website.yml`) builds the site's sources from main
+against the newest `v*` tag's data, so the site describes the latest
+release; it runs on changes to `website/`, on a published release,
+daily, and on demand, and deploys from main once the repository
+variable `WEBSITE_DEPLOY` is `true`. CI's other jobs ignore `website/`
+(`tools/ci/changes.py`), the crate does not ship it (`include` in
+`Cargo.toml`) and the source tarballs leave it out (`export-ignore` in
+`.gitattributes`).

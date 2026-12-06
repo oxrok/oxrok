@@ -109,8 +109,8 @@ emu_cases() {
     vc870() { unit_options "packet=$VC870" baud=9600 parity=none; }
 
     # oxrok's log prefix as libsigrok's; the message itself is compared.
-    N='s/^oxrok: [a-z]+: oxrok::drivers::uni_t_dmm: (Invalid input|Could neither)/sr: usb: \1/
-s/^oxrok: [a-z]+: oxrok::drivers::uni_t_dmm: /sr: uni-t-dmm: /'
+    N='s/^oxrok: [a-z]+: uni-t-dmm: (Invalid input|Could neither)/sr: usb: \1/
+s/^oxrok: [a-z]+: uni-t-dmm: /sr: uni-t-dmm: /'
     U=uni-t-ut61e:conn=$EMU_USB
     I=uni-t-ut61e:conn=1a86.e008
     # Selection.

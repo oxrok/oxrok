@@ -1,0 +1,146 @@
+{{ define "main" }}
+{{ $data := hugo.Data }}
+{{ $drivers := $data.drivers.drivers }}
+  <h1>{{ .Title }}</h1>
+  {{ $intro := printf "<a href=\"%s\">%s</a>" (relLangURL "testing/") (T "devices_intro_link") }}
+  <p>{{ replace (T "devices_intro") "{link}" $intro | safeHTML }}</p>
+
+  <form class="filters" action="{{ "devices/" | relLangURL }}" method="get">
+    <input type="search" id="q" name="q" placeholder="{{ T "devices_search_placeholder" }}" aria-label="{{ T "devices_search_aria" }}">
+    <select id="kind" name="kind" aria-label="{{ T "devices_kind_aria" }}">
+      <option value="">{{ T "devices_all_kinds" }}</option>
+      <option value="logic-analyzer">{{ T "kind_logic-analyzer" }}</option>
+      <option value="scope">{{ T "kind_scope" }}</option>
+      <option value="meter">{{ T "kind_meter" }}</option>
+      <option value="supply">{{ T "kind_supply" }}</option>
+      <option value="load">{{ T "kind_load" }}</option>
+      <option value="generator">{{ T "kind_generator" }}</option>
+      <option value="other">{{ T "kind_other" }}</option>
+    </select>
+    <select id="status" name="status" aria-label="{{ T "devices_status_aria" }}">
+      <option value="">{{ T "devices_all_statuses" }}</option>
+      <option value="hardware">{{ T "status_hardware" }}</option>
+      <option value="stand-in">{{ T "status_stand-in" }}</option>
+      <option value="emulated">{{ T "status_emulated" }}</option>
+      <option value="software">{{ T "status_software" }}</option>
+      <option value="replay">{{ T "status_replay" }}</option>
+      <option value="not-ported">{{ T "status_not-ported" }}</option>
+    </select>
+    <select id="conn" name="conn" aria-label="{{ T "devices_conn_aria" }}">
+      <option value="">{{ T "devices_all_conns" }}</option>
+      <option value="usb">{{ T "conn_usb" }}</option>
+      <option value="serial">{{ T "conn_serial" }}</option>
+      <option value="tcp">{{ T "conn_tcp" }}</option>
+      <option value="hid">{{ T "conn_hid" }}</option>
+    </select>
+    <button type="button" class="clear" id="clear" style="display:none">{{ T "devices_clear" }}</button>
+  </form>
+  <p class="count" id="count" aria-live="polite"></p>
+
+  <table class="devtable">
+    <thead>
+      <tr>
+        <th>{{ T "col_device" }}</th>
+        <th>{{ T "col_kind" }}</th>
+        <th>{{ T "col_connection" }}</th>
+        <th>{{ T "col_status" }}</th>
+        <th class="num">{{ T "col_cases" }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr id="none" style="display:none"><td colspan="5">{{ T "devices_none" }}</td></tr>
+      {{ range $drivers }}
+      {{ $best := "not-ported" }}
+      {{ $bestp := 0 }}
+      {{ range $s := .status }}
+        {{ $p := 0 }}
+        {{ if eq $s "hardware" }}{{ $p = 5 }}{{ end }}
+        {{ if eq $s "stand-in" }}{{ $p = 4 }}{{ end }}
+        {{ if eq $s "emulated" }}{{ $p = 3 }}{{ end }}
+        {{ if eq $s "software" }}{{ $p = 2 }}{{ end }}
+        {{ if eq $s "replay" }}{{ $p = 1 }}{{ end }}
+        {{ if gt $p $bestp }}{{ $bestp = $p }}{{ $best = $s }}{{ end }}
+      {{ end }}
+      {{ $class := index (dict "hardware" "hw" "stand-in" "standin" "emulated" "emu" "software" "software" "replay" "replay" "not-ported" "none") $best }}
+      <tr data-kind="{{ .kind }}" data-status="{{ $best }}" data-conn="{{ .connection }}"
+          data-search="{{ .name }} {{ range .models }}{{ . }} {{ end }}{{ range .ids }}{{ . }} {{ end }}">
+        <td data-label="{{ T "col_device" }}"><a href="{{ printf "devices/%s/" .key | relLangURL }}">{{ .name }}</a><br>
+          <span class="id">{{ index .ids 0 }}</span></td>
+        <td data-label="{{ T "col_kind" }}">{{ T (printf "kind_%s" .kind) }}</td>
+        <td data-label="{{ T "col_connection" }}">{{ T (printf "conn_%s" .connection) }}</td>
+        <td data-label="{{ T "col_status" }}"><span class="badge {{ $class }}">{{ T (printf "status_%s" $best) }}</span></td>
+        <td data-label="{{ T "col_cases" }}" class="num">{{ .cases }}</td>
+      </tr>
+      {{ end }}
+    </tbody>
+  </table>
+
+  <table>
+    <tr>
+      <th>{{ T "col_status" }}</th>
+      <th>{{ T "status_meaning_h" }}</th>
+    </tr>
+    <tr><td><span class="badge hw">{{ T "status_hardware" }}</span></td><td>{{ T "status_hardware_meaning" }}</td></tr>
+    <tr><td><span class="badge standin">{{ T "status_stand-in" }}</span></td><td>{{ T "status_standin_meaning" }}</td></tr>
+    <tr><td><span class="badge emu">{{ T "status_emulated" }}</span></td><td>{{ T "status_emulated_meaning" }}</td></tr>
+    <tr><td><span class="badge software">{{ T "status_software" }}</span></td><td>{{ T "status_software_meaning" }}</td></tr>
+    <tr><td><span class="badge replay">{{ T "status_replay" }}</span></td><td>{{ T "status_replay_meaning" }}</td></tr>
+    <tr><td><span class="badge none">{{ T "status_not-ported" }}</span></td><td>{{ T "status_notported_meaning" }}</td></tr>
+  </table>
+
+  <p><a href="{{ .Site.Params.repo }}/issues/new?template=hardware-report.yml">{{ T "devices_have_one" }}</a> —
+  {{ T "devices_have_one_p" }}</p>
+
+  <script>
+    (function () {
+      var q = document.getElementById("q");
+      var kind = document.getElementById("kind");
+      var status = document.getElementById("status");
+      var conn = document.getElementById("conn");
+      var clear = document.getElementById("clear");
+      var count = document.getElementById("count");
+      var none = document.getElementById("none");
+      var rows = Array.from(document.querySelectorAll(".devtable tbody tr[data-kind]"));
+
+      var shownTpl = {{ T "devices_count_shown" | jsonify | safeJS }};
+      var totalTpl = {{ T "devices_count_total" | jsonify | safeJS }};
+
+      // A link here with ?q=... (the home page search) pre-fills the filter.
+      var params = new URLSearchParams(location.search);
+      if (params.get("q")) q.value = params.get("q");
+      if (params.get("kind")) kind.value = params.get("kind");
+      if (params.get("status")) status.value = params.get("status");
+      if (params.get("conn")) conn.value = params.get("conn");
+
+      function apply() {
+        var needle = q.value.trim().toLowerCase();
+        var shown = 0;
+        rows.forEach(function (r) {
+          var ok = true;
+          if (needle && r.dataset.search.toLowerCase().indexOf(needle) === -1) ok = false;
+          if (kind.value && r.dataset.kind !== kind.value) ok = false;
+          if (status.value && r.dataset.status !== status.value) ok = false;
+          if (conn.value && r.dataset.conn !== conn.value) ok = false;
+          r.style.display = ok ? "" : "none";
+          if (ok) shown++;
+        });
+        none.style.display = shown ? "none" : "";
+        var filtered = q.value || kind.value || status.value || conn.value;
+        clear.style.display = filtered ? "" : "none";
+        count.textContent = filtered
+          ? shownTpl.replace("{shown}", shown).replace("{total}", rows.length)
+          : totalTpl.replace("{total}", rows.length);
+      }
+      [q, kind, status, conn].forEach(function (el) {
+        el.addEventListener("input", apply);
+      });
+      clear.addEventListener("click", function () {
+        q.value = ""; kind.value = ""; status.value = ""; conn.value = "";
+        history.replaceState(null, "", location.pathname);
+        apply();
+        q.focus();
+      });
+      apply();
+    })();
+  </script>
+{{ end }}

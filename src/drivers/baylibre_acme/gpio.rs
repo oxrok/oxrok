@@ -21,6 +21,10 @@ use std::time::{Duration, Instant};
 use super::protocol::{Sysfs, parse_value, strerror};
 use crate::core::{Error, Result};
 
+/// The target of these log records: libsigrok's `gpio.c` logs under its own
+/// prefix, not the driver's.
+const LOG_TARGET: &str = "gpio";
+
 /// `sr_gpio_export`, in the order the kernel needs: `export` first. For an
 /// output, `direction` then sets the level with it (`high` or `low`), so a
 /// switch exported to be turned on never goes off on the way. Whether it
@@ -42,9 +46,9 @@ fn export(sysfs: &Sysfs, gpio: u32, level: Option<bool>) -> Result<bool> {
 fn write(sysfs: &Sysfs, path: &str, text: &str) -> Result<()> {
     sysfs.write_raw(path, text).map_err(|(opening, e)| {
         if opening {
-            log::error!("Error opening {path}: {}", strerror(&e));
+            log::error!(target: LOG_TARGET, "Error opening {path}: {}", strerror(&e));
         } else {
-            log::error!("Error writing to {path}: {}", strerror(&e));
+            log::error!(target: LOG_TARGET, "Error writing to {path}: {}", strerror(&e));
         }
         Error::Io(e)
     })
@@ -84,11 +88,15 @@ pub fn setval_export(sysfs: &Sysfs, gpio: u32, high: bool) -> Result<()> {
     match sysfs.write_raw(&value, &format!("{}\n", u8::from(high))) {
         Ok(()) => Ok(()),
         Err((true, e)) => {
-            log::error!("Error opening {value}: {}", strerror(&e));
+            log::error!(target: LOG_TARGET, "Error opening {value}: {}", strerror(&e));
             Err(Error::Io(e))
         }
         Err((false, e)) => {
-            log::warn!("Error writing to {value}: {}; setting its direction", strerror(&e));
+            log::warn!(
+                target: LOG_TARGET,
+                "Error writing to {value}: {}; setting its direction",
+                strerror(&e)
+            );
             let level = if high { "high" } else { "low" };
             write(sysfs, &format!("/sys/class/gpio/gpio{gpio}/direction"), &format!("{level}\n"))
         }
@@ -104,11 +112,11 @@ pub fn getval_export(sysfs: &Sysfs, gpio: u32) -> Result<i64> {
     export(sysfs, gpio, None)?;
     let path = format!("/sys/class/gpio/gpio{gpio}/value");
     let data = std::fs::read(sysfs.path(&path)).map_err(|e| {
-        log::error!("Error opening {path}: {}", strerror(&e));
+        log::error!(target: LOG_TARGET, "Error opening {path}: {}", strerror(&e));
         Error::Io(e)
     })?;
     parse_value(&data).ok_or_else(|| {
-        log::error!("Error reading from {path}: not a number");
+        log::error!(target: LOG_TARGET, "Error reading from {path}: not a number");
         Error::device(format!("{path} holds no level"))
     })
 }

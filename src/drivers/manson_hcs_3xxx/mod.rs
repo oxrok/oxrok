@@ -48,6 +48,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "manson-hcs-3xxx";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::PowerSupply];
 const SERIALCOMM: &str = "9600/8n1";
@@ -117,16 +120,16 @@ impl Driver for MansonDriver {
         let (port, params) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
-        log::info!("Probing serial port {conn}.");
+        log::info!(target: LOG_TARGET, "Probing serial port {conn}.");
         match probe(port) {
             Ok(Some(link)) => Ok(vec![Box::new(MansonDevice::new(link, conn, params))]),
             Ok(None) => Ok(Vec::new()),
             Err(e) => {
-                log::debug!("Scan failed: {e}.");
+                log::debug!(target: LOG_TARGET, "Scan failed: {e}.");
                 Ok(Vec::new())
             }
         }
@@ -141,7 +144,11 @@ fn probe(port: Box<dyn Port>) -> Result<Option<Link>> {
     let reply = link.ask("GMOD\r")?;
     let id = protocol::first_line(&reply);
     let Some(model) = protocol::lookup(id) else {
-        log::error!("Unknown model ID '{}' detected, aborting.", String::from_utf8_lossy(id));
+        log::error!(
+            target: LOG_TARGET,
+            "Unknown model ID '{}' detected, aborting.",
+            String::from_utf8_lossy(id)
+        );
         return Ok(None);
     };
     link.model = model;
@@ -308,11 +315,11 @@ impl Device for MansonDevice {
                 let mut link = self.link();
                 link.settle();
                 link.send(&protocol::output_command(on)).inspect_err(|_| {
-                    log::error!("Could not send SR_CONF_ENABLED command.");
+                    log::error!(target: LOG_TARGET, "Could not send SR_CONF_ENABLED command.");
                 })?;
                 link.read_ack()
                     .inspect_err(|_| {
-                        log::error!("Could not read SR_CONF_ENABLED reply.");
+                        log::error!(target: LOG_TARGET, "Could not read SR_CONF_ENABLED reply.");
                     })
                     .map_err(|e| match e {
                         // It went out, and a reply late or lost says nothing.
@@ -466,7 +473,11 @@ impl Capture {
                 return Ok(());
             }
             if only_samples_can_end && progress.quiet_since.elapsed() > self.no_reading_bound {
-                log::error!("Acquisition failed: no reading for {:?}.", self.no_reading_bound);
+                log::error!(
+                    target: LOG_TARGET,
+                    "Acquisition failed: no reading for {:?}.",
+                    self.no_reading_bound
+                );
                 return Err(Error::device(format!("no reading for {:?}", self.no_reading_bound)));
             }
             self.request(&mut progress)?;
@@ -483,7 +494,7 @@ impl Capture {
         let byte = match link.read_byte(POLL) {
             Ok(byte) => byte,
             Err(e) => {
-                log::error!("Acquisition failed: {e}.");
+                log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                 return Err(e);
             }
         };
@@ -524,7 +535,7 @@ impl Capture {
         // C goes on after a port that failed, for ever without a time limit
         // (`protocol.c:245`, its result only ends that pass).
         if let Err(e) = link.send("GETD\r") {
-            log::error!("Acquisition failed: {e}.");
+            log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
             return Err(e);
         }
         progress.sent_at = Some(Instant::now());

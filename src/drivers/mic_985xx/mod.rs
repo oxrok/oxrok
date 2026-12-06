@@ -64,6 +64,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "mic-985xx";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES_TEMP: [DeviceClass; 1] = [DeviceClass::Thermometer];
 const CLASSES_TEMP_HUM: [DeviceClass; 2] = [DeviceClass::Thermometer, DeviceClass::Hygrometer];
@@ -145,11 +148,11 @@ impl Driver for MicDriver {
         let (params, port) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{}: {e}", self.0.id);
+                log::error!(target: LOG_TARGET, "{}: {e}", self.0.id);
                 return Ok(Vec::new());
             }
         };
-        log::info!("Found device on port {conn}.");
+        log::info!(target: LOG_TARGET, "Found device on port {conn}.");
         // `serial_close`; `dev_open` opens the port again.
         drop(port);
         Ok(vec![Box::new(MicDevice::new(self.0, conn, params, None))])
@@ -350,7 +353,7 @@ impl Device for MicDevice {
         if self.captured
             && let Err(e) = port.purge()
         {
-            log::debug!("Flush: {e}.");
+            log::debug!(target: LOG_TARGET, "Flush: {e}.");
         }
         self.captured = true;
         let capture = Capture {
@@ -464,7 +467,7 @@ impl Capture {
             let room = BUF_SIZE - buf.len();
             match port.read(&mut chunk[..room], realtime.wait(Instant::now())) {
                 Err(e) => {
-                    log::error!("{}", read_error_line(&e));
+                    log::error!(target: LOG_TARGET, "{}", read_error_line(&e));
                     return Err(e);
                 }
                 Ok(0) => {
@@ -524,7 +527,7 @@ impl Capture {
         match port.write_timeout(REALTIME.as_bytes(), timeout) {
             Ok(n) if n == REALTIME.len() => {}
             Ok(n) => self.warn(&short_command_line(n)),
-            Err(e) => log::error!("{}", command_error_line(&e)),
+            Err(e) => log::error!(target: LOG_TARGET, "{}", command_error_line(&e)),
         }
     }
 
@@ -569,7 +572,7 @@ impl Capture {
                     Starved::NoReading => self.warn_after.as_secs(),
                 };
                 let (line, why) = fail_words(kind, self.model, seconds);
-                log::error!("{line}");
+                log::error!(target: LOG_TARGET, "{line}");
                 Err(Error::device(why))
             }
         }
@@ -580,7 +583,7 @@ impl Capture {
     fn warn(&self, line: &str) {
         #[cfg(test)]
         self.said.lock().expect("said lock").push(line.to_owned());
-        log::warn!("{line}");
+        log::warn!(target: LOG_TARGET, "{line}");
     }
 }
 

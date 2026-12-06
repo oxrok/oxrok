@@ -59,6 +59,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "cem-dt-885x";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::SoundLevelMeter];
 const WEIGHT_FREQ: [&str; 2] = ["A", "C"];
@@ -135,7 +138,7 @@ impl Driver for CemDt885xDriver {
         let mut port = match crate::serial::open(&conn, params) {
             Ok(port) => port,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
@@ -156,7 +159,7 @@ fn hears_a_meter(port: &mut dyn Port, window: Duration) -> bool {
             Ok(n) if buf[..n].contains(&0xa5) => return true,
             Ok(_) => {}
             Err(e) => {
-                log::debug!("Scan: {e}.");
+                log::debug!(target: LOG_TARGET, "Scan: {e}.");
                 return false;
             }
         }
@@ -242,7 +245,7 @@ impl CemDt885xDevice {
             link.port = None;
             match crate::serial::open(&self.conn, link.params) {
                 Ok(port) => link.port = Some(port),
-                Err(e) => log::warn!("After the power off: {e}"),
+                Err(e) => log::warn!(target: LOG_TARGET, "After the power off: {e}"),
             }
         }
         Ok(())
@@ -515,7 +518,12 @@ impl Capture {
         if !sink.send_while(Packet::header(), || !stop.load(Ordering::SeqCst)) {
             return Ok(());
         }
-        self.passes(sink, stop).inspect_err(|e| log::error!("Acquisition failed: {e}."))
+        self.passes(sink, stop).inspect_err(|e| {
+            log::error!(
+                target: LOG_TARGET,
+                "Acquisition failed: {e}."
+            );
+        })
     }
 
     /// A read's worth, with the link's lock. Each byte goes as far as C's callback

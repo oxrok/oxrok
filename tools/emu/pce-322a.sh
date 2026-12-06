@@ -12,7 +12,7 @@ emu_cases() {
     # A frame on the stream, as the model's defaults make it.
     G=7f028e00000026110512300000
     # oxrok's log prefix, as C's.
-    F='s/^oxrok: [a-z]+: oxrok::drivers::pce_322a(::protocol)?: /sr: pce-322a: /'
+    F='s/^oxrok: [a-z]+: pce-322a: /sr: pce-322a: /'
     # What sigrok-cli's refusal skips and oxrok's does not: the close's disconnect,
     # which ends the one line of what went out. "set freq C" and the like pin it.
     P='s/^(bulk_out 02 [0-9a-f]*)caff -> [0-9]+$/\1/

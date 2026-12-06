@@ -50,6 +50,7 @@
 //! Streams are not compressed: one u16 per enabled channel in turn,
 //! each holding 16 samples of it, the first in bit 0.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result, TriggerMatch};
 use crate::usb::{ControlRequest, Transport, libusb_error_name};
 use std::fmt::Write as _;
@@ -435,21 +436,21 @@ pub fn sample_cfg(
     let eff_samplerate = (baseclock / u64::from(divider)).min(model.samplerate);
     let mut limit = limit_samples;
     if limit > NUM_SAMPLES_MAX {
-        log::warn!("Too high a sample depth: {limit}, capping.");
+        log::warn!(target: LOG_TARGET, "Too high a sample depth: {limit}, capping.");
         limit = NUM_SAMPLES_MAX;
     }
     if limit == 0 {
         limit = NUM_SAMPLES_MAX;
-        log::debug!("Passing {limit} to HW for unlimited samples.");
+        log::debug!(target: LOG_TARGET, "Passing {limit} to HW for unlimited samples.");
     }
     let (pre_trigger_samples, mut pre_trigger_memory) = if model.memory_bits == 0 {
-        log::debug!("Memory-less device, skipping pre-trigger config.");
+        log::debug!(target: LOG_TARGET, "Memory-less device, skipping pre-trigger config.");
         (0, 0)
     } else if trigger_involved {
         let mem = model.memory_bits * 1024 * 1024 * 1024 / 8 * capture_ratio / 100;
         (limit * capture_ratio / 100, mem)
     } else {
-        log::debug!("No trigger setup, skipping pre-trigger config.");
+        log::debug!(target: LOG_TARGET, "No trigger setup, skipping pre-trigger config.");
         (0, 0)
     };
     if pre_trigger_memory < 0x100 {
@@ -484,7 +485,7 @@ fn alt_hex(v: u16) -> String {
 /// Whether the spew level (`-l 5`) is on, which makes the C driver read
 /// and dump the FPGA registers.
 fn spew() -> bool {
-    log::log_enabled!(log::Level::Trace)
+    log::log_enabled!(target: LOG_TARGET, log::Level::Trace)
 }
 
 /// The capture info the device gives after a capture.
@@ -537,10 +538,11 @@ impl Link {
             Err(e) => (libusb_error_name(&e), e),
         };
         log::debug!(
+            target: LOG_TARGET,
             "USB ctrl in: {len} bytes, req {request} val {} idx {index}: {name}.",
             alt_hex(value)
         );
-        log::error!("Cannot read {len} bytes from USB: {name}.");
+        log::error!(target: LOG_TARGET, "Cannot read {len} bytes from USB: {name}.");
         Err(r)
     }
 
@@ -551,10 +553,11 @@ impl Link {
         let name = libusb_error_name(&e);
         let len = data.len();
         log::debug!(
+            target: LOG_TARGET,
             "USB ctrl out: {len} bytes, req {request} val {} idx {index}: {name}.",
             alt_hex(value)
         );
-        log::error!("Cannot write {len} bytes to USB: {name}.");
+        log::error!(target: LOG_TARGET, "Cannot write {len} bytes to USB: {name}.");
         Err(e)
     }
 
@@ -565,12 +568,12 @@ impl Link {
             return;
         }
         let Ok(regs) = self.ctrl_in(CMD_FPGA_SPI, 0, 0, 0x80) else {
-            log::error!("Cannot get registers space.");
+            log::error!(target: LOG_TARGET, "Cannot get registers space.");
             return;
         };
-        log::trace!("FPGA registers dump: {caption}");
+        log::trace!(target: LOG_TARGET, "FPGA registers dump: {caption}");
         for (i, line) in regs.chunks(16).enumerate() {
-            log::trace!("  {:04x}  {}", i * 16, hexdump(line));
+            log::trace!(target: LOG_TARGET, "  {:04x}  {}", i * 16, hexdump(line));
         }
     }
 
@@ -580,97 +583,98 @@ impl Link {
     pub fn identify_device(&mut self, show_message: bool) -> Result<&'static Model> {
         match self.ctrl_in(CMD_EEPROM, 0x20, 0, 4) {
             Err(e) if !show_message => {
-                log::debug!("Cannot access EEPROM.");
+                log::debug!(target: LOG_TARGET, "Cannot access EEPROM.");
                 return Err(e);
             }
-            Err(_) => log::error!("Cannot read manufacture date in EEPROM."),
+            Err(_) => log::error!(target: LOG_TARGET, "Cannot read manufacture date in EEPROM."),
             Ok(d) => {
-                log::trace!("Manufacture date bytes {}.", hexdump(&d));
-                log::info!("Manufacture date: 20{:02x}-{:02x}.", d[0], d[1]);
+                log::trace!(target: LOG_TARGET, "Manufacture date bytes {}.", hexdump(&d));
+                log::info!(target: LOG_TARGET, "Manufacture date: 20{:02x}-{:02x}.", d[0], d[1]);
                 if d[1] ^ d[3] != 0xff || d[0] ^ d[2] != 0xff {
-                    log::warn!("Manufacture date fails checksum test.");
+                    log::warn!(target: LOG_TARGET, "Manufacture date fails checksum test.");
                 }
             }
         }
         let b = self.ctrl_in(CMD_EEPROM, 0x08, 0, 8).inspect_err(|_| {
-            log::error!("Cannot read EEPROM device identifier bytes.");
+            log::error!(target: LOG_TARGET, "Cannot read EEPROM device identifier bytes.");
         })?;
-        log::trace!("EEPROM magic bytes {}.", hexdump(&b));
+        log::trace!(target: LOG_TARGET, "EEPROM magic bytes {}.", hexdump(&b));
         let (magic, magic2) = if b[0] ^ b[1] == 0xff && b[2] ^ b[3] == 0xff {
-            log::debug!("Using primary magic {:#x} ({:#x}).", b[0], b[2]);
+            log::debug!(target: LOG_TARGET, "Using primary magic {:#x} ({:#x}).", b[0], b[2]);
             (b[0], b[2])
         } else if b[4] ^ b[5] == 0xff && b[6] ^ b[7] == 0xff {
-            log::debug!("Using secondary magic {:#x} ({:#x}).", b[4], b[6]);
+            log::debug!(target: LOG_TARGET, "Using secondary magic {:#x} ({:#x}).", b[4], b[6]);
             (b[4], b[6])
         } else if b[0] ^ b[1] == 0xff {
-            log::debug!("Using primary magic {:#x}.", b[0]);
+            log::debug!(target: LOG_TARGET, "Using primary magic {:#x}.", b[0]);
             (b[0], 0)
         } else if b[4] ^ b[5] == 0xff {
-            log::debug!("Using secondary magic {:#x}.", b[4]);
+            log::debug!(target: LOG_TARGET, "Using secondary magic {:#x}.", b[4]);
             (b[4], 0)
         } else {
-            log::error!("Cannot find consistent device type identification.");
+            log::error!(target: LOG_TARGET, "Cannot find consistent device type identification.");
             (0, 0)
         };
         let model =
             MODELS.iter().find(|m| m.magic == magic && (m.magic2 == 0 || m.magic2 == magic2));
         let Some(model) = model else {
-            log::error!("Cannot identify as one of the supported models.");
+            log::error!(target: LOG_TARGET, "Cannot identify as one of the supported models.");
             return Err(Error::device("unknown model"));
         };
         log::info!(
+            target: LOG_TARGET,
             "Model '{}', {} channels, max {}MHz.",
             model.name,
             model.channel_count,
             model.samplerate / MHZ
         );
-        log::info!("FPGA bitstream file '{}'.", model.bitstream());
+        log::info!(target: LOG_TARGET, "FPGA bitstream file '{}'.", model.bitstream());
         Ok(model)
     }
 
     /// `check_fpga_bitstream()`: whether the FPGA runs a bitstream the
     /// driver can keep.
     fn check_fpga_bitstream(&mut self) -> Result<()> {
-        log::debug!("Checking operation of the FPGA bitstream.");
+        log::debug!(target: LOG_TARGET, "Checking operation of the FPGA bitstream.");
         self.dump_fpga_registers("bitstream check");
         let init = self.ctrl_in(CMD_FPGA_INIT, 0, 0, 1);
         if init.as_deref().map_or(true, |r| r[0] != 0) {
-            log::debug!("FPGA init query failed, or unexpected response.");
+            log::debug!(target: LOG_TARGET, "FPGA init query failed, or unexpected response.");
             return Err(Error::device("FPGA init query"));
         }
         let Ok(b) = self.ctrl_in(CMD_FPGA_SPI, REG_RUN, 0, 2) else {
-            log::debug!("FPGA register access failed (run state).");
+            log::debug!(target: LOG_TARGET, "FPGA register access failed (run state).");
             return Err(Error::device("FPGA register access"));
         };
         let run_state = u16::from_le_bytes([b[0], b[1]]);
-        log::trace!("FPGA register: run state 0x{run_state:04x}.");
+        log::trace!(target: LOG_TARGET, "FPGA register: run state 0x{run_state:04x}.");
         if run_state != 0 && (run_state & 0x3 != 0x1 || run_state & !0xf != 0x85e0) {
-            log::debug!("Unexpected FPGA register content (run state).");
+            log::debug!(target: LOG_TARGET, "Unexpected FPGA register content (run state).");
             return Err(Error::device("FPGA run state"));
         }
         let Ok(b) = self.ctrl_in(CMD_FPGA_SPI, REG_PWM_EN, 0, 1) else {
-            log::debug!("FPGA register access failed (PWM enable).");
+            log::debug!(target: LOG_TARGET, "FPGA register access failed (PWM enable).");
             return Err(Error::device("FPGA register access"));
         };
-        log::trace!("FPGA register: PWM enable 0x{:02x}.", b[0]);
+        log::trace!(target: LOG_TARGET, "FPGA register: PWM enable 0x{:02x}.", b[0]);
         if b[0] & 0x3 != 0 {
-            log::debug!("Unexpected FPGA register content (PWM enable).");
+            log::debug!(target: LOG_TARGET, "Unexpected FPGA register content (PWM enable).");
             return Err(Error::device("FPGA PWM enable"));
         }
-        log::info!("Could re-use current FPGA bitstream. No upload required.");
+        log::info!(target: LOG_TARGET, "Could re-use current FPGA bitstream. No upload required.");
         Ok(())
     }
 
     /// `upload_fpga_bitstream()`.
     fn upload_fpga_bitstream(&mut self, name: &str) -> Result<()> {
-        log::info!("Uploading FPGA bitstream '{name}'.");
+        log::info!(target: LOG_TARGET, "Uploading FPGA bitstream '{name}'.");
         let Ok(image) = crate::core::firmware::read(name, "see docs/DEVICES.md") else {
-            log::error!("Cannot find FPGA bitstream {name}.");
+            log::error!(target: LOG_TARGET, "Cannot find FPGA bitstream {name}.");
             return Err(Error::Firmware(name.to_owned()));
         };
         let size = u32::try_from(image.len()).unwrap_or(u32::MAX);
         self.ctrl_out(CMD_FPGA_INIT, 0, 0, &size.to_le_bytes()).inspect_err(|_| {
-            log::error!("Cannot initiate FPGA bitstream upload.");
+            log::error!(target: LOG_TARGET, "Cannot initiate FPGA bitstream upload.");
         })?;
         let padded = image.len().div_ceil(EP2_PADDING) * EP2_PADDING;
         let zeros = vec![0u8; EP2_PADDING];
@@ -686,12 +690,14 @@ impl Link {
                 Ok(n) if n == len => {}
                 Ok(n) => {
                     log::debug!(
+                        target: LOG_TARGET,
                         "Short write for FPGA bitstream, block {pos:#x} len {len}: got {n}."
                     );
                     return Err(Error::device("short bitstream write"));
                 }
                 Err(e) => {
                     log::debug!(
+                        target: LOG_TARGET,
                         "Cannot write FPGA bitstream, block {:#x} len {len}: {}.",
                         pos,
                         libusb_error_name(&e)
@@ -701,22 +707,26 @@ impl Link {
             }
             pos += len;
         }
-        log::info!("FPGA bitstream upload ({} bytes) done.", image.len());
+        log::info!(target: LOG_TARGET, "FPGA bitstream upload ({} bytes) done.", image.len());
         Ok(())
     }
 
     /// `enable_fpga_bitstream()`.
     fn enable_fpga_bitstream(&mut self) -> Result<()> {
         let r = self.ctrl_in(CMD_FPGA_INIT, 0, 0, 1).inspect_err(|_| {
-            log::error!("Cannot read response after FPGA bitstream upload.");
+            log::error!(target: LOG_TARGET, "Cannot read response after FPGA bitstream upload.");
         })?;
         if r[0] != 0 {
-            log::error!("Unexpected FPGA bitstream upload response, got 0x{:02x}, want 0.", r[0]);
+            log::error!(
+                target: LOG_TARGET,
+                "Unexpected FPGA bitstream upload response, got 0x{:02x}, want 0.",
+                r[0]
+            );
             return Err(Error::device("FPGA bitstream upload response"));
         }
         std::thread::sleep(Duration::from_millis(30));
         self.ctrl_out(CMD_FPGA_ENABLE, 0x01, 0, &[]).inspect_err(|_| {
-            log::error!("Cannot enable FPGA after bitstream upload.");
+            log::error!(target: LOG_TARGET, "Cannot enable FPGA after bitstream upload.");
         })?;
         std::thread::sleep(Duration::from_millis(40));
         Ok(())
@@ -727,23 +737,23 @@ impl Link {
     pub fn init_hardware(&mut self, model: &Model) -> Result<()> {
         if self.check_fpga_bitstream().is_err() {
             self.upload_fpga_bitstream(&model.bitstream()).inspect_err(|_| {
-                log::error!("Cannot upload FPGA bitstream.");
+                log::error!(target: LOG_TARGET, "Cannot upload FPGA bitstream.");
             })?;
         }
         self.enable_fpga_bitstream().inspect_err(|_| {
-            log::error!("Cannot enable FPGA bitstream after upload.");
+            log::error!(target: LOG_TARGET, "Cannot enable FPGA bitstream after upload.");
         })?;
         // The C code takes a failed read's SR_ERR_IO for a run state
         // (0xfff5) and warns about it; the failure is logged already.
         if let Ok(state) = self.run_state()
             && state & 0xfff0 != 0x85e0
         {
-            log::warn!("Unexpected run state, want 0x85eX, got 0x{state:04x}.");
+            log::warn!(target: LOG_TARGET, "Unexpected run state, want 0x85eX, got 0x{state:04x}.");
         }
         self.ctrl_out(CMD_BULK_RESET, 0, 0, &[]).inspect_err(|_| {
-            log::error!("Cannot reset USB bulk transfer.");
+            log::error!(target: LOG_TARGET, "Cannot reset USB bulk transfer.");
         })?;
-        log::debug!("Device should be initialized.");
+        log::debug!(target: LOG_TARGET, "Device should be initialized.");
         Ok(())
     }
 
@@ -751,7 +761,7 @@ impl Link {
     /// the state, `0xfff5`, whose idle bit is set; here it is an error.
     pub fn run_state(&mut self) -> Result<u16> {
         let b = self.ctrl_in(CMD_FPGA_SPI, REG_RUN, 0, 2).inspect_err(|_| {
-            log::error!("Cannot read run state.");
+            log::error!(target: LOG_TARGET, "Cannot read run state.");
         })?;
         let state = u16::from_le_bytes([b[0], b[1]]);
         if PREVIOUS_STATE.swap(state, Ordering::Relaxed) == state {
@@ -766,8 +776,8 @@ impl Link {
             _ => None,
         };
         match label {
-            Some(l) => log::debug!("Run state: 0x{state:04x} ({l})."),
-            None => log::debug!("Run state: 0x{state:04x}."),
+            Some(l) => log::debug!(target: LOG_TARGET, "Run state: 0x{state:04x} ({l})."),
+            None => log::debug!(target: LOG_TARGET, "Run state: 0x{state:04x}."),
         }
         Ok(state)
     }
@@ -780,7 +790,7 @@ impl Link {
     /// `set_run_mode()`.
     pub fn set_run_mode(&mut self, mode: u8) -> Result<()> {
         self.ctrl_out(CMD_FPGA_SPI, REG_RUN, 0, &[mode]).inspect_err(|_| {
-            log::error!("Cannot configure run mode {mode}.");
+            log::error!(target: LOG_TARGET, "Cannot configure run mode {mode}.");
         })
     }
 
@@ -789,47 +799,55 @@ impl Link {
     pub fn set_pwm_config(&mut self, pwm: &[Pwm; 2], idx: usize) -> Result<()> {
         let p = &pwm[idx];
         log::debug!(
+            target: LOG_TARGET,
             "PWM config, app spec, ch {idx}, en {}, freq {:.1}, duty {:.1}.",
             u8::from(p.enabled),
             p.freq,
             p.duty
         );
         let (period, duty) = pwm_registers(p);
-        log::debug!("PWM config, reg 0x{:04x}, freq {period}, duty {duty}.", REG_PWM[idx]);
+        log::debug!(
+            target: LOG_TARGET,
+            "PWM config, reg 0x{:04x}, freq {period}, duty {duty}.",
+            REG_PWM[idx]
+        );
         let enable_all =
             pwm.iter().enumerate().fold(0u8, |m, (i, p)| m | (u8::from(p.enabled) << i));
         let enable_cfg = 1u8 << idx;
-        log::trace!("PWM config, enable all 0x{enable_all:02x}, cfg 0x{enable_cfg:02x}.");
-        log::trace!("PWM config, disabling before param change.");
+        log::trace!(
+            target: LOG_TARGET,
+            "PWM config, enable all 0x{enable_all:02x}, cfg 0x{enable_cfg:02x}."
+        );
+        log::trace!(target: LOG_TARGET, "PWM config, disabling before param change.");
         self.ctrl_out(CMD_FPGA_SPI, REG_PWM_EN, 0, &[enable_all & !enable_cfg]).inspect_err(
             |_| {
-                log::error!("Cannot adjust PWM enabled state.");
+                log::error!(target: LOG_TARGET, "Cannot adjust PWM enabled state.");
             },
         )?;
         if !p.enabled {
             return Ok(());
         }
-        log::trace!("PWM config, sending new parameters.");
+        log::trace!(target: LOG_TARGET, "PWM config, sending new parameters.");
         let mut buf = period.to_le_bytes().to_vec();
         buf.extend_from_slice(&duty.to_le_bytes());
         self.ctrl_out(CMD_FPGA_SPI, REG_PWM[idx], 0, &buf).inspect_err(|_| {
-            log::error!("Cannot change PWM parameters.");
+            log::error!(target: LOG_TARGET, "Cannot change PWM parameters.");
         })?;
-        log::trace!("PWM config, enabling after param change.");
+        log::trace!(target: LOG_TARGET, "PWM config, enabling after param change.");
         self.ctrl_out(CMD_FPGA_SPI, REG_PWM_EN, 0, &[enable_all | enable_cfg]).inspect_err(|_| {
-            log::error!("Cannot adjust PWM enabled state.");
+            log::error!(target: LOG_TARGET, "Cannot adjust PWM enabled state.");
         })
     }
 
     /// `set_threshold_voltage()`.
     pub fn set_threshold_voltage(&mut self, voltage: f32) -> Result<()> {
         let (voltage, r56, r79) = threshold_duties(voltage);
-        log::debug!("Set threshold voltage {voltage:.2}V.");
-        log::debug!("Duty cycle values: R56 0x{r56:04x}, R79 0x{r79:04x}.");
+        log::debug!(target: LOG_TARGET, "Set threshold voltage {voltage:.2}V.");
+        log::debug!(target: LOG_TARGET, "Duty cycle values: R56 0x{r56:04x}, R79 0x{r79:04x}.");
         let mut buf = r56.to_le_bytes().to_vec();
         buf.extend_from_slice(&r79.to_le_bytes());
         self.ctrl_out(CMD_FPGA_SPI, REG_THRESHOLD, 0, &buf).inspect_err(|_| {
-            log::error!("Cannot set threshold voltage {voltage:.2}V.");
+            log::error!(target: LOG_TARGET, "Cannot set threshold voltage {voltage:.2}V.");
         })
     }
 
@@ -839,7 +857,7 @@ impl Link {
         self.set_threshold_voltage(s.voltage)?;
         let mode = if s.continuous { CAPTMODE_STREAM } else { CAPTMODE_TO_RAM };
         self.ctrl_out(CMD_FPGA_SPI, REG_CAPT_MODE, 0, &[mode]).inspect_err(|_| {
-            log::error!("Cannot send command to stop sampling.");
+            log::error!(target: LOG_TARGET, "Cannot send command to stop sampling.");
         })?;
         let trigger_involved = self.set_trigger_config(s)?;
         self.set_sample_config(s, trigger_involved)?;
@@ -849,10 +867,11 @@ impl Link {
     /// `set_trigger_config()`.
     fn set_trigger_config(&mut self, s: &Setup<'_>) -> Result<bool> {
         let mut cfg = trigger_cfg(s.channel_mask, s.trigger).map_err(|msg| {
-            log::error!("{msg}");
+            log::error!(target: LOG_TARGET, "{msg}");
             Error::arg(msg)
         })?;
         log::debug!(
+            target: LOG_TARGET,
             "Set trigger config: enabled-channels 0x{:04x}, triggering-channels 0x{:04x}, \
              level-triggered 0x{:04x}, high/falling 0x{:04x}.",
             cfg.channels,
@@ -862,14 +881,14 @@ impl Link {
         );
         if s.model.memory_bits == 0 || s.continuous {
             if s.model.memory_bits == 0 {
-                log::debug!("Device without memory. No hardware triggers.");
+                log::debug!(target: LOG_TARGET, "Device without memory. No hardware triggers.");
             } else {
-                log::debug!("Streaming mode. No hardware triggers.");
+                log::debug!(target: LOG_TARGET, "Streaming mode. No hardware triggers.");
             }
             cfg = TriggerCfg { channels: cfg.channels, ..TriggerCfg::default() };
         }
         self.ctrl_out(CMD_FPGA_SPI, REG_TRIGGER, 16, &cfg.bytes()).inspect_err(|_| {
-            log::error!("Cannot setup trigger configuration.");
+            log::error!(target: LOG_TARGET, "Cannot setup trigger configuration.");
         })?;
         Ok(cfg.enabled != 0)
     }
@@ -879,16 +898,18 @@ impl Link {
         let cfg =
             sample_cfg(s.model, s.samplerate, s.limit_samples, trigger_involved, s.capture_ratio)
                 .map_err(|msg| {
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 Error::Arg(msg)
             })?;
         log::debug!(
+            target: LOG_TARGET,
             "Set sample config: {}kHz (div {}), {} samples.",
             cfg.eff_samplerate / KHZ,
             cfg.divider,
             cfg.limit_samples
         );
         log::debug!(
+            target: LOG_TARGET,
             "Capture ratio {}%, count {}, mem {}.",
             s.capture_ratio,
             cfg.pre_trigger_samples,
@@ -897,17 +918,17 @@ impl Link {
         if s.continuous {
             let count = u64::from(s.channel_mask.count_ones());
             let product = cfg.eff_samplerate * count;
-            log::debug!("Streaming: channel count {count}, product {product}.");
+            log::debug!(target: LOG_TARGET, "Streaming: channel count {count}, product {product}.");
             let mbps = product / MHZ;
             if mbps >= STREAM_MBPS_MAX {
-                log::warn!("High USB stream bandwidth: {mbps}Mbps.");
+                log::warn!(target: LOG_TARGET, "High USB stream bandwidth: {mbps}Mbps.");
             }
             if mbps < STREAM_PUSH_THR {
-                log::debug!("Streaming: low Mbps, suggest periodic flush.");
+                log::debug!(target: LOG_TARGET, "Streaming: low Mbps, suggest periodic flush.");
             }
         }
         self.ctrl_out(CMD_FPGA_SPI, REG_SAMPLING, 0, &cfg.bytes()).inspect_err(|_| {
-            log::error!("Cannot setup acquisition configuration.");
+            log::error!(target: LOG_TARGET, "Cannot setup acquisition configuration.");
         })
     }
 
@@ -919,14 +940,14 @@ impl Link {
     /// `CMD_BULK_START`.
     pub fn bulk_start(&mut self) -> Result<()> {
         self.ctrl_out(CMD_BULK_START, 0, 0, &[]).inspect_err(|_| {
-            log::error!("Cannot start USB bulk transfers.");
+            log::error!(target: LOG_TARGET, "Cannot start USB bulk transfers.");
         })
     }
 
     /// `get_capture_info()`.
     pub fn capture_info(&mut self, packets_per_chunk: u32) -> Result<CaptureInfo> {
         let b = self.ctrl_in(CMD_FPGA_SPI, REG_SAMPLING, 0, 16).inspect_err(|_| {
-            log::error!("Cannot read capture info.");
+            log::error!(target: LOG_TARGET, "Cannot read capture info.");
         })?;
         let u = |i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
         let info = CaptureInfo {
@@ -935,6 +956,7 @@ impl Link {
             write_pos: u(8),
         };
         log::debug!(
+            target: LOG_TARGET,
             "Capture info: n_rep_packets: 0x{0:08x}/{0}, before_trigger: 0x{1:08x}/{1}, \
              write_pos: 0x{2:08x}/{2}.",
             info.n_rep_packets,
@@ -943,6 +965,7 @@ impl Link {
         );
         if !info.n_rep_packets.is_multiple_of(packets_per_chunk) {
             log::warn!(
+                target: LOG_TARGET,
                 "Unexpected packets count {}, not a multiple of {packets_per_chunk}.",
                 info.n_rep_packets
             );
@@ -956,7 +979,7 @@ impl Link {
         let mut buf = read_pos.to_le_bytes().to_vec();
         buf.extend_from_slice(&len.to_le_bytes());
         self.ctrl_out(CMD_FPGA_SPI, REG_BULK, 0, &buf).inspect_err(|_| {
-            log::error!("Cannot send USB bulk config.");
+            log::error!(target: LOG_TARGET, "Cannot send USB bulk config.");
         })
     }
 }
@@ -1118,6 +1141,7 @@ impl Download {
                         }
                         self.trigger_marked = true;
                         log::debug!(
+                            target: LOG_TARGET,
                             "Trigger position after {} samples, {:.6}ms.",
                             self.total_samples,
                             self.total_samples as f64 / self.samplerate as f64 * 1e3
@@ -1129,16 +1153,20 @@ impl Download {
         if self.n_bytes_to_read == 0 {
             self.finished = true;
         } else {
-            log::debug!("{} more bytes to download from the device.", self.n_bytes_to_read);
+            log::debug!(
+                target: LOG_TARGET,
+                "{} more bytes to download from the device.",
+                self.n_bytes_to_read
+            );
         }
         if !self.finished && self.limit != 0 && self.total_samples >= self.limit {
-            log::debug!("Acquisition limit reached.");
+            log::debug!(target: LOG_TARGET, "Acquisition limit reached.");
             self.finished = true;
         }
         if self.finished {
-            log::debug!("Download finished, flushing session feed queue.");
+            log::debug!(target: LOG_TARGET, "Download finished, flushing session feed queue.");
         }
-        log::debug!("Total samples after chunk: {}.", self.total_samples);
+        log::debug!(target: LOG_TARGET, "Total samples after chunk: {}.", self.total_samples);
         self.queue.take()
     }
 }
@@ -1179,7 +1207,7 @@ impl Stream {
         if self.finished {
             return Vec::new();
         }
-        log::debug!("Stream mode, got another chunk: length {}.", data.len());
+        log::debug!(target: LOG_TARGET, "Stream mode, got another chunk: length {}.", data.len());
         for &w in data.as_chunks::<2>().0 {
             let word = u16::from_le_bytes(w);
             let mask = self.masks[self.index];
@@ -1200,13 +1228,13 @@ impl Stream {
             self.index = 0;
         }
         if self.limit != 0 && self.total_samples >= self.limit {
-            log::debug!("Acquisition end reached (sw limits).");
+            log::debug!(target: LOG_TARGET, "Acquisition end reached (sw limits).");
             self.finished = true;
         }
         if self.finished {
-            log::debug!("Stream receive done, flushing session feed queue.");
+            log::debug!(target: LOG_TARGET, "Stream receive done, flushing session feed queue.");
         }
-        log::debug!("Total samples after chunk: {}.", self.total_samples);
+        log::debug!(target: LOG_TARGET, "Total samples after chunk: {}.", self.total_samples);
         self.queue.take()
     }
 }

@@ -4,3 +4,7 @@
 tests/fixtures/** -text
 *.sr binary
 tests/cli/** -text
+# The website (oxrok.dev) is not part of the source tarballs (`make
+# dist-src`, `make vendor-src`, which are `git archive`) nor of GitHub's
+# source archives.
+/website export-ignore

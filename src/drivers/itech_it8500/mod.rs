@@ -53,6 +53,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "itech-it8500";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::ElectronicLoad];
 /// What a scan tries, the factory's first.
@@ -133,7 +136,7 @@ impl Driver for ItechIt8500Driver {
         let Some(conn) = conn else {
             return Ok(Vec::new());
         };
-        log::info!("Probing serial port: {conn}");
+        log::info!(target: LOG_TARGET, "Probing serial port: {conn}");
         let list: Vec<&str> = match &serialcomm {
             Some(one) => vec![one.as_str()],
             None => SERIALCOMMS.to_vec(),
@@ -145,7 +148,7 @@ impl Driver for ItechIt8500Driver {
             let (port, params) = match opened {
                 Ok(opened) => opened,
                 Err(e) => {
-                    log::error!("{e}");
+                    log::error!(target: LOG_TARGET, "{e}");
                     return Ok(Vec::new());
                 }
             };
@@ -196,33 +199,43 @@ impl Probe {
         };
         link.address = reply.address;
         let info = protocol::parse_model_info(&reply.data);
-        log::info!("Model name: {} (v{})", info.model, info.version);
-        log::info!("Address: {}", link.address);
-        log::info!("Serial number: {}", info.serial);
+        log::info!(target: LOG_TARGET, "Model name: {} (v{})", info.model, info.version);
+        log::info!(target: LOG_TARGET, "Address: {}", link.address);
+        log::info!(target: LOG_TARGET, "Serial number: {}", info.serial);
         if let Ok(reply) = link.exchange(command::GET_BARCODE_INFO, &[]) {
-            log::info!("Barcode: {}", protocol::parse_barcode(&reply.data));
+            log::info!(target: LOG_TARGET, "Barcode: {}", protocol::parse_barcode(&reply.data));
         }
         let Ok(reply) = link.exchange(command::GET_LOAD_LIMITS, &[]) else {
             return Probed::Failed;
         };
         let limits = protocol::parse_limits(&reply.data);
-        log::info!("Max current: {:.0} A", limits.max_current);
-        log::info!("Max power: {:.0} W", limits.max_power);
-        log::info!("Voltage range: {:.1} - {:.1} V", limits.min_voltage, limits.max_voltage);
+        log::info!(target: LOG_TARGET, "Max current: {:.0} A", limits.max_current);
+        log::info!(target: LOG_TARGET, "Max power: {:.0} W", limits.max_power);
         log::info!(
+            target: LOG_TARGET,
+            "Voltage range: {:.1} - {:.1} V",
+            limits.min_voltage,
+            limits.max_voltage
+        );
+        log::info!(
+            target: LOG_TARGET,
             "Resistance range: {:.2} - {:.2} Ohm",
             limits.min_resistance,
             limits.max_resistance
         );
         link.limits = limits;
         let Ok(status) = link.refresh() else {
-            log::error!("Failed to get unit status: -1");
+            log::error!(target: LOG_TARGET, "Failed to get unit status: -1");
             return Probed::Failed;
         };
-        log::info!("Mode: {}", status.mode().name());
-        log::info!("State: {}", if status.load_on() { "ON" } else { "OFF" });
-        log::info!("Default sample rate: {} Hz", protocol::DEFAULT_SAMPLERATE);
-        log::info!("Maximum sample rate: {} Hz", protocol::max_samplerate(params.baud));
+        log::info!(target: LOG_TARGET, "Mode: {}", status.mode().name());
+        log::info!(target: LOG_TARGET, "State: {}", if status.load_on() { "ON" } else { "OFF" });
+        log::info!(target: LOG_TARGET, "Default sample rate: {} Hz", protocol::DEFAULT_SAMPLERATE);
+        log::info!(
+            target: LOG_TARGET,
+            "Maximum sample rate: {} Hz",
+            protocol::max_samplerate(params.baud)
+        );
         link.port = None;
         Probed::Found(Box::new(Found { link, info }))
     }
@@ -291,7 +304,7 @@ impl Link {
     /// The remote mode's change, whose failure is only a note.
     fn remote(&mut self, on: bool, failure: &str) {
         if self.exchange(command::SET_REMOTE_MODE, &[u8::from(on)]).is_err() {
-            log::debug!("{failure}");
+            log::debug!(target: LOG_TARGET, "{failure}");
         }
     }
 }
@@ -641,7 +654,7 @@ impl Device for ItechIt8500Device {
 impl Drop for ItechIt8500Device {
     fn drop(&mut self) {
         if let Err(e) = self.close() {
-            log::debug!("Could not close the device: {e}.");
+            log::debug!(target: LOG_TARGET, "Could not close the device: {e}.");
         }
     }
 }
@@ -685,13 +698,17 @@ impl Capture {
                     samples += 1;
                 }
                 Err(Failed::Port(e)) => {
-                    log::error!("Acquisition failed: {e}.");
+                    log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                     return Err(e);
                 }
                 Err(Failed::Answer | Failed::Late) => {
                     let only_samples_can_end = limit_samples > 0 && limit_msec == 0;
                     if only_samples_can_end && last_good.elapsed() >= self.no_reading_bound {
-                        log::error!("No reading from the load for {:?}.", self.no_reading_bound);
+                        log::error!(
+                            target: LOG_TARGET,
+                            "No reading from the load for {:?}.",
+                            self.no_reading_bound
+                        );
                         return Err(Error::device(format!(
                             "no reading from the load for {:?}",
                             self.no_reading_bound

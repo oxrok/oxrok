@@ -89,6 +89,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "yokogawa-dlm";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 const CLASSES: [DeviceClass; 2] = [DeviceClass::LogicAnalyzer, DeviceClass::Oscilloscope];
 static DEV_OPTIONS: [OptionDesc; 7] = [
@@ -125,7 +128,7 @@ fn probe(mut scpi: Scpi) -> Option<YokogawaDevice> {
     let id = match scpi.hw_id() {
         Ok(id) => id,
         Err(e) => {
-            log::info!("Couldn't get IDN response: {e}");
+            log::info!(target: LOG_TARGET, "Couldn't get IDN response: {e}");
             return None;
         }
     };
@@ -133,12 +136,16 @@ fn probe(mut scpi: Scpi) -> Option<YokogawaDevice> {
         return None;
     }
     let Some((config, name)) = protocol::model_get(&id.model) else {
-        log::error!("Found unsupported DLM device with model identifier {}.", id.model);
+        log::error!(
+            target: LOG_TARGET,
+            "Found unsupported DLM device with model identifier {}.",
+            id.model
+        );
         return None;
     };
     // Disable non-standard response behavior.
     if let Err(e) = scpi.send(":COMMUNICATE:HEADER OFF") {
-        log::debug!("Couldn't turn response headers off: {e}.");
+        log::debug!(target: LOG_TARGET, "Couldn't turn response headers off: {e}.");
         return None;
     }
     // The probe's connection ends with it; the device's open makes one. A close that
@@ -274,7 +281,10 @@ fn scope_state_query(scpi: &mut Scpi, config: &Config, state: &mut State) -> Res
         *slot = ch;
     }
     if config.digital == 0 {
-        log::warn!("Tried obtaining digital channel states on a model without digital inputs.");
+        log::warn!(
+            target: LOG_TARGET,
+            "Tried obtaining digital channel states on a model without digital inputs."
+        );
     } else {
         for (i, on) in state.digital.iter_mut().enumerate().take(config.digital) {
             *on = scpi.get_bool(&format!(":LOGIC:PODA:BIT{}:DISPLAY?", i + 1))?;
@@ -302,18 +312,19 @@ fn scope_state_query(scpi: &mut Scpi, config: &Config, state: &mut State) -> Res
         _ => return Err(Error::device(format!("trigger slope: no such value: '{text}'"))),
     };
     let text = scpi.get_string(":WAVEFORM:LENGTH?").inspect_err(|_| {
-        log::error!("Failed to query acquisition length.");
+        log::error!(target: LOG_TARGET, "Failed to query acquisition length.");
     })?;
     state.samples_per_frame = protocol::length(&text).ok_or_else(|| {
-        log::error!("Failed to query acquisition length.");
+        log::error!(target: LOG_TARGET, "Failed to query acquisition length.");
         Error::device(format!(":WAVEFORM:LENGTH?: not a length: '{text}'"))
     })?;
     // Its result is dropped in C too: the rate stays what it was.
     match sample_rate_query(scpi) {
         Ok(rate) => state.sample_rate = rate,
-        Err(e) => log::debug!("No sample rate: {e}."),
+        Err(e) => log::debug!(target: LOG_TARGET, "No sample rate: {e}."),
     }
     log::info!(
+        target: LOG_TARGET,
         "Current samplerate: {} Hz, samples per acquisition (i.e. frame): {}, \
          trigger: {} (source), {} (slope) {:.2} (offset)",
         state.sample_rate,
@@ -388,6 +399,7 @@ impl YokogawaDevice {
             for _ in 0..opcs {
                 scpi.get_opc().inspect_err(|e| {
                     log::warn!(
+                        target: LOG_TARGET,
                         "No acknowledgement of {command}, which may have taken effect: {e}."
                     );
                 })?;
@@ -475,7 +487,7 @@ impl YokogawaDevice {
         let chan4 = list.iter().any(|c| c.kind == ChannelKind::Analog && c.index == 3);
         let logic = list.iter().any(|c| c.kind == ChannelKind::Logic);
         if protocol::channels_conflict(chan4, logic) {
-            log::error!("Invalid channel configuration specified!");
+            log::error!(target: LOG_TARGET, "Invalid channel configuration specified!");
             return Err(Error::not_supported("Invalid channel configuration specified!"));
         }
         Ok(list)
@@ -710,14 +722,18 @@ impl Device for YokogawaDevice {
             return Err(Error::device("device is not open"));
         };
         if self.frame_limit > 1 {
-            log::warn!("Only what the scope holds is read: 1 frame of {}.", self.frame_limit);
+            log::warn!(
+                target: LOG_TARGET,
+                "Only what the scope holds is read: 1 frame of {}.",
+                self.frame_limit
+            );
         }
         // The timebase as the open read it or a setting made it: asking the scope
         // again here would be a query C doesn't send.
         let (p, q) = protocol::TIMEBASES[self.state.timebase];
         let (bounds, warning) = self.bounds.for_timebase(p as f64 / q as f64);
         if let Some(text) = warning {
-            log::warn!("{text}");
+            log::warn!(target: LOG_TARGET, "{text}");
         }
         let stop = Arc::new(AtomicBool::new(false));
         let acq = Acquisition {
@@ -772,7 +788,7 @@ struct Answer {
 
 /// Fails a capture with C's words.
 fn fail<T>(text: &str) -> Result<T> {
-    log::error!("{text}");
+    log::error!(target: LOG_TARGET, "{text}");
     Err(Error::device(text))
 }
 
@@ -786,7 +802,7 @@ impl Acquisition {
         match silence.quiet(asked) {
             Quiet::Wait => Ok(()),
             Quiet::Warn(text) => {
-                log::warn!("{text}");
+                log::warn!(target: LOG_TARGET, "{text}");
                 Ok(())
             }
             Quiet::GiveUp(text) => fail(&text),
@@ -809,7 +825,7 @@ impl Acquisition {
         ];
         for line in &lines {
             if let Err(e) = scpi.send(line) {
-                log::error!("Failed to request acquisition data.");
+                log::error!(target: LOG_TARGET, "Failed to request acquisition data.");
                 return Err(e);
             }
         }
@@ -837,7 +853,7 @@ impl Acquisition {
                 Ok(()) => break,
                 Err(e @ (Error::Disconnected | Error::Io(_))) => return Err(e),
                 Err(e) => {
-                    log::debug!("No start of an answer: {e}.");
+                    log::debug!(target: LOG_TARGET, "No start of an answer: {e}.");
                     Self::quiet(silence, asked)?;
                     std::thread::sleep(BEGIN_PAUSE);
                 }
@@ -860,7 +876,7 @@ impl Acquisition {
                 // A message over and short of what it said: the end of it.
                 Err(_) if total > 0 && scpi.read_complete() => return Ok(Some(answer)),
                 Err(e) => {
-                    log::error!("Error while reading data: {e}");
+                    log::error!(target: LOG_TARGET, "Error while reading data: {e}");
                     return Err(e);
                 }
             };
@@ -877,7 +893,7 @@ impl Acquisition {
                 continue;
             }
             if let Some(text) = silence.heard(Instant::now()) {
-                log::warn!("{text}");
+                log::warn!(target: LOG_TARGET, "{text}");
             }
             let mut bytes = &buffer[..n];
             if !started {
@@ -979,7 +995,7 @@ impl Acquisition {
                 }
                 match empties.empty(Instant::now()) {
                     Quiet::Wait => {}
-                    Quiet::Warn(text) => log::warn!("{text}"),
+                    Quiet::Warn(text) => log::warn!(target: LOG_TARGET, "{text}"),
                     Quiet::GiveUp(text) => return fail(&text),
                 }
                 // Its result doesn't matter: the request after it says.
@@ -1005,7 +1021,10 @@ impl Acquisition {
                     return fail("A block with no line end: a byte of it is lost.");
                 }
                 tail = true;
-                log::warn!("A block with no line end: a byte of it may be lost.");
+                log::warn!(
+                    target: LOG_TARGET,
+                    "A block with no line end: a byte of it may be lost."
+                );
             }
             if !self.send_samples(sink, ch, &answer.kept) {
                 return Ok(());

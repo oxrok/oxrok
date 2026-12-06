@@ -95,6 +95,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "dreamsourcelab-dslogic";
+
 const CONFIGURATION: u8 = 1;
 const INTERFACE: u8 = 0;
 const ENDPOINT_IN: u8 = 0x86;
@@ -212,7 +215,7 @@ impl Driver for DslogicDriver {
             Ok(c) => c,
             Err(msg) => {
                 // sr_usb_find() finds nothing, and the scan no device.
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Ok(Vec::new());
             }
         };
@@ -225,13 +228,14 @@ impl Driver for DslogicDriver {
             let Some(serial) = read_strings(&info) else { continue };
             let mut dev = DslogicDevice::new(info, profile, serial, None);
             if has_firmware(&dev.usb) {
-                log::debug!("Found a DSLogic device.");
+                log::debug!(target: LOG_TARGET, "Found a DSLogic device.");
             } else {
                 match upload(&dev.usb, profile) {
                     Ok(()) => dev.fw_updated = Some(Instant::now()),
                     Err(e) => {
-                        log::debug!("Firmware upload: {e}.");
+                        log::debug!(target: LOG_TARGET, "Firmware upload: {e}.");
                         log::error!(
+                            target: LOG_TARGET,
                             "Firmware upload failed for device {}.{} (logical), name {}.",
                             dev.usb.bus,
                             dev.usb.address,
@@ -258,6 +262,7 @@ fn read_strings(info: &UsbDeviceInfo) -> Option<String> {
         Ok(t) => t,
         Err(e) => {
             log::warn!(
+                target: LOG_TARGET,
                 "Failed to open potential device with VID:PID {:04x}:{:04x}: {}.",
                 info.vendor_id,
                 info.product_id,
@@ -280,6 +285,7 @@ fn read_strings(info: &UsbDeviceInfo) -> Option<String> {
             }
             Err(e) => {
                 log::warn!(
+                    target: LOG_TARGET,
                     "Failed to get {what} string descriptor: {}.",
                     crate::usb::libusb_error_name(&e)
                 );
@@ -307,7 +313,12 @@ fn upload(info: &UsbDeviceInfo, profile: &Profile) -> Result<()> {
         profile.firmware,
         "extract it from DreamSourceLab's DSView, see docs/DEVICES.md",
     )?;
-    log::info!("Uploading firmware {} to device on {}.", profile.firmware, info.conn());
+    log::info!(
+        target: LOG_TARGET,
+        "Uploading firmware {} to device on {}.",
+        profile.firmware,
+        info.conn()
+    );
     let mut t = crate::usb::open(info)?;
     t.force_configuration(CONFIGURATION)?;
     crate::ezusb::upload_firmware(t.as_mut(), &image)
@@ -429,7 +440,7 @@ impl DslogicDevice {
                 Error::Disconnected => "Device has been disconnected.".to_owned(),
                 e => format!("Unable to claim interface: {}.", crate::usb::libusb_error_name(e)),
             };
-            log::error!("{msg}");
+            log::error!(target: LOG_TARGET, "{msg}");
             Error::Device(msg)
         })?;
         link.upload_bitstream(self.bitstream())?;
@@ -484,13 +495,13 @@ impl DslogicDevice {
             trigger,
         };
         if capture.trigger.is_none() {
-            log::debug!("No session trigger found");
+            log::debug!(target: LOG_TARGET, "No session trigger found");
         }
         let cfg = FpgaConfig::new(&capture, self.profile.mem_depth);
         link.stop()?;
         link.configure(&cfg)?;
         link.start()?;
-        log::debug!("Getting trigger.");
+        log::debug!(target: LOG_TARGET, "Getting trigger.");
         Ok(Acquisition { mask, limit: s.limit_samples, size, depth, timeout })
     }
 }
@@ -534,7 +545,11 @@ fn try_open(
         crate::usb::find_devices(&[id])?.into_iter().find(|d| same_device(d, usb, after_upload));
     let info = found.ok_or_else(|| Error::device("device not found"))?;
     let t = crate::usb::open(&info).inspect_err(|e| {
-        log::error!("Failed to open device: {}.", crate::usb::libusb_error_name(e));
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to open device: {}.",
+            crate::usb::libusb_error_name(e)
+        );
     })?;
     let link = identify(Link::new(t), &info)?;
     Ok((info, link))
@@ -543,22 +558,29 @@ fn try_open(
 /// The version checks of `dslogic_dev_open()`.
 fn identify(mut link: Link, info: &UsbDeviceInfo) -> Result<Link> {
     let (major, minor) = link.firmware_version().inspect_err(|_| {
-        log::error!("Failed to get firmware version.");
+        log::error!(target: LOG_TARGET, "Failed to get firmware version.");
     })?;
-    let revid = link.revid().inspect_err(|_| log::error!("Failed to get REVID."))?;
+    let revid = link.revid().inspect_err(|_| {
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to get REVID."
+        );
+    })?;
     // A new major version means an incompatible firmware.
     if major != 1 {
         let msg = format!("Expected firmware version 1.x, got {major}.{minor}.");
-        log::error!("{msg}");
+        log::error!(target: LOG_TARGET, "{msg}");
         return Err(Error::Device(msg));
     }
     log::info!(
+        target: LOG_TARGET,
         "Opened device on {} (logical) / {:?} (physical), interface {INTERFACE}, firmware \
          {major}.{minor}.",
         info.conn(),
         info.ports
     );
     log::info!(
+        target: LOG_TARGET,
         "Detected REVID={revid}, it's a Cypress CY7C68013{}.",
         if revid == 1 { "A (FX2LP)" } else { " (FX2)" }
     );
@@ -705,7 +727,7 @@ impl Device for DslogicDevice {
             return Ok(());
         }
         let unable = |e: Error| {
-            log::error!("Unable to open device.");
+            log::error!(target: LOG_TARGET, "Unable to open device.");
             e
         };
         let link = if let Some(t) = self.pending.take() {
@@ -714,29 +736,37 @@ impl Device for DslogicDevice {
         } else if let Some(uploaded) = self.fw_updated {
             // dev_open(): wait for the FX2 to renumerate, trying every
             // 100 ms until 3 s after the upload.
-            log::info!("Waiting for device to reset.");
+            log::info!(target: LOG_TARGET, "Waiting for device to reset.");
             std::thread::sleep(Duration::from_millis(300));
             let (info, link) = loop {
                 match try_open(&self.usb, self.profile, true) {
                     Ok(found) => break found,
                     Err(e) => {
                         std::thread::sleep(Duration::from_millis(100));
-                        log::trace!("Waited {} ms.", uploaded.elapsed().as_millis());
+                        log::trace!(
+                            target: LOG_TARGET,
+                            "Waited {} ms.",
+                            uploaded.elapsed().as_millis()
+                        );
                         if uploaded.elapsed() >= RENUM_TIMEOUT {
-                            log::debug!("Last attempt: {e}.");
-                            log::error!("Device failed to renumerate.");
+                            log::debug!(target: LOG_TARGET, "Last attempt: {e}.");
+                            log::error!(target: LOG_TARGET, "Device failed to renumerate.");
                             return Err(Error::device("the device failed to renumerate"));
                         }
                     }
                 }
             };
-            log::info!("Device came back after {} ms.", uploaded.elapsed().as_millis());
+            log::info!(
+                target: LOG_TARGET,
+                "Device came back after {} ms.",
+                uploaded.elapsed().as_millis()
+            );
             self.fw_updated = None;
             self.info.conn = Some(info.conn());
             self.usb = info;
             link
         } else {
-            log::info!("Firmware upload was not needed.");
+            log::info!(target: LOG_TARGET, "Firmware upload was not needed.");
             let (info, link) = try_open(&self.usb, self.profile, false).map_err(unable)?;
             self.info.conn = Some(info.conn());
             self.usb = info;
@@ -892,14 +922,18 @@ impl Acquisition {
         };
         // start_transfers().
         for i in 0..self.depth {
-            log::info!("submitting transfer: {i}");
+            log::info!(target: LOG_TARGET, "submitting transfer: {i}");
         }
         let stream =
             link.transport().bulk_in_stream_timed(ENDPOINT_IN, self.size, self.depth, self.timeout);
         let mut stream = match stream {
             Ok(s) => s,
             Err(e) => {
-                log::error!("Failed to submit transfer: {}.", crate::usb::libusb_error_name(&e));
+                log::error!(
+                    target: LOG_TARGET,
+                    "Failed to submit transfer: {}.",
+                    crate::usb::libusb_error_name(&e)
+                );
                 return Err(e);
             }
         };
@@ -914,7 +948,7 @@ impl Acquisition {
                 Err(Error::Disconnected) => {
                     // LIBUSB_TRANSFER_NO_DEVICE: the C driver ends the
                     // capture without a message.
-                    log::debug!("Device has been disconnected.");
+                    log::debug!(target: LOG_TARGET, "Device has been disconnected.");
                     break Err(Error::Disconnected);
                 }
                 other => other,
@@ -946,7 +980,7 @@ impl Acquisition {
                 // dslogic_acquisition_stop(): the stop command, then the
                 // transfer cancelled.
                 let _ = link.stop();
-                log::debug!("Trigger transfer canceled.");
+                log::debug!(target: LOG_TARGET, "Trigger transfer canceled.");
                 return TriggerPacket::Stopped;
             }
             let read =
@@ -961,6 +995,7 @@ impl Acquisition {
             Ok(p) if p.len() == protocol::TRIGGER_POS_LEN => {
                 let word = |i: usize| u32::from_le_bytes([p[i], p[i + 1], p[i + 2], p[i + 3]]);
                 log::info!(
+                    target: LOG_TARGET,
                     "tpos real_pos {} ram_saddr {} cnt_h {} cnt_l {}",
                     word(4),
                     word(8),
@@ -970,7 +1005,7 @@ impl Acquisition {
                 TriggerPacket::Position(word(4))
             }
             Err(Error::Disconnected) => {
-                log::debug!("Device has been disconnected.");
+                log::debug!(target: LOG_TARGET, "Device has been disconnected.");
                 TriggerPacket::Failed(Error::Disconnected)
             }
             other => {
@@ -981,7 +1016,7 @@ impl Acquisition {
                     Ok(p) => format!("{} bytes of {}", p.len(), protocol::TRIGGER_POS_LEN),
                     Err(e) => crate::usb::libusb_error_name(&e).to_owned(),
                 };
-                log::error!("Failed to read the trigger position: {why}.");
+                log::error!(target: LOG_TARGET, "Failed to read the trigger position: {why}.");
                 let _ = link.stop();
                 TriggerPacket::Failed(Error::device(format!(
                     "failed to read the trigger position: {why}"
@@ -1000,11 +1035,11 @@ impl Acquisition {
             Ok(d) => (d, 1),
             Err(Error::Timeout) => (Vec::new(), self.depth),
             Err(e) => {
-                log::debug!("Transfer failed: {e}.");
+                log::debug!(target: LOG_TARGET, "Transfer failed: {e}.");
                 (Vec::new(), 1)
             }
         };
-        log::debug!("receive_transfer(): received {} bytes.", data.len());
+        log::debug!(target: LOG_TARGET, "receive_transfer(): received {} bytes.", data.len());
         if data.is_empty() {
             s.empty += count;
             // Past the limit the FX2 gave up.
@@ -1015,7 +1050,7 @@ impl Acquisition {
         if limit == 0 || s.sent < limit {
             let atom = protocol::ATOMIC_BYTES * self.mask.count_ones() as usize;
             if !data.len().is_multiple_of(atom) {
-                log::error!("Invalid transfer length!");
+                log::error!(target: LOG_TARGET, "Invalid transfer length!");
             }
             let mut samples = Vec::with_capacity(data.len() * 16);
             let count = protocol::deinterleave(&data, self.mask, &mut samples) as u64;

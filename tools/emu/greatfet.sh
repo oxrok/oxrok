@@ -60,7 +60,7 @@ emu_cases() {
     # Stderr: oxrok's log prefix as sigrok's. A refused start: libsigrok's
     # session line, which has no counterpart, goes, and the last line is
     # sigrok-cli's for each.
-    R='s/^oxrok: [a-z]+: oxrok::drivers::greatfet[a-z0-9_:]*: /sr: greatfet: /
+    R='s/^oxrok: [a-z]+: greatfet: /sr: greatfet: /
 /^sr: session: Could not start/d
 s/^(device error: the capture did not start|device disconnected)$/Failed to start session./'
     # The C logs a failed stop once per transfer freed; once here.

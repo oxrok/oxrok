@@ -97,6 +97,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "gwinstek-gds-800";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Oscilloscope];
 static DEV_OPTIONS: [OptionDesc; 2] = [
@@ -171,13 +174,18 @@ impl Driver for GwinstekGds800Driver {
             let id = match scpi.hw_id() {
                 Ok(id) => id,
                 Err(e) => {
-                    log::info!("Couldn't get IDN response: {e}");
+                    log::info!(target: LOG_TARGET, "Couldn't get IDN response: {e}");
                     let _ = scpi.close();
                     return Ok(None);
                 }
             };
             if !is_gds_800(&id) {
-                log::info!("{} {} is not a GDS-800.", id.manufacturer, id.model);
+                log::info!(
+                    target: LOG_TARGET,
+                    "{} {} is not a GDS-800.",
+                    id.manufacturer,
+                    id.model
+                );
                 let _ = scpi.close();
                 return Ok(None);
             }
@@ -226,7 +234,7 @@ impl Shared {
     /// Logs a warning, and keeps it for the tests.
     #[cfg_attr(not(test), allow(clippy::unused_self))]
     fn warn(&self, words: &str) {
-        log::warn!("{words}");
+        log::warn!(target: LOG_TARGET, "{words}");
         #[cfg(test)]
         self.warned.lock().expect("warned lock").push(words.to_owned());
     }
@@ -362,7 +370,7 @@ impl Device for GdsDevice {
             return Err(Error::device("the instrument is gone"));
         };
         if let Err(e) = scpi.reopen() {
-            log::error!("Failed to open SCPI device: {e}.");
+            log::error!(target: LOG_TARGET, "Failed to open SCPI device: {e}.");
             self.closed = Some(scpi);
             return Err(e);
         }
@@ -746,7 +754,7 @@ impl<'a> Capture<'a> {
                 Ok(())
             }
             Err(e) => {
-                log::error!("{words}");
+                log::error!(target: LOG_TARGET, "{words}");
                 Err(Err(e))
             }
         }
@@ -763,14 +771,19 @@ impl<'a> Capture<'a> {
         self.shared.in_block.store(true, Ordering::SeqCst);
         self.command(&format!(":ACQ{}:MEM?", channel + 1), "Failed to acquire memory.")?;
         if let Err(e) = self.scpi.read_begin() {
-            log::error!("Could not begin reading SCPI response.");
+            log::error!(target: LOG_TARGET, "Could not begin reading SCPI response.");
             return Err(Err(e));
         }
         let points = self.block(channel)?;
         self.shared.in_block.store(false, Ordering::SeqCst);
         let scale = self.scale(channel)?;
         let (vbit, digits) = volts_per_count(scale);
-        log::trace!("Received {} samples from channel {}.", points.len() / 2, channel + 1);
+        log::trace!(
+            target: LOG_TARGET,
+            "Received {} samples from channel {}.",
+            points.len() / 2,
+            channel + 1
+        );
         self.deliver(Packet::Analog(AnalogData {
             channels: vec![channel],
             samples: to_volts(&points, vbit),
@@ -818,7 +831,7 @@ impl<'a> Capture<'a> {
     }
 
     fn refuse(words: String) -> Error {
-        log::error!("{words}");
+        log::error!(target: LOG_TARGET, "{words}");
         Error::device(words)
     }
 
@@ -882,7 +895,7 @@ impl<'a> Capture<'a> {
                 Verdict::GiveUp => Err(Err(Self::refuse(self.silence.give_up()))),
             },
             Err(e) => {
-                log::error!("Read data error.");
+                log::error!(target: LOG_TARGET, "Read data error.");
                 Err(Err(e))
             }
         }
@@ -896,7 +909,7 @@ impl<'a> Capture<'a> {
         let query = format!(":CHAN{}:SCAL?", channel + 1);
         self.scpi.read_timeout = self.times.read;
         if let Err(e) = self.scpi.send(&query) {
-            log::error!("{WORDS}");
+            log::error!(target: LOG_TARGET, "{WORDS}");
             return Err(Err(e));
         }
         self.scpi.read_timeout = self.times.answer;
@@ -908,11 +921,11 @@ impl<'a> Capture<'a> {
             match answer {
                 Ok(data) => String::from_utf8_lossy(&data).trim().clone_into(&mut text),
                 Err(Error::Timeout) => {
-                    log::error!("{WORDS}");
+                    log::error!(target: LOG_TARGET, "{WORDS}");
                     return Err(Err(Error::device(format!("No answer to {query}."))));
                 }
                 Err(e) => {
-                    log::error!("{WORDS}");
+                    log::error!(target: LOG_TARGET, "{WORDS}");
                     return Err(Err(e));
                 }
             }
@@ -921,7 +934,7 @@ impl<'a> Capture<'a> {
             }
         }
         let Some(scale) = parse_scale(&text) else {
-            log::error!("{WORDS}");
+            log::error!(target: LOG_TARGET, "{WORDS}");
             return Err(Err(Error::device(format!("{query} said '{text}', which is no scale."))));
         };
         if !on_the_steps(scale) && !std::mem::replace(&mut self.scale_warned[channel], true) {

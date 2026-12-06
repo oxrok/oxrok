@@ -37,6 +37,7 @@
 //! its interval is over, one at a time, and a job ends with its answer or after
 //! [`JOB_TIMEOUT`]. It takes the time as an argument, so it needs no port.
 
+use super::LOG_TARGET;
 use crate::core::{Mq, MqFlags, Unit};
 use std::time::{Duration, Instant};
 
@@ -673,7 +674,7 @@ impl Meter {
         let line = until_nul(&line[..end]);
         let reply = std::str::from_utf8(line).ok().and_then(|l| parse(self.profile.family, l));
         let Some(reply) = reply else {
-            log::debug!("Unknown line '{}'.", line.escape_ascii());
+            log::debug!(target: LOG_TARGET, "Unknown line '{}'.", line.escape_ascii());
             return Received::default();
         };
         let mut received = Received::default();
@@ -1006,7 +1007,7 @@ impl Meter {
                 self.digits_encoding(i, 2);
             }
         } else {
-            log::debug!("Unknown first argument '{name}'.");
+            log::debug!(target: LOG_TARGET, "Unknown first argument '{name}'.");
         }
     }
 
@@ -1015,7 +1016,7 @@ impl Meter {
         let b = entry.as_bytes();
         let function: usize = entry[..2].parse().ok()?;
         let (mq, unit, exponent) = log_function(self.profile.family, function).or_else(|| {
-            log::debug!("Invalid function.");
+            log::debug!(target: LOG_TARGET, "Invalid function.");
             None
         })?;
         let value: i32 = entry[2..7].parse().ok()?;

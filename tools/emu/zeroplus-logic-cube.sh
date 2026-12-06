@@ -48,7 +48,7 @@ emu_cases() {
     Z=zeroplus-logic-cube
     # oxrok's log prefix as sigrok-cli's, so that the filters below keep
     # the driver's lines of both, and drop only the tools' own.
-    P='s/^oxrok: [a-z]+: [a-z0-9_:]*zeroplus_logic_cube[a-z0-9_:]*: /zeroplus-logic-cube: /'
+    P='s/^oxrok: [a-z]+: zeroplus-logic-cube: /zeroplus-logic-cube: /'
     # The driver's own messages on stderr, without sigrok-cli's prefix
     # and the timestamps of -l 5.
     E="$P; /zeroplus-logic-cube: /!d; s/.*zeroplus-logic-cube: //"

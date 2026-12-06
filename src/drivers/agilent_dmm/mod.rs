@@ -58,6 +58,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "agilent-dmm";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Multimeter];
 /// `SERIALCOMM`.
@@ -126,7 +129,7 @@ impl Driver for AgilentDmmDriver {
         let (mut port, params) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
@@ -147,17 +150,17 @@ fn identify_within(port: &mut dyn Port, time: Duration) -> Option<Identity> {
     match port.write_timeout(IDN, WRITE_TIMEOUT) {
         Ok(n) if n == IDN.len() => {}
         Ok(_) => {
-            log::error!("Unable to send identification string.");
+            log::error!(target: LOG_TARGET, "Unable to send identification string.");
             return None;
         }
         Err(e) => {
-            log::debug!("{e}");
-            log::error!("Unable to send identification string.");
+            log::debug!(target: LOG_TARGET, "{e}");
+            log::error!(target: LOG_TARGET, "Unable to send identification string.");
             return None;
         }
     }
     let line = read_line(port, time);
-    log::debug!("Received '{}'.", line.escape_ascii());
+    log::debug!(target: LOG_TARGET, "Received '{}'.", line.escape_ascii());
     protocol::parse_identity(&line)
 }
 
@@ -180,7 +183,7 @@ fn read_line(port: &mut dyn Port, time: Duration) -> Vec<u8> {
                 line.push(byte[0]);
             }
             Err(e) => {
-                log::debug!("{e}");
+                log::debug!(target: LOG_TARGET, "{e}");
                 break;
             }
         }
@@ -503,7 +506,7 @@ impl Capture {
             let got = match read_blocking(port, &mut byte, POLL) {
                 Ok(got) => got,
                 Err(e) => {
-                    log::error!("Read failed: {e}");
+                    log::error!(target: LOG_TARGET, "Read failed: {e}");
                     return Err(e);
                 }
             };
@@ -534,6 +537,7 @@ impl Capture {
             }
             if only_samples_can_end && progress.elapsed() >= self.silence {
                 log::error!(
+                    target: LOG_TARGET,
                     "Acquisition failed: nothing new from the meter in {} s, and only a sample limit can end this.",
                     self.silence.as_secs()
                 );
@@ -570,13 +574,13 @@ fn send(port: &mut dyn Port, data: &[u8]) -> bool {
     match port.write_timeout(data, WRITE_TIMEOUT) {
         Ok(n) => {
             if n < data.len() {
-                log::error!("Failed to send.");
+                log::error!(target: LOG_TARGET, "Failed to send.");
             }
             true
         }
         Err(e) => {
-            log::debug!("{e}");
-            log::error!("Failed to send.");
+            log::debug!(target: LOG_TARGET, "{e}");
+            log::error!(target: LOG_TARGET, "Failed to send.");
             false
         }
     }
@@ -601,7 +605,7 @@ impl Lines {
         if !self.overlong {
             self.line.push(byte);
             if self.line.len() == LINE_MAX {
-                log::warn!("A line of over {} bytes dropped.", LINE_MAX - 1);
+                log::warn!(target: LOG_TARGET, "A line of over {} bytes dropped.", LINE_MAX - 1);
                 self.line.clear();
                 self.overlong = true;
             }

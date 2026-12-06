@@ -45,6 +45,8 @@
 //! - `busy=N`: `:WAV:STAT?` says `READ` N times, then `IDLE`;
 //! - `block=N`: a memory read gives at most N bytes per `:WAV:DATA?`;
 //! - `short-at=N`: the Nth `:WAV:DATA?` gives half of what it should;
+//! - `nl-cr-at=N`: samples N and N+1 of a frame (from 0) are 0x0a 0x0d, a line end
+//!   to a serial read that looks only at its last bytes;
 //! - `single-fail=N`: the first N `*ESR?` say the single shot failed;
 //! - `frames=N`: the segments in memory (default 2);
 //! - `depth=N`: `ACQ:MDEP?` (default 1400).
@@ -65,9 +67,10 @@ use crate::{Error, Result};
 pub const NAME: &str = "rigol-ds";
 /// What `oxrok-emu list` says about it.
 pub const ABOUT: &str = "Rigol and Agilent scopes on USBTMC and TCP; model=, firmware=, trigger=, \
-                         busy=, block=, short-at=, single-fail=, frames=, depth=, and the SCPI \
-                         shell's mute-at=, silent-at=, late-at=, opc-late=, mark-at=, idn=, eol=, \
-                         framing=, stall=, in-stall=, empty-at=, bad-tag-at=, message=";
+                         busy=, block=, short-at=, nl-cr-at=, single-fail=, frames=, depth=, \
+                         and the SCPI shell's mute-at=, silent-at=, late-at=, opc-late=, \
+                         mark-at=, idn=, eol=, framing=, stall=, in-stall=, empty-at=, \
+                         bad-tag-at=, message=";
 
 /// What a read of one `:WAV:DATA?` takes on a DS1000Z, in bytes.
 const READ_LIMIT: usize = 250_000;
@@ -122,6 +125,7 @@ pub(super) struct Scope {
     busy: u32,
     block: usize,
     short_at: Option<u32>,
+    nl_cr_at: Option<usize>,
     reads: u32,
     single_fail: u32,
     frames: u32,
@@ -189,7 +193,14 @@ impl Scope {
         if self.short_at == Some(self.reads) {
             n /= 2;
         }
-        let wave = Scope::wave(channel, from, n);
+        let mut wave = Scope::wave(channel, from, n);
+        if let Some(at) = self.nl_cr_at {
+            for (i, b) in [(at, b'\n'), (at + 1, b'\r')] {
+                if let Some(sample) = i.checked_sub(from).and_then(|i| wave.get_mut(i)) {
+                    *sample = b;
+                }
+            }
+        }
         if !self.framed {
             return Answer::Bytes(wave);
         }
@@ -348,7 +359,7 @@ pub(super) fn parts(options: &[(String, String)]) -> Result<(Scope, scpi::Config
     let mut firmware = None;
     let mut trigger = vec!["RUN".to_owned(), "T'D".to_owned()];
     let (mut busy, mut single_fail, mut frames, mut depth) = (0, 0, 2, 1400);
-    let (mut chunk, mut short_at) = (usize::MAX, None);
+    let (mut chunk, mut short_at, mut nl_cr_at) = (usize::MAX, None, None);
     let mut eol = None;
     for (k, v) in options {
         if k == "eol" {
@@ -370,6 +381,7 @@ pub(super) fn parts(options: &[(String, String)]) -> Result<(Scope, scpi::Config
             "busy" => busy = number(0..=1000)?,
             "block" => chunk = number(1..=1 << 24)? as usize,
             "short-at" => short_at = Some(number(1..=1 << 24)?),
+            "nl-cr-at" => nl_cr_at = Some(number(0..=1 << 24)? as usize),
             "single-fail" => single_fail = number(0..=1000)?,
             "frames" => frames = number(0..=1000)?,
             "depth" => depth = number(1..=1 << 24)?,
@@ -394,6 +406,7 @@ pub(super) fn parts(options: &[(String, String)]) -> Result<(Scope, scpi::Config
         busy,
         block: chunk,
         short_at,
+        nl_cr_at,
         reads: 0,
         single_fail,
         frames,
@@ -545,6 +558,15 @@ mod tests {
         let mut s = on_socket(&[("short-at", "1")]);
         assert_eq!(ask(&mut s, ":WAV:DATA? CHAN1\n").0.len(), 10 + 300);
         assert_eq!(ask(&mut s, ":WAV:DATA? CHAN1\n").0.len(), 10 + 600);
+    }
+
+    #[test]
+    fn nl_cr_at_places_a_line_end_in_the_data() {
+        let mut s = on_socket(&[("model", "DS2072"), ("nl-cr-at", "1398")]);
+        ask(&mut s, ":WAV:SOUR CHAN1\n");
+        let block = ask(&mut s, ":WAV:DATA?\n").0;
+        assert_eq!(block.len(), 11 + 1400 + 1);
+        assert_eq!(&block[block.len() - 3..], b"\n\r\n");
     }
 
     #[test]

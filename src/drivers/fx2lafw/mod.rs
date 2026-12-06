@@ -41,6 +41,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "fx2lafw";
+
 const CMD_GET_FW_VERSION: u8 = 0xb0;
 const CMD_START: u8 = 0xb1;
 const CMD_GET_REVID_VERSION: u8 = 0xb2;
@@ -281,13 +284,14 @@ impl Driver for Fx2lafwDriver {
             let has_firmware = match_manuf_prod(&info);
             let mut fw_updated = None;
             if has_firmware {
-                log::debug!("Found an fx2lafw device.");
+                log::debug!(target: LOG_TARGET, "Found an fx2lafw device.");
             } else {
                 match upload(&info, profile) {
                     // Stored only when the upload worked, as api.c does;
                     // otherwise open tries the device once right away.
                     Ok(()) => fw_updated = Some(Instant::now()),
                     Err(e) => log::error!(
+                        target: LOG_TARGET,
                         "Firmware upload failed for device {}, name {}: {e}",
                         info.conn(),
                         profile.firmware
@@ -318,6 +322,7 @@ fn read_strings(info: &UsbDeviceInfo) -> Option<[String; 3]> {
         Ok(t) => t,
         Err(e) => {
             log::warn!(
+                target: LOG_TARGET,
                 "Failed to open potential device with VID:PID {:04x}:{:04x}: {e}.",
                 info.vendor_id,
                 info.product_id
@@ -334,7 +339,7 @@ fn read_strings(info: &UsbDeviceInfo) -> Option<[String; 3]> {
             match crate::usb::read_string_ascii(t.as_mut(), i) {
                 Ok(v) => *o = v,
                 Err(e) => {
-                    log::warn!("Failed to get {what} string descriptor: {e}.");
+                    log::warn!(target: LOG_TARGET, "Failed to get {what} string descriptor: {e}.");
                     return None;
                 }
             }
@@ -360,7 +365,12 @@ fn upload(info: &UsbDeviceInfo, profile: &Profile) -> Result<()> {
         profile.firmware,
         "install the sigrok fx2lafw firmware, see docs/DEVICES.md",
     )?;
-    log::info!("Uploading firmware {} to device on {}.", profile.firmware, info.conn());
+    log::info!(
+        target: LOG_TARGET,
+        "Uploading firmware {} to device on {}.",
+        profile.firmware,
+        info.conn()
+    );
     let mut t = crate::usb::open(info)?;
     t.force_configuration(CONFIGURATION)?;
     crate::ezusb::upload_firmware(t.as_mut(), &image)
@@ -631,6 +641,7 @@ fn check_firmware(t: &mut dyn Transport) -> Result<(u8, u8)> {
         )));
     }
     log::debug!(
+        target: LOG_TARGET,
         "Firmware {}.{}, REVID {revid}: a Cypress CY7C68013{}.",
         v[0],
         v[1],
@@ -747,7 +758,7 @@ impl Device for Fx2lafwDevice {
             // 100 ms until 3 s after the upload. The retries also cover
             // a claim that fails while the OS still configures the new
             // device.
-            log::info!("Waiting for device to reset.");
+            log::info!(target: LOG_TARGET, "Waiting for device to reset.");
             std::thread::sleep(Duration::from_millis(300));
             let (info, t) = loop {
                 match try_open(&self.usb, true) {
@@ -755,19 +766,23 @@ impl Device for Fx2lafwDevice {
                     Err(e) => {
                         std::thread::sleep(Duration::from_millis(100));
                         if uploaded.elapsed() >= RENUM_TIMEOUT {
-                            log::debug!("Last attempt: {e}.");
+                            log::debug!(target: LOG_TARGET, "Last attempt: {e}.");
                             return Err(Error::device("Device failed to renumerate."));
                         }
                     }
                 }
             };
-            log::info!("Device came back after {} ms.", uploaded.elapsed().as_millis());
+            log::info!(
+                target: LOG_TARGET,
+                "Device came back after {} ms.",
+                uploaded.elapsed().as_millis()
+            );
             self.fw_updated = None;
             self.info.conn = Some(info.conn());
             self.usb = info;
             t
         } else {
-            log::info!("Firmware upload was not needed.");
+            log::info!(target: LOG_TARGET, "Firmware upload was not needed.");
             let (info, t) = try_open(&self.usb, false)?;
             self.info.conn = Some(info.conn());
             self.usb = info;
@@ -865,7 +880,7 @@ impl Device for Fx2lafwDevice {
             .spawn(move || {
                 let outcome = acq.run(stream, &sink, &stop2);
                 if let Err(e) = &outcome {
-                    log::error!("Acquisition failed: {e}.");
+                    log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                 }
                 sink.end(outcome);
                 *slot.lock().expect("transport lock") = Some(transport);
@@ -984,8 +999,17 @@ impl Acquisition {
         let (size, depth, _) = transfer_plan(self.samplerate);
         let stream = t.bulk_in_stream(ENDPOINT_IN, size, depth)?;
         t.control_out(ControlRequest::vendor(CMD_START, 0, 0), &self.command, CONTROL_TIMEOUT)
-            .inspect_err(|e| log::error!("Unable to send start command: {e}."))?;
-        log::debug!("Acquisition started: {:02x?}, {depth} transfers of {size}.", self.command);
+            .inspect_err(|e| {
+                log::error!(
+                    target: LOG_TARGET,
+                    "Unable to send start command: {e}."
+                );
+            })?;
+        log::debug!(
+            target: LOG_TARGET,
+            "Acquisition started: {:02x?}, {depth} transfers of {size}.",
+            self.command
+        );
         Ok(stream)
     }
 
@@ -1015,7 +1039,7 @@ impl Acquisition {
                 Err(Error::Timeout) => Vec::new(),
                 Err(Error::Disconnected) => return Err(Error::Disconnected),
                 Err(e) => {
-                    log::debug!("Transfer failed: {e}.");
+                    log::debug!(target: LOG_TARGET, "Transfer failed: {e}.");
                     Vec::new()
                 }
             };
@@ -1023,7 +1047,7 @@ impl Acquisition {
                 empty += 1;
                 if empty > MAX_EMPTY_TRANSFERS {
                     // The FX2 gave up.
-                    log::warn!("Device stopped sending data.");
+                    log::warn!(target: LOG_TARGET, "Device stopped sending data.");
                     return Err(Error::device("the device stopped sending data"));
                 }
                 continue;

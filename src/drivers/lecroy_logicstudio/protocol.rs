@@ -31,6 +31,7 @@
 //! driver, whose comments call most register meanings unknown; nothing
 //! here was seen on a real board.
 
+use super::LOG_TARGET;
 use crate::core::firmware;
 use crate::core::trigger::TriggerCondition;
 use crate::core::{Error, Result, TriggerMatch};
@@ -425,11 +426,11 @@ impl Link {
         match self.t.control_in(req, 2, USB_TIMEOUT) {
             Ok(d) if d.len() == 2 => Ok(u16::from_be_bytes([d[0], d[1]])),
             Ok(d) => {
-                log::error!("CTRL_IN failed: {}.", d.len());
+                log::error!(target: LOG_TARGET, "CTRL_IN failed: {}.", d.len());
                 Err(Error::device("short register read"))
             }
             Err(e) => {
-                log::error!("CTRL_IN failed: {}.", libusb_code(&e));
+                log::error!(target: LOG_TARGET, "CTRL_IN failed: {}.", libusb_code(&e));
                 Err(e)
             }
         }
@@ -439,7 +440,7 @@ impl Link {
     fn write(&mut self, value: u16, index: u16, regs: &[(u8, u16)]) -> Result<()> {
         let req = ControlRequest::vendor(CMD_READ_WRITE_REGS, value, index);
         self.t.control_out(req, &encode_regs(regs), USB_TIMEOUT).inspect_err(|_| {
-            log::error!("write_registers_sync({value}/{index}) failed.");
+            log::error!(target: LOG_TARGET, "write_registers_sync({value}/{index}) failed.");
         })
     }
 
@@ -460,19 +461,23 @@ impl Link {
     fn upload_bitstream(&mut self, name: &str) -> Result<()> {
         let image = (self.bitstream)(name)?;
         if image.len() != FPGA_FIRMWARE_SIZE {
-            log::error!("Invalid FPGA firmware file size: {} bytes.", image.len());
+            log::error!(
+                target: LOG_TARGET,
+                "Invalid FPGA firmware file size: {} bytes.",
+                image.len()
+            );
             return Err(Error::device("wrong size of the FPGA firmware"));
         }
         self.t.control_out(Self::request(CMD_START_UPLOAD, 0x07), &[], USB_TIMEOUT).inspect_err(
             |e| {
                 let name = crate::usb::libusb_error_name(e);
-                log::error!("Failed to initiate firmware upload: {name}.");
+                log::error!(target: LOG_TARGET, "Failed to initiate firmware upload: {name}.");
             },
         )?;
         for chunk in image.chunks(FPGA_FIRMWARE_CHUNK_SIZE) {
             let sent = self.t.bulk_out(EP_BITSTREAM, chunk, USB_TIMEOUT);
             if !matches!(sent, Ok(n) if n == chunk.len()) {
-                log::error!("FPGA firmware upload failed.");
+                log::error!(target: LOG_TARGET, "FPGA firmware upload failed.");
                 return Err(Error::device("the FPGA firmware upload failed"));
             }
         }
@@ -486,11 +491,11 @@ impl Link {
                     }
                 }
                 Ok(d) => {
-                    log::error!("CTRL_IN failed: {}.", d.len());
+                    log::error!(target: LOG_TARGET, "CTRL_IN failed: {}.", d.len());
                     return Err(Error::device("short verify"));
                 }
                 Err(e) => {
-                    log::error!("CTRL_IN failed: {}.", libusb_code(&e));
+                    log::error!(target: LOG_TARGET, "CTRL_IN failed: {}.", libusb_code(&e));
                     return Err(e);
                 }
             }
@@ -528,7 +533,7 @@ impl Link {
             let bytes = stages.get(i).unwrap_or(&empty).encode(i == NUM_TRIGGER_STAGES - 1);
             for regs in trigger_transfers(&bytes, offset) {
                 self.write_regs(&regs).inspect_err(|_| {
-                    log::error!("Failed to upload trigger config.");
+                    log::error!(target: LOG_TARGET, "Failed to upload trigger config.");
                 })?;
             }
         }
@@ -554,17 +559,20 @@ impl Link {
         let upload = self.groups != groups;
         if upload {
             self.stop_acquisition().inspect_err(|_| {
-                log::error!("Cannot stop acquisition for FPGA bitstream upload.");
+                log::error!(
+                    target: LOG_TARGET,
+                    "Cannot stop acquisition for FPGA bitstream upload."
+                );
             })?;
             for t in threshold {
                 self.write(0, 0, &[t])?;
             }
             let name = if groups == 1 { FPGA_FIRMWARE_8 } else { FPGA_FIRMWARE_16 };
             self.upload_bitstream(name).inspect_err(|_| {
-                log::error!("Firmware not accepted by device.");
+                log::error!(target: LOG_TARGET, "Firmware not accepted by device.");
             })?;
             self.wait_to_settle().inspect_err(|_| {
-                log::error!("Device did not settle in time.");
+                log::error!(target: LOG_TARGET, "Device did not settle in time.");
             })?;
             for t in threshold {
                 self.write_regs(&[t])?;
@@ -585,7 +593,7 @@ impl Link {
             let req = Self::request(CMD_WRITE_STATUS_REG, 0x12);
             self.t.control_out(req, &STATUS_REG, USB_TIMEOUT).inspect_err(|e| {
                 let name = crate::usb::libusb_error_name(e);
-                log::error!("Failed to write status register: {name}.");
+                log::error!(target: LOG_TARGET, "Failed to write status register: {name}.");
             })?;
         }
         self.thousands = thousands;
@@ -730,7 +738,10 @@ impl Link {
     pub fn stretches(&self, w: Window) -> (Vec<(usize, usize)>, usize) {
         let read = sample_to_byte_offset(w.earliest, self.groups, self.thousands);
         let trigger = sample_to_byte_offset(w.trigger, self.groups, self.thousands);
-        log::trace!("Start reading at offset {read:#06x}, trigger offset {trigger:#06x}.");
+        log::trace!(
+            target: LOG_TARGET,
+            "Start reading at offset {read:#06x}, trigger offset {trigger:#06x}."
+        );
         window_stretches(read, trigger)
     }
 }

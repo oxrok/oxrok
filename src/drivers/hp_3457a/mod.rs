@@ -77,6 +77,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "hp-3457a";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Multimeter];
 const SET: Access = Access { get: false, set: true, list: false };
@@ -210,25 +213,26 @@ fn ask_id(scpi: &mut Scpi, bounds: &Bounds) -> Result<(String, bool)> {
 /// `probe_device`.
 fn probe(mut scpi: Scpi, bounds: &Bounds) -> Option<Hp3457aDevice> {
     if let Err(e) = scpi.send("END ALWAYS") {
-        log::debug!("END ALWAYS: {e}.");
+        log::debug!(target: LOG_TARGET, "END ALWAYS: {e}.");
         return None;
     }
     let (id, line_ends) = match ask_id(&mut scpi, bounds) {
         Ok(id) => id,
         Err(Error::Timeout) => {
             log::warn!(
+                target: LOG_TARGET,
                 "No answer to ID? in {} s, so no HP 3457A is taken to be there.",
                 bounds.query.as_secs()
             );
             return None;
         }
         Err(e) => {
-            log::debug!("ID?: {e}.");
+            log::debug!(target: LOG_TARGET, "ID?: {e}.");
             return None;
         }
     };
     if id != ID {
-        log::debug!("'{id}' is no HP 3457A.");
+        log::debug!(target: LOG_TARGET, "'{id}' is no HP 3457A.");
         return None;
     }
     let mut query = |command| ask(&mut scpi, command, line_ends, bounds.query, bounds);
@@ -238,25 +242,28 @@ fn probe(mut scpi: Scpi, bounds: &Bounds) -> Option<Hp3457aDevice> {
     let version = match rev {
         Ok(text) => protocol::revision(&text),
         Err(e) => {
-            log::debug!("REV?: {e}.");
+            log::debug!(target: LOG_TARGET, "REV?: {e}.");
             "0.0".to_owned()
         }
     };
     // Its late answer would be taken for this one's.
     let card = if silent {
-        log::warn!("No answer to REV?, so no card is looked for.");
+        log::warn!(target: LOG_TARGET, "No answer to REV?, so no card is looked for.");
         None
     } else {
         match query("OPT?") {
             Ok(text) => protocol::find_card(&text),
             Err(e) => {
-                log::warn!("No answer to OPT?, so no card is taken to be there: {e}.");
+                log::warn!(
+                    target: LOG_TARGET,
+                    "No answer to OPT?, so no card is taken to be there: {e}."
+                );
                 None
             }
         }
     };
     if let Some(card) = card {
-        log::info!("Found {}.", card.name);
+        log::info!(target: LOG_TARGET, "Found {}.", card.name);
     }
     let resource = scpi.resource().to_owned();
     let _ = scpi.close();
@@ -296,7 +303,7 @@ impl Driver for Hp3457aDriver {
         let found = match scpi::scan(Some(&conn), None, |s| Ok(probe(s, &bounds))) {
             Ok(found) => found,
             Err(e) => {
-                log::info!("{e}");
+                log::info!(target: LOG_TARGET, "{e}");
                 Vec::new()
             }
         };
@@ -422,7 +429,10 @@ impl Hp3457aDevice {
                     self.scpi = Some(scpi);
                     self.owed = owed;
                 }
-                Err(_) => log::error!("The capture thread died with the connection."),
+                Err(_) => log::error!(
+                    target: LOG_TARGET,
+                    "The capture thread died with the connection."
+                ),
             }
         }
     }
@@ -454,12 +464,12 @@ impl Hp3457aDevice {
             let looked = Instant::now();
             match answer.read(scpi) {
                 Ok(text) => {
-                    log::debug!("The answer given up on: '{text}'.");
+                    log::debug!(target: LOG_TARGET, "The answer given up on: '{text}'.");
                     return;
                 }
                 Err(Error::Timeout) if looked.duration_since(began) < self.bounds.owed => {}
                 Err(e) => {
-                    log::warn!("The answer given up on did not come: {e}.");
+                    log::warn!(target: LOG_TARGET, "The answer given up on did not come: {e}.");
                     return;
                 }
             }
@@ -612,7 +622,10 @@ impl Device for Hp3457aDevice {
             }
         };
         if plc.is_none() {
-            log::warn!("The meter did not say its integration time: no high resolution digits.");
+            log::warn!(
+                target: LOG_TARGET,
+                "The meter did not say its integration time: no high resolution digits."
+            );
         }
         self.plc = plc;
         // What a preset does to these isn't known, so nothing is taken for done.
@@ -629,7 +642,7 @@ impl Device for Hp3457aDevice {
         if let Some(mut scpi) = self.scpi.take() {
             for command in ["SADV HOLD", "TRIG AUTO"] {
                 if let Err(e) = scpi.send(command) {
-                    log::debug!("{command}: {e}.");
+                    log::debug!(target: LOG_TARGET, "{command}: {e}.");
                 }
             }
             let _ = scpi.close();
@@ -643,7 +656,13 @@ impl Device for Hp3457aDevice {
             return Err(Error::Busy);
         }
         self.end_worker();
-        self.check_channels().inspect_err(|e| log::error!("{}", refusal_text(e)))?;
+        self.check_channels().inspect_err(|e| {
+            log::error!(
+                target: LOG_TARGET,
+                "{}",
+                refusal_text(e)
+            );
+        })?;
         self.settle_owed();
         let front = self.channels[0].enabled;
         let wanted = if front { Terminals::Front } else { Terminals::Rear };
@@ -751,6 +770,7 @@ fn look_for_strays(scpi: &mut Scpi) -> Result<usize> {
     let bytes = scpi.discard(LOOK)?.unwrap_or(0);
     if bytes > 0 {
         log::warn!(
+            target: LOG_TARGET,
             "The meter sent {bytes} bytes with nothing asked: the answers are out of step, so \
              this measurement starts again."
         );
@@ -813,9 +833,9 @@ impl Capture {
                 Err(Error::Timeout) => {
                     match silence.empty_read(looked, wait) {
                         Silent::Wait => {}
-                        Silent::Warn(message) => log::warn!("{message}"),
+                        Silent::Warn(message) => log::warn!(target: LOG_TARGET, "{message}"),
                         Silent::GiveUp(message) => {
-                            log::error!("{message}");
+                            log::error!(target: LOG_TARGET, "{message}");
                             return Err(Error::device(message));
                         }
                     }
@@ -826,7 +846,7 @@ impl Capture {
             *owed = false;
             let (sample, then) = self.steps.answer(&text);
             if let Some(message) = silence.heard(Instant::now(), sample.is_some()) {
-                log::warn!("{message}");
+                log::warn!(target: LOG_TARGET, "{message}");
             }
             if let Some(sample) = sample
                 && !sink.send_while(self.packet(sample), go_on)
@@ -851,7 +871,7 @@ impl Capture {
                 }
                 Then::Fail(lines) => {
                     for line in &lines {
-                        log::error!("{line}");
+                        log::error!(target: LOG_TARGET, "{line}");
                     }
                     let message = lines.first().cloned().unwrap_or_default();
                     return Err(Error::device(message));

@@ -22,6 +22,7 @@
 //! seven bytes of date, time and interval, and after `ac` the levels, in BCD like the
 //! live ones. `dd` ends it. `ff`, at any place, says the meter is in hold.
 
+use super::LOG_TARGET;
 use crate::core::{Error, MqFlags, Result};
 use crate::serial::{Params, Port};
 use std::time::{Duration, Instant};
@@ -320,7 +321,7 @@ impl Parser {
                 } else if c == LOG_START {
                     self.buf_len = 0;
                     self.state = State::LogHeader;
-                    log::debug!("got command 0xbb");
+                    log::debug!(target: LOG_TARGET, "got command 0xbb");
                 }
             }
             State::GetToken => {
@@ -337,19 +338,19 @@ impl Parser {
             }
             State::GetData => self.get_data(c, handle_packets, events),
             State::LogHeader => {
-                log::debug!("log header: 0x{c:02x}");
+                log::debug!(target: LOG_TARGET, "log header: 0x{c:02x}");
                 self.buf[self.buf_len] = c;
                 self.buf_len += 1;
                 if self.buf_len == 2 {
                     let length = i32::from(self.buf[0]) * 256 + i32::from(self.buf[1]) - 100;
-                    log::debug!("Device says it has {length} bytes stored.");
+                    log::debug!(target: LOG_TARGET, "Device says it has {length} bytes stored.");
                     self.buf_len = 0;
                     self.state = State::RecordMeta;
                 }
             }
             State::RecordMeta => self.record_meta(c, events),
             State::RecordData => {
-                log::debug!("log data: 0x{c:02x}");
+                log::debug!(target: LOG_TARGET, "log data: 0x{c:02x}");
                 if matches!(c, RECORD_DBA | RECORD_DBC | RECORD_DATA | RECORD_END) {
                     // The firmware's last byte before the end is half a level.
                     self.send_data(self.buf_len / 2, events);
@@ -370,7 +371,7 @@ impl Parser {
 
     fn get_data(&mut self, c: u8, handle_packets: bool, events: &mut Vec<Event>) {
         let Some(len) = token_payload_len(self.token) else {
-            log::debug!("Unknown 0xa5 token 0x{:02x}", self.token);
+            log::debug!(target: LOG_TARGET, "Unknown 0xa5 token 0x{:02x}", self.token);
             if c == SYNC || c == LOG_START {
                 // It looks like a new command, and goes like the rest: the packet it
                 // starts is lost.
@@ -398,7 +399,7 @@ impl Parser {
     }
 
     fn record_meta(&mut self, c: u8, events: &mut Vec<Event>) {
-        log::debug!("log meta: 0x{c:02x}");
+        log::debug!(target: LOG_TARGET, "log meta: 0x{c:02x}");
         if c == RECORD_END {
             self.state = State::Init;
             events.push(Event::End);
@@ -419,7 +420,7 @@ impl Parser {
                 RECORD_DBA => MqFlags::SPL_FREQ_WEIGHT_A,
                 RECORD_DBC => MqFlags::SPL_FREQ_WEIGHT_C,
                 other => {
-                    log::debug!("Unknown record token 0x{other:02x}");
+                    log::debug!(target: LOG_TARGET, "Unknown record token 0x{other:02x}");
                     return;
                 }
             };
@@ -582,7 +583,11 @@ impl Link {
                 self.parser.token = 0;
                 continue;
             }
-            log::trace!("wait_for_token: got token 0x{:02x}", self.parser.token);
+            log::trace!(
+                target: LOG_TARGET,
+                "wait_for_token: got token 0x{:02x}",
+                self.parser.token
+            );
             return Ok(Waited::Found(self.parser.token));
         }
     }
@@ -829,7 +834,7 @@ impl Link {
     /// range it wants, and on a meter that takes them that goes round the four ranges
     /// past it; this is [`Link::toggle`], with one command per announcement.
     pub fn meas_range_set(&mut self, token: u8) -> Result<()> {
-        log::debug!("want 0x{token:02x}");
+        log::debug!(target: LOG_TARGET, "want 0x{token:02x}");
         let tokens = RANGES.map(|r| r.2);
         if self.parser.range.is_none() {
             let now = self.current(&RANGE, &tokens, RANGE.announce)?;

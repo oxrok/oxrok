@@ -27,6 +27,7 @@
 //!   (`scpi.c`), and `hmo_receive_data` reads through the null pointer.
 //! - A length must be all digits. C's `sr_atol` takes `-12`, which then sizes a string.
 
+use super::LOG_TARGET;
 use super::models::{MAN, MANUFACTURERS, Model, PATTERN_ROOM, TRIGGER_SLOPES, USER1, USER2};
 use crate::core::{Error, Result};
 use crate::scpi::{Scpi, unquote_string};
@@ -226,7 +227,10 @@ fn read_analog(scpi: &mut Scpi, model: &Model, state: &mut State) -> Result<()> 
         ch.on = on;
         let scale = scpi.get_string(&format!(":CHAN{n}:SCAL?"))?;
         let Some(vdiv) = table_index(&scale, model.vdivs) else {
-            log::error!("Could not determine array index for vertical div scale.");
+            log::error!(
+                target: LOG_TARGET,
+                "Could not determine array index for vertical div scale."
+            );
             return Err(Error::device(format!("no such vertical scale here: '{scale}'")));
         };
         ch.vdiv = vdiv;
@@ -282,12 +286,12 @@ pub fn read_sample_rate(scpi: &mut Scpi) -> Result<u64> {
 /// past the table at 50 s (`protocol.c:1197`, left by a058de0, which split the table).
 /// Here it is the model's table, so a compact scope answering 1 ns fails.
 pub fn read_state(scpi: &mut Scpi, model: &Model, state: &mut State) -> Result<()> {
-    log::info!("Fetching scope state");
+    log::info!(target: LOG_TARGET, "Fetching scope state");
     read_analog(scpi, model, state)?;
     read_digital(scpi, model, state)?;
     let timebase = scpi.get_string(":TIM:SCAL?")?;
     let Some(index) = table_index(&timebase, model.timebases) else {
-        log::error!("Could not determine array index for time base.");
+        log::error!(target: LOG_TARGET, "Could not determine array index for time base.");
         return Err(Error::device(format!("no such time base here: '{timebase}'")));
     };
     state.timebase = index;
@@ -302,7 +306,7 @@ pub fn read_state(scpi: &mut Scpi, model: &Model, state: &mut State) -> Result<(
     state.high_resolution = scpi.get_string(":ACQ:HRES?")? != "OFF";
     state.peak_detection = scpi.get_string(":ACQ:PEAK?")? != "OFF";
     state.sample_rate = read_sample_rate(scpi)?;
-    log::info!("Fetching finished.");
+    log::info!(target: LOG_TARGET, "Fetching finished.");
     Ok(())
 }
 
@@ -435,7 +439,7 @@ pub fn read_block(
         Err(Error::Timeout) => return Ok(BlockRead::Silent),
         Err(e @ (Error::Disconnected | Error::Io(_))) => return Err(e),
         Err(e) => {
-            log::debug!("Reading a block: {e}");
+            log::debug!(target: LOG_TARGET, "Reading a block: {e}");
             return Ok(BlockRead::Junk);
         }
     }
@@ -459,7 +463,7 @@ pub fn read_block(
             Err(Error::Timeout) => 0,
             Err(e @ (Error::Disconnected | Error::Io(_))) => return Err(e),
             Err(e) if scpi.read_complete() => {
-                log::debug!("Reading a block: {e}");
+                log::debug!(target: LOG_TARGET, "Reading a block: {e}");
                 ended = true;
                 0
             }
@@ -474,7 +478,10 @@ pub fn read_block(
                 {
                     let have = buf.len() - skip - head;
                     if too_slow(began.elapsed(), have, limit) {
-                        log::warn!("The block comes too slowly: {have} of {len} bytes.");
+                        log::warn!(
+                            target: LOG_TARGET,
+                            "The block comes too slowly: {have} of {len} bytes."
+                        );
                         buf.drain(..skip + head);
                         return Ok(BlockRead::Short { data: buf, announced: len });
                     }
@@ -498,7 +505,10 @@ pub fn read_block(
                 Head::More => {}
                 Head::Block { head, len } => block = Some((head, len)),
                 Head::Indefinite => {
-                    log::error!("unsupported INDEFINITE LENGTH ARBITRARY BLOCK RESPONSE");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "unsupported INDEFINITE LENGTH ARBITRARY BLOCK RESPONSE"
+                    );
                     return Ok(BlockRead::Junk);
                 }
                 Head::Not => return Ok(BlockRead::Junk),
@@ -512,7 +522,10 @@ pub fn read_block(
                 return Ok(BlockRead::Whole(buf));
             }
             if too_slow(began.elapsed(), have, limit) {
-                log::warn!("The block comes too slowly: {have} of {len} bytes.");
+                log::warn!(
+                    target: LOG_TARGET,
+                    "The block comes too slowly: {have} of {len} bytes."
+                );
                 buf.drain(..skip + head);
                 return Ok(BlockRead::Short { data: buf, announced: len });
             }
@@ -690,6 +703,7 @@ impl LogicStore {
         }
         if data.len() > room {
             log::warn!(
+                target: LOG_TARGET,
                 "Pod {} sent {} samples where the first sent {room}; cut to those.",
                 group + 1,
                 data.len()

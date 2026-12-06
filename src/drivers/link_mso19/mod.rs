@@ -66,6 +66,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "link-mso19";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 const CLASSES: [DeviceClass; 2] = [DeviceClass::Oscilloscope, DeviceClass::LogicAnalyzer];
 
@@ -187,7 +190,7 @@ fn device_of(port: &serial::UsbPort) -> Option<MsoDevice> {
     }
     let number = port.serial.as_deref().unwrap_or("");
     let Some(calibration) = protocol::parse_serial(number) else {
-        log::error!("Invalid serial: {number}.");
+        log::error!(target: LOG_TARGET, "Invalid serial: {number}.");
         return None;
     };
     let info = DeviceInfo {
@@ -325,26 +328,26 @@ impl MsoDevice {
         self.settings.la_trigger_mask = mask;
         settle(port, &self.shared.in_flight, SETTLE_BOUND)?;
         port.purge()?;
-        log::debug!("Requesting FSM reset.");
+        log::debug!(target: LOG_TARGET, "Requesting FSM reset.");
         protocol::send(port, &self.settings.reset_fsm_words())?;
         self.settings.apply_coupling();
         let rate = self.settings.cur_rate;
         let (words, slow) = protocol::rate_words(rate).ok_or_else(unsupported_rate)?;
         protocol::send(port, &words)?;
         self.settings.set_slow_mode(slow);
-        log::debug!("Setting dac word for the offset.");
+        log::debug!(target: LOG_TARGET, "Setting dac word for the offset.");
         protocol::send(port, &self.settings.dac_offset_words())?;
-        log::debug!("Setting dac word for the logic threshold.");
+        log::debug!(target: LOG_TARGET, "Setting dac word for the logic threshold.");
         protocol::send(port, &self.settings.dac_threshold_words())?;
         protocol::send(port, &self.settings.trigger_words())?;
-        log::debug!("Requesting trigger arm.");
+        log::debug!(target: LOG_TARGET, "Requesting trigger arm.");
         protocol::send(port, &self.settings.arm_words())?;
         // A reply that fails here may still come.
         self.shared.in_flight.store(true, Ordering::SeqCst);
         protocol::read_status(port, STATUS_TIMEOUT)?;
         // What this status says is not kept: only one the loop reads can start
         // the dump, as it sends the request.
-        log::debug!("Requesting status.");
+        log::debug!(target: LOG_TARGET, "Requesting status.");
         protocol::send(port, &protocol::read_status_request())?;
         Ok(())
     }
@@ -353,13 +356,13 @@ impl MsoDevice {
     fn init(&mut self, port: &mut dyn Port) -> Result<()> {
         settle(port, &self.shared.in_flight, SETTLE_BOUND)?;
         port.purge()?;
-        log::debug!("Requesting ADC reset.");
+        log::debug!(target: LOG_TARGET, "Requesting ADC reset.");
         protocol::send(port, &self.settings.reset_adc_words())?;
         port.purge()?;
         self.shared.in_flight.store(true, Ordering::SeqCst);
         protocol::read_status(port, STATUS_TIMEOUT)?;
         self.shared.in_flight.store(false, Ordering::SeqCst);
-        log::debug!("Requesting FSM reset.");
+        log::debug!(target: LOG_TARGET, "Requesting FSM reset.");
         protocol::send(port, &self.settings.reset_fsm_words())
     }
 
@@ -402,7 +405,7 @@ impl MsoDevice {
 }
 
 fn unsupported_rate() -> Error {
-    log::error!("Unsupported rate.");
+    log::error!(target: LOG_TARGET, "Unsupported rate.");
     Error::device("generic/unspecified error")
 }
 
@@ -429,7 +432,7 @@ fn settle(port: &mut dyn Port, in_flight: &AtomicBool, bound: Duration) -> Resul
     if !in_flight.swap(false, Ordering::SeqCst) {
         return Ok(());
     }
-    log::debug!("Waiting for the line to go quiet.");
+    log::debug!(target: LOG_TARGET, "Waiting for the line to go quiet.");
     let start = Instant::now();
     let mut quiet_since = Instant::now();
     let mut empty = 0;
@@ -452,7 +455,7 @@ fn settle(port: &mut dyn Port, in_flight: &AtomicBool, bound: Duration) -> Resul
 impl Drop for MsoDevice {
     fn drop(&mut self) {
         if let Err(e) = self.close() {
-            log::debug!("Could not close the device: {e}.");
+            log::debug!(target: LOG_TARGET, "Could not close the device: {e}.");
         }
     }
 }
@@ -536,7 +539,7 @@ impl Device for MsoDevice {
         match key {
             Key::LimitSamples => {
                 if value.as_u64() != Some(NUM_SAMPLES as u64) {
-                    log::error!("Only {NUM_SAMPLES} samples are supported.");
+                    log::error!(target: LOG_TARGET, "Only {NUM_SAMPLES} samples are supported.");
                     return Err(bad());
                 }
             }
@@ -562,7 +565,10 @@ impl Device for MsoDevice {
             Key::HorizTriggerpos => {
                 let position = number(value, key)?;
                 if !(-10.0..=1.0).contains(&position) {
-                    log::error!("Trigger position ({position:.6}) should be between -10.0 and 1.0");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Trigger position ({position:.6}) should be between -10.0 and 1.0"
+                    );
                     return Err(bad());
                 }
                 self.settings.set_trigger_pos(position);
@@ -721,13 +727,13 @@ impl Capture {
         match self.acquire(port, stop, &mut gave_up) {
             Ok(Some(dump)) => {
                 self.send(&dump, sink, stop);
-                log::info!("Requested number of samples reached.");
+                log::info!(target: LOG_TARGET, "Requested number of samples reached.");
                 (true, Ok(()))
             }
             // A reply may be on its way.
             Ok(None) => (false, gave_up.map_or(Ok(()), Err)),
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 (false, Err(e))
             }
         }
@@ -765,7 +771,7 @@ impl Capture {
             match self.wait(port, &mut buf[..1], stop)? {
                 Waited::Stopped => return Ok(None),
                 Waited::Silent => {
-                    log::error!("The device stopped answering.");
+                    log::error!(target: LOG_TARGET, "The device stopped answering.");
                     *gave_up = Some(Error::device("the device stopped answering"));
                     return Ok(None);
                 }
@@ -776,18 +782,18 @@ impl Capture {
             serial::read_blocking(port, &mut buf[1..], POLL_READ)?;
             let status = buf[0];
             if !protocol::status_valid(status) {
-                log::error!("Invalid status byte {status:02x}");
+                log::error!(target: LOG_TARGET, "Invalid status byte {status:02x}");
                 *gave_up = Some(Error::device(format!("invalid status byte {status:02x}")));
                 return Ok(None);
             }
-            log::debug!("Status is: {status:#x}.");
+            log::debug!(target: LOG_TARGET, "Status is: {status:#x}.");
             if protocol::status_ready(status) {
                 break;
             }
-            log::debug!("Requesting status.");
+            log::debug!(target: LOG_TARGET, "Requesting status.");
             protocol::send(port, &protocol::read_status_request())?;
         }
-        log::debug!("Requesting buffer dump.");
+        log::debug!(target: LOG_TARGET, "Requesting buffer dump.");
         protocol::send(port, &protocol::read_buffer_request())?;
         let mut dump = vec![0u8; DUMP_BYTES];
         let mut got = 0;
@@ -799,7 +805,7 @@ impl Capture {
                 // out of what comes. mso19fcgi takes 3070 bytes as enough, so a unit
                 // that sends a little short is possible, and loses this capture.
                 Waited::Silent => {
-                    log::error!("{got} of {DUMP_BYTES} bytes came.");
+                    log::error!(target: LOG_TARGET, "{got} of {DUMP_BYTES} bytes came.");
                     *gave_up = Some(Error::device(format!("{got} of {DUMP_BYTES} bytes came")));
                     return Ok(None);
                 }

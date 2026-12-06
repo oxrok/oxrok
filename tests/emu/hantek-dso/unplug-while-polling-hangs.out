@@ -1,1 +1,1 @@
-oxrok: err: oxrok::drivers::hantek_dso: Lost communication to USB device.
+oxrok: err: hantek-dso: Lost communication to USB device.

@@ -1,41 +1,42 @@
 <p align="center"><img src="https://raw.githubusercontent.com/oxrok/oxrok/main/docs/logo/lockup.svg" alt="oxrok" width="250"></p>
 
-An experimental sigrok compatible stack for logic analyzers, scopes and
-meters, in Rust: a library, drivers and a command line tool. It builds
+A sigrok compatible stack for logic analyzers, scopes and meters,
+in Rust: library, drivers, ui and a command line tool. It builds
 with `cargo` alone, links no C sigrok library, and takes sigrok-cli's
 flags, file formats, driver ids and decoder ids. libsigrokdecode's Python
 decoders run unchanged, on a built-in RustPython interpreter (feature
 `rustpython`) or on the system's CPython (feature `python`).
 
-oxrok is not part of the sigrok project.
+oxrok *is not* part of the sigrok project.
 
 ## How it was written
 
-oxrok is a translation of the sigrok C and Python code into Rust, done by
-a large language model (Claude), with a human directing the work: choosing
+oxrok was translated from the sigrok C and Python code into Rust, using
+Fable 5.2, with a human (@mangelajo) directing the work: choosing
 what to port, reviewing the structure and the protocol handling, wiring up
-the bench hardware and running the comparisons. Read the code with that in
-mind, and read the table below for what has met which kind of evidence.
+the bench hardware and running the comparisons.
 
 ## Status
 
-Early, and most of it has never touched the device it drives.
+Experimental: 0.2.0 is the stable release and 0.3.0 is in alphas. Most
+of it has not touched the devices, but it has worked with digital twin
+vusb devices.
 
-On 2026-11-09 `src/drivers` has 88 driver modules, with 193 driver
-ids (`oxrok -L`; most ids are multimeters). 87 of the modules are
-counterparts of all of libsigrok's 87 `src/hardware` directories, and one,
-the LogicPort, is not in libsigrok. What remains is in
-[docs/ROADMAP.md](docs/ROADMAP.md).
+On 2026-12-06 `src/drivers` has 91 driver modules, with 197 driver
+ids (`oxrok -L` on Linux, 196 elsewhere: `baylibre-acme` is Linux only;
+most ids are multimeters). 87 of the modules are counterparts of all of
+libsigrok's 87 `src/hardware` directories; four are not in libsigrok:
+the LogicPort, `oxla`, the WCH CH32H417 and the Sipeed SLogic U3. What
+remains is in [docs/ROADMAP.md](https://github.com/oxrok/oxrok/blob/main/docs/ROADMAP.md).
 
 Also there: the `bits`, `hex`, `ascii`, `analog`, `csv`, `vcd`, `binary`,
 `srzip` and `null` outputs; `.sr`, VCD and binary inputs (no CSV input yet, see
-[docs/CLI.md](docs/CLI.md)); USB, serial, TCP, HID and SCPI transports, most
-with record and replay; native `uart`, `i2c` and `spi` decoders.
+[docs/CLI.md](https://github.com/oxrok/oxrok/blob/main/docs/CLI.md)); USB, serial, TCP, HID and SCPI transports, most
+with record and replay; all 111 decoders of libsigrokdecode 0.5.3, native.
 
-`oxrok mcp` serves the Model Context Protocol over stdio, so an LLM agent
-(Claude Code, Claude Desktop, Cursor) can ask what oxrok supports and run
-the command line through it: `claude mcp add oxrok -- oxrok mcp`.
-[docs/MCP.md](docs/MCP.md) has the tools and the flags that limit them.
+`oxrok mcp` serves the Model Context Protocol over stdio, so an AI agent
+can ask what oxrok supports and run the command line through it: `claude mcp add oxrok -- oxrok mcp`.
+[docs/MCP.md](https://github.com/oxrok/oxrok/blob/main/docs/MCP.md) has the tools and the flags that limit them.
 
 ### What has been checked how
 
@@ -153,7 +154,7 @@ Emulator and replay only, never run on hardware:
 `demo` is software, covered by the software cases of
 `tools/diffcli.sh`. The native decoders were compared with libsigrokdecode on captures from an ESP32.
 
-[docs/DEVICES.md](docs/DEVICES.md) has the details per device, and what is
+[docs/DEVICES.md](https://github.com/oxrok/oxrok/blob/main/docs/DEVICES.md) has the details per device, and what is
 known to differ. If you own one of these devices, a report is worth more
 than another emulator case: the output of a capture next to sigrok-cli's,
 and a recording (`OXROK_USB_RECORD=file oxrok -d DRIVER ...`) if they
@@ -179,8 +180,8 @@ oxrok -i tests/fixtures/uart-hi.vcd -P uart:baudrate=115200:rx=top.D0 -A uart=rx
 On a tested command the output after the first header line is the same as
 sigrok-cli's, byte for byte. That is what the test suite compares, on its
 cases; the demo's random analog channel (`A4`), for one, differs from run
-to run in either tool. Known differences are in [docs/CLI.md](docs/CLI.md),
-and command lines for real devices in [docs/DEVICES.md](docs/DEVICES.md).
+to run in either tool. Known differences are in [docs/CLI.md](https://github.com/oxrok/oxrok/blob/main/docs/CLI.md),
+and command lines for real devices in [docs/DEVICES.md](https://github.com/oxrok/oxrok/blob/main/docs/DEVICES.md).
 
 ## Installing
 
@@ -194,7 +195,7 @@ cargo install oxrok --version 0.3.0-alpha.8 --locked   # the pre-release
 ```
 
 cargo installs a pre-release only when its version is named;
-[CHANGELOG.md](CHANGELOG.md) says what it has that 0.2.0 does not. Or,
+[CHANGELOG.md](https://github.com/oxrok/oxrok/blob/main/CHANGELOG.md) says what it has that 0.2.0 does not. Or,
 from a checkout, which has what was merged since:
 
 ```sh
@@ -208,7 +209,7 @@ On Linux a USB device is root only without a udev rule; `contrib/` has them:
 `60-oxrok.rules`, generated from the drivers by `oxrok --udev-rules`, and
 one of the two `61-oxrok-*.rules` for the access policy. Without a
 checkout, `oxrok --udev-rules` prints the first and the policy file is a
-download. [docs/USB.md](docs/USB.md#troubleshooting) has the install
+download. [docs/USB.md](https://github.com/oxrok/oxrok/blob/main/docs/USB.md#troubleshooting) has the install
 steps for both, and the macOS and Windows notes. Drivers that upload firmware look for it where
 libsigrok does (`SIGROK_FIRMWARE_DIR`, `sigrok-firmware` under the data
 directories; `src/core/firmware.rs` has the order). oxrok ships none, but
@@ -225,7 +226,7 @@ the Fedora spec and the Packit configuration that builds every pull
 request in COPR, and `main` into the
 [mangelajo/oxrok](https://copr.fedorainfracloud.org/coprs/mangelajo/oxrok/)
 COPR for Fedora, CentOS Stream 10 and EPEL 10
-([packaging/README.md](packaging/README.md)).
+([packaging/README.md](https://github.com/oxrok/oxrok/blob/main/packaging/README.md)).
 
 ### Features
 
@@ -267,7 +268,7 @@ A native decoder takes precedence over a Python one with the same id. With
 both features, CPython is used unless `OXROK_PYTHON=rustpython`. Over 271
 sigrok-test runs the output on RustPython is the same as on CPython, and
 the set took 1.2 times as long; long decodes take up to about three times
-as long. [docs/DECODERS.md](docs/DECODERS.md) describes the host.
+as long. [docs/DECODERS.md](https://github.com/oxrok/oxrok/blob/main/docs/DECODERS.md) describes the host.
 
 ### Release artefacts
 
@@ -284,11 +285,11 @@ A GitHub release holds these, built by `make dist` and `make dist-src` in the
   every crate of `Cargo.lock` in `vendor/`, the decoders and the notices,
   so that `make dist` works in it with no network.
 
-No firmware is in either. [docs/LICENSING.md](docs/LICENSING.md) has the
+No firmware is in either. [docs/LICENSING.md](https://github.com/oxrok/oxrok/blob/main/docs/LICENSING.md) has the
 details. From the release after 0.3.0-alpha.1 on, the files carry a build
 provenance attestation: `gh attestation verify FILE --repo oxrok/oxrok`
 says that the workflow built it, and from which commit.
-[docs/RELEASING.md](docs/RELEASING.md) has how a release is made.
+[docs/RELEASING.md](https://github.com/oxrok/oxrok/blob/main/docs/RELEASING.md) has how a release is made.
 
 ## How drivers are tested
 
@@ -336,7 +337,7 @@ still open.
 ### Differential testing
 
 The oracle is the C libsigrok, built with `--coverage`, at a pinned commit
-([docs/DEVICES.md](docs/DEVICES.md#oracle)). A scenario file,
+([docs/DEVICES.md](https://github.com/oxrok/oxrok/blob/main/docs/DEVICES.md#oracle)). A scenario file,
 `tools/emu/MODEL.sh`, lists the cases, and `tools/diffcli.sh --oracle --emu` runs
 each one on a fresh model under both tools. They must give the same output
 and cause the same USB transaction log, with no violation logged under
@@ -423,13 +424,13 @@ its lines quoted.
 Either kind fails once the two agree, so a fix in libsigrok shows up. On
 2026-11-04 there are 197 `.oracle` files. The C bugs and each port's
 differences are documented per device in
-[docs/DEVICES.md](docs/DEVICES.md).
+[docs/DEVICES.md](https://github.com/oxrok/oxrok/blob/main/docs/DEVICES.md).
 
 ### Adversarial review
 
 Each model and port also goes to a reviewer, another agent, reading it
 against the C. The lessons go into
-[docs/DRIVER_PORTING.md](docs/DRIVER_PORTING.md). Three of them:
+[docs/DRIVER_PORTING.md](https://github.com/oxrok/oxrok/blob/main/docs/DRIVER_PORTING.md). Three of them:
 
 - **Pipistrello.** The model's trigger timing came from the C driver, and
   two `--oracle-differs` cases measured a driver "bug" against it, which is
@@ -458,7 +459,7 @@ against the C. The lessons go into
   stand-in of the right name and size. It is opaque to the model.
 - Hardware checks remain in `hil/` (firmware for an ESP32 and a Pico, the
   `oxrok-hil` bench tool, `tools/diffcli.sh --hw`), with the open list in
-  [docs/ROADMAP.md](docs/ROADMAP.md#open-verification).
+  [docs/ROADMAP.md](https://github.com/oxrok/oxrok/blob/main/docs/ROADMAP.md#open-verification).
 - The emulator is Linux only, so macOS and Windows USB paths get replays,
   not emulation.
 - The regular runs use nusb. The libusb backend has only occasional
@@ -517,13 +518,13 @@ vusb-ctl -s /tmp/emu.sock status
 ```
 
 To add a model, see
-[docs/USB.md, "Writing a device model"](docs/USB.md#writing-a-device-model):
+[docs/USB.md, "Writing a device model"](https://github.com/oxrok/oxrok/blob/main/docs/USB.md#writing-a-device-model):
 a file in `emu/src/models`, a scenario in `tools/emu`, goldens blessed with
 `EMU_BLESS=1` (under `--oracle` for a new port) and then read, gcov, and an
 entry in `docs/DEVICES.md`. A bless without `--oracle` writes a case's goldens
 only when its other checks pass, and prints what it wrote per model.
-[docs/USB.md](docs/USB.md#emulation-over-usbip) describes the server and the
-harness, and [what counts as emulator-verified](docs/USB.md#what-counts-as-emulator-verified).
+[docs/USB.md](https://github.com/oxrok/oxrok/blob/main/docs/USB.md#emulation-over-usbip) describes the server and the
+harness, and [what counts as emulator-verified](https://github.com/oxrok/oxrok/blob/main/docs/USB.md#what-counts-as-emulator-verified).
 
 ## Layout
 
@@ -567,8 +568,8 @@ The LogicPort runs all of these but the pulse widths in its FPGA, with two
 stages, which is what the hardware offers. The software trigger behind the
 demo and fx2lafw devices takes all of them. These forms, and the LogicPort's clock
 qualifier, setup and hold sampling points, input inversion and frequency
-counter, are not in sigrok; see [docs/CLI.md](docs/CLI.md) and
-[docs/DEVICES.md](docs/DEVICES.md).
+counter, are not in sigrok; see [docs/CLI.md](https://github.com/oxrok/oxrok/blob/main/docs/CLI.md) and
+[docs/DEVICES.md](https://github.com/oxrok/oxrok/blob/main/docs/DEVICES.md).
 
 ## Compatibility with sigrok
 
@@ -576,7 +577,7 @@ counter, are not in sigrok; see [docs/CLI.md](docs/CLI.md) and
   `voltage_threshold`, ...), so `-c` options and `.sr` metadata mean the
   same thing. Drivers can add their own keys.
 - The command line takes the sigrok-cli flags for the common flows.
-  [docs/CLI.md](docs/CLI.md) lists the differences and what is missing.
+  [docs/CLI.md](https://github.com/oxrok/oxrok/blob/main/docs/CLI.md) lists the differences and what is missing.
 - The C sigrok stack is never linked. It is used only as a test oracle.
 
 ## Building and contributing
@@ -590,12 +591,12 @@ cargo clippy --workspace --all-targets
 cargo fmt --all --check
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) has the rules, and
-[docs/DRIVER_PORTING.md](docs/DRIVER_PORTING.md) the shape of a driver and
+[CONTRIBUTING.md](https://github.com/oxrok/oxrok/blob/main/CONTRIBUTING.md) has the rules, and
+[docs/DRIVER_PORTING.md](https://github.com/oxrok/oxrok/blob/main/docs/DRIVER_PORTING.md) the shape of a driver and
 the pitfalls met so far.
 
 ## License
 
 GPL-3.0-or-later, the license of the sigrok code it ports. The
 zeroplus-logic-cube driver also ports BSD-style files, whose notice is in
-[NOTICE](NOTICE). See [docs/LICENSING.md](docs/LICENSING.md).
+[NOTICE](https://github.com/oxrok/oxrok/blob/main/NOTICE). See [docs/LICENSING.md](https://github.com/oxrok/oxrok/blob/main/docs/LICENSING.md).

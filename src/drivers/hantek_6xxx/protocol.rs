@@ -28,6 +28,7 @@
 //! the port cuts it at the sample limit, and sizes the next one as if it
 //! had not.
 
+use super::LOG_TARGET;
 use crate::core::{Result, Value};
 use crate::usb::{ControlRequest, Transport, UsbId};
 use std::time::Duration;
@@ -301,12 +302,12 @@ impl Link {
 
     /// `write_control()`.
     fn write_control(&mut self, reg: u8, value: u8) -> Result<()> {
-        log::trace!("hantek_6xxx_write_control: 0x{reg:x} 0x{value:x}");
+        log::trace!(target: LOG_TARGET, "hantek_6xxx_write_control: 0x{reg:x} 0x{value:x}");
         self.t
             .control_out(ControlRequest::vendor(reg, 0, 0), &[value], CONTROL_TIMEOUT)
             .inspect_err(|e| {
                 let name = crate::usb::libusb_error_name(e);
-                log::error!("Failed to control transfer: 0x{reg:x}: {name}.");
+                log::error!(target: LOG_TARGET, "Failed to control transfer: 0x{reg:x}: {name}.");
             })
     }
 
@@ -316,7 +317,7 @@ impl Link {
         // fallback (see the driver), so samplerate_to_reg()'s error is
         // logged there.
         let reg = samplerate_reg(rate).unwrap_or(SAMPLERATE_REGS[SAMPLERATE_REGS.len() - 1]);
-        log::debug!("update samplerate {reg}");
+        log::debug!(target: LOG_TARGET, "update samplerate {reg}");
         self.write_control(SAMPLERATE_REG, reg)
     }
 
@@ -324,7 +325,7 @@ impl Link {
     pub fn update_vdiv(&mut self, voltage: [usize; 2]) -> Result<()> {
         let reg = |i: usize| VDIV_REGS[i.min(VDIV_REGS.len() - 1)];
         let (ch1, ch2) = (reg(voltage[0]), reg(voltage[1]));
-        log::debug!("update vdiv {ch1} {ch2}");
+        log::debug!(target: LOG_TARGET, "update vdiv {ch1} {ch2}");
         let first = self.write_control(VDIV_CH1_REG, ch1);
         let second = self.write_control(VDIV_CH2_REG, ch2);
         first.and(second)
@@ -334,17 +335,17 @@ impl Link {
     pub fn update_coupling(&mut self, has_coupling: bool, coupling: [Coupling; 2]) -> Result<()> {
         if has_coupling {
             let byte = coupling_byte(coupling);
-            log::debug!("update coupling 0x{byte:x}");
+            log::debug!(target: LOG_TARGET, "update coupling 0x{byte:x}");
             self.write_control(COUPLING_REG, byte)
         } else {
-            log::debug!("coupling not supported");
+            log::debug!(target: LOG_TARGET, "coupling not supported");
             Ok(())
         }
     }
 
     /// `hantek_6xxx_start_data_collecting()`.
     pub fn start(&mut self) -> Result<()> {
-        log::debug!("trigger");
+        log::debug!(target: LOG_TARGET, "trigger");
         self.write_control(TRIGGER_REG, 1)
     }
 
@@ -357,7 +358,7 @@ impl Link {
     /// timeout ran out; nothing by then is
     /// [`crate::core::Error::Timeout`].
     pub fn read(&mut self, len: usize) -> Result<Vec<u8>> {
-        log::debug!("Request channel data.");
+        log::debug!(target: LOG_TARGET, "Request channel data.");
         self.t.bulk_in(ENDPOINT_IN, len, TRANSFER_TIMEOUT)
     }
 }

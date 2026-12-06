@@ -27,6 +27,9 @@ use crate::core::{
 };
 use crate::hid::HidDevice;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "dcttech-usbrelay";
+
 const VENDOR_ID: u16 = 0x16c0;
 const PRODUCT_ID: u16 = 0x05df;
 const VENDOR_STRING: &str = "www.dcttech.com";
@@ -118,12 +121,12 @@ impl Driver for UsbRelayDriver {
             let mut dev = match info.open() {
                 Ok(d) => d,
                 Err(e) => {
-                    log::info!("Cannot open {}: {e}", info.product);
+                    log::info!(target: LOG_TARGET, "Cannot open {}: {e}", info.product);
                     continue;
                 }
             };
             let Ok((serial, state)) = read_state(dev.as_mut()) else {
-                log::warn!("Skipping {}: no usable report.", info.product);
+                log::warn!(target: LOG_TARGET, "Skipping {}: no usable report.", info.product);
                 continue;
             };
             if want_serial.as_deref().is_some_and(|s| s != serial) {

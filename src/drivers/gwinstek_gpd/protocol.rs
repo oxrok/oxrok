@@ -19,6 +19,7 @@
 //! A reply must come whole within 250 ms. Where C keeps the buffer's old bytes
 //! after a failed read and parses those, here no reply is no reply.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::serial::{Params, Port, read_blocking};
 use std::time::{Duration, Instant};
@@ -291,9 +292,9 @@ impl Link {
 
     /// `gpd_send_cmd`.
     pub fn send(&mut self, command: &str) -> Result<()> {
-        log::debug!("Sending '{}'.", command.escape_default());
+        log::debug!(target: LOG_TARGET, "Sending '{}'.", command.escape_default());
         self.port()?.write(command.as_bytes()).inspect_err(|e| {
-            log::error!("Error sending command: {e}.");
+            log::error!(target: LOG_TARGET, "Error sending command: {e}.");
         })
     }
 
@@ -330,7 +331,11 @@ impl Link {
                 if line.is_empty() {
                     continue;
                 }
-                log::debug!("Received line '{}'.", String::from_utf8_lossy(&line));
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Received line '{}'.",
+                    String::from_utf8_lossy(&line)
+                );
                 return Ok(Some(line));
             }
             line.push(byte);
@@ -352,7 +357,11 @@ impl Link {
         self.port()?.purge()?;
         let reply = self.ask("STATUS?\n", SCAN_BUFFER)?;
         let Some((output, old)) = parse_status(&reply) else {
-            log::error!("Invalid reply to STATUS: '{}'.", String::from_utf8_lossy(&reply));
+            log::error!(
+                target: LOG_TARGET,
+                "Invalid reply to STATUS: '{}'.",
+                String::from_utf8_lossy(&reply)
+            );
             return Ok(false);
         };
         self.output_enabled = output;
@@ -386,7 +395,11 @@ impl Link {
     ) -> Result<bool> {
         let reply = self.ask(command, SCAN_BUFFER)?;
         let Some(value) = scan_f32(&reply) else {
-            log::error!("Invalid reply to {name}: '{}'.", String::from_utf8_lossy(&reply));
+            log::error!(
+                target: LOG_TARGET,
+                "Invalid reply to {name}: '{}'.",
+                String::from_utf8_lossy(&reply)
+            );
             return Ok(false);
         };
         store(&mut self.channels[channel], value);

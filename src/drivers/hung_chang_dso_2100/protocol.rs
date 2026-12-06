@@ -30,6 +30,7 @@
 //! take one setting, from `0x0f` (twice) to `0x13` and back to idle.
 //! [`move_to`] walks them, answering each state with what it wants.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::parport::{C1284_NAUTOFD, C1284_NINIT, C1284_NSELECTIN, C1284_NSTROBE};
 use std::time::{Duration, Instant};
@@ -211,7 +212,7 @@ pub fn check_id(port: &mut dyn Port) -> Result<bool> {
 
 /// `hung_chang_dso_2100_write_mbox`.
 pub fn write_mbox(port: &mut dyn Port, value: u8) -> Result<()> {
-    log::debug!("mbox <= {value:X}");
+    log::debug!(target: LOG_TARGET, "mbox <= {value:X}");
     port.write_control(C1284_NSTROBE | C1284_NINIT | C1284_NSELECTIN)?;
     port.data_dir(false)?;
     port.write_data(value)?;
@@ -242,7 +243,7 @@ pub fn read_mbox(port: &mut dyn Port, timeout: Duration) -> Result<u8> {
     };
     port.write_control(C1284_NSTROBE | C1284_NSELECTIN)?;
     port.write_control(C1284_NSTROBE | C1284_NAUTOFD | C1284_NINIT | C1284_NSELECTIN)?;
-    log::debug!("mbox == {val:X}");
+    log::debug!(target: LOG_TARGET, "mbox == {val:X}");
     Ok(val)
 }
 

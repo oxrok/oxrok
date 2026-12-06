@@ -47,7 +47,7 @@ emu_cases() {
     KERN_OPTS=
     KERN_FLAGS=
     # oxrok's log prefix, on its side only.
-    F='s/^oxrok: [a-z]+: oxrok::drivers::kern_scale(::protocol)?: /sr: kern-scale: /'
+    F='s/^oxrok: [a-z]+: kern-ew-6200-2nm: /sr: kern-scale: /'
     HUP_BUG="kern_scale_receive_data reads only when revents is exactly G_IO_IN (protocol.c:121), so a port that hangs up is never read and only a limit could end the capture, which a sample limit never does; oxrok ends the capture"
     SILENT_BUG="kern_scale_receive_data has no bound (protocol.c:121-129), so a scale that stops sending keeps a sample limit open for ever; oxrok ends such a capture after 10 s with no usable packet"
     SPACE_BUG="sr_kern_parse hands the field to g_ascii_strtod sign first (scale/kern.c:63), which takes no space behind a sign, so the manual's suppressed zeros (8.4.3) read 0 with exit 0; oxrok reads the number"

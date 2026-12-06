@@ -75,6 +75,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "maynuo-m97";
+
 const SCAN_OPTIONS: [Key; 3] = [Key::Conn, Key::Serialcomm, Key::Modbusaddr];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::ElectronicLoad];
 const SERIALCOMM: &str = "9600/8n1";
@@ -156,14 +159,14 @@ impl Driver for MaynuoM97Driver {
         let params = match Params::parse(&options.serialcomm) {
             Ok(params) => params,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
         let mut bus = match modbus::open(&conn, params, options.slave) {
             Ok(bus) => bus,
             Err(e) => {
-                log::info!("Couldn't open Modbus device: {e}.");
+                log::info!(target: LOG_TARGET, "Couldn't open Modbus device: {e}.");
                 return Ok(Vec::new());
             }
         };
@@ -173,7 +176,7 @@ impl Driver for MaynuoM97Driver {
             }
             Ok(None) => Ok(Vec::new()),
             Err(e) => {
-                log::debug!("Probe failed: {e}.");
+                log::debug!(target: LOG_TARGET, "Probe failed: {e}.");
                 Ok(Vec::new())
             }
         }
@@ -185,7 +188,7 @@ impl Driver for MaynuoM97Driver {
 fn probe(bus: &mut Modbus) -> Result<Option<(&'static Model, u16)>> {
     let (id, version) = protocol::read_identity(bus)?;
     let Some(model) = protocol::lookup(id) else {
-        log::error!("Unknown model: {id}.");
+        log::error!(target: LOG_TARGET, "Unknown model: {id}.");
         return Ok(None);
     };
     Ok(Some((model, version)))
@@ -410,7 +413,7 @@ impl Device for MaynuoDevice {
         };
         link.modbus = Some(bus);
         if let Err(e) = link.set_bit(protocol::PC1, true) {
-            log::debug!("Could not lock the panel: {e}.");
+            log::debug!(target: LOG_TARGET, "Could not lock the panel: {e}.");
         }
         Ok(())
     }
@@ -424,7 +427,7 @@ impl Device for MaynuoDevice {
         let mut link = self.link();
         if link.modbus.is_some() {
             if let Err(e) = link.set_bit(protocol::PC1, false) {
-                log::debug!("Could not unlock the panel: {e}.");
+                log::debug!(target: LOG_TARGET, "Could not unlock the panel: {e}.");
             }
             link.modbus = None;
         }
@@ -477,7 +480,7 @@ impl Device for MaynuoDevice {
 impl Drop for MaynuoDevice {
     fn drop(&mut self) {
         if let Err(e) = self.close() {
-            log::debug!("Could not close the device: {e}.");
+            log::debug!(target: LOG_TARGET, "Could not close the device: {e}.");
         }
     }
 }
@@ -524,13 +527,20 @@ impl Capture {
                     samples += 1;
                 }
                 Err(e) => {
-                    log::debug!("A read failed: {e}.");
+                    log::debug!(target: LOG_TARGET, "A read failed: {e}.");
                     if unsent >= MAX_UNSENT_POLLS {
-                        log::error!("Acquisition failed: {unsent} requests could not go out.");
+                        log::error!(
+                            target: LOG_TARGET,
+                            "Acquisition failed: {unsent} requests could not go out."
+                        );
                         return Err(e);
                     }
                     if only_samples_can_end && last_good.elapsed() >= self.no_reply_bound {
-                        log::error!("No reply from the device for {:?}.", self.no_reply_bound);
+                        log::error!(
+                            target: LOG_TARGET,
+                            "No reply from the device for {:?}.",
+                            self.no_reply_bound
+                        );
                         return Err(Error::device(format!(
                             "no reply from the device for {:?}",
                             self.no_reply_bound

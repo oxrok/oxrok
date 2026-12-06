@@ -34,6 +34,7 @@
 //! changes on the wire, as a read that comes first is not answered before the
 //! command either, and eltuxusb does the same on real units.
 
+use super::LOG_TARGET;
 use crate::core::analog::{Mq, MqFlags, Unit};
 use crate::core::{AnalogData, Error, Result};
 use crate::usb::{ControlRequest, Transport};
@@ -140,19 +141,20 @@ pub fn identify(config: &[u8]) -> Option<(Profile, String)> {
         return None;
     }
     let Some(profile) = PROFILES.iter().find(|p| p.id == id) else {
-        log::debug!("unknown EL-USB modelid {id}");
+        log::debug!(target: LOG_TARGET, "unknown EL-USB modelid {id}");
         return None;
     };
     let raw: Vec<u8> = (0x30..0x34).map(|at| byte(config, at)).collect();
     let end = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
     let firmware = String::from_utf8_lossy(&raw[..end]).into_owned();
     log::debug!(
+        target: LOG_TARGET,
         "found {} with firmware version {firmware} serial {}",
         profile.name,
         word(config, 0x34)
     );
     if profile.format == LogFormat::Unsupported {
-        log::debug!("unsupported EL-USB logformat for {}", profile.name);
+        log::debug!(target: LOG_TARGET, "unsupported EL-USB logformat for {}", profile.name);
         return None;
     }
     Some((*profile, firmware))
@@ -197,9 +199,10 @@ pub fn proc_config(format: LogFormat, config: &[u8]) -> Result<(Decoding, u32)> 
         LogFormat::TempRh => {
             let unit = word(config, 0x2e);
             if unit > 1 {
-                log::debug!("invalid temperature unit {unit}");
+                log::debug!(target: LOG_TARGET, "invalid temperature unit {unit}");
             } else {
                 log::debug!(
+                    target: LOG_TARGET,
                     "temperature unit is {}",
                     if unit == 1 { "Fahrenheit" } else { "Celsius" }
                 );
@@ -208,13 +211,13 @@ pub fn proc_config(format: LogFormat, config: &[u8]) -> Result<(Decoding, u32)> 
         }
         LogFormat::Co => {
             let (high, low) = (float(config, 0x24), float(config, 0x28));
-            log::debug!("EL-USB-CO calibration high {high:.6} low {low:.6}");
+            log::debug!(target: LOG_TARGET, "EL-USB-CO calibration high {high:.6} low {low:.6}");
             Decoding::Co { high, low }
         }
         LogFormat::Unsupported => return Err(Error::arg("unsupported EL-USB logformat")),
     };
     let logged = word(config, 0x1e);
-    log::debug!("device log contains {logged} samples.");
+    log::debug!(target: LOG_TARGET, "device log contains {logged} samples.");
     Ok((decoding, u32::from(logged)))
 }
 
@@ -338,7 +341,10 @@ impl Link {
         for (request, value) in [(0x00, 0xffff), (0x02, 0x0002), (0x02, 0x0001)] {
             let req = ControlRequest::vendor(request, value, 0);
             if let Err(e) = self.transport.control_out(req, &[], CONTROL_TIMEOUT) {
-                log::debug!("Mode setup request {request:#04x}/{value:#06x}: {e}.");
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Mode setup request {request:#04x}/{value:#06x}: {e}."
+                );
             }
         }
     }
@@ -362,7 +368,7 @@ impl Link {
     /// The C closes the device on an invalid header (`protocol.c:155`), while
     /// the session goes on using it; here it stays open.
     pub fn read_config(&mut self) -> Result<Vec<u8>> {
-        log::trace!("Reading config block.");
+        log::trace!(target: LOG_TARGET, "Reading config block.");
         self.flush()?;
         let start = Instant::now();
         // A refused command shows as the silence that follows.
@@ -374,16 +380,17 @@ impl Link {
         let header = match self.transport.bulk_in(EP_IN, MAX_CONFIG, left(start)) {
             Ok(h) => h,
             Err(Error::Timeout) => {
-                log::debug!("no response");
+                log::debug!(target: LOG_TARGET, "no response");
                 return Err(Error::device("no response"));
             }
             Err(_) => Vec::new(),
         };
         if header.len() != 3 {
-            log::debug!("expected 3-byte header, got {} bytes", header.len());
+            log::debug!(target: LOG_TARGET, "expected 3-byte header, got {} bytes", header.len());
             return Err(Error::device("config header"));
         }
         log::trace!(
+            target: LOG_TARGET,
             "Response to config request: {:#04x} {:#04x} {:#04x} ",
             header[0],
             header[1],
@@ -392,6 +399,7 @@ impl Link {
         let len = usize::from(u16::from_le_bytes([header[1], header[2]]));
         if header[0] != 0x02 || len > MAX_CONFIG {
             log::debug!(
+                target: LOG_TARGET,
                 "Invalid response to config request: 0x{:02x} 0x{:02x} 0x{:02x} ",
                 header[0],
                 header[1],
@@ -402,14 +410,18 @@ impl Link {
         let block = match self.transport.bulk_in(EP_IN, len, left(start)) {
             Ok(b) => b,
             Err(Error::Timeout) => {
-                log::debug!("Timeout waiting for configuration structure.");
+                log::debug!(target: LOG_TARGET, "Timeout waiting for configuration structure.");
                 return Err(Error::device("config block"));
             }
             Err(Error::Disconnected) => return Err(Error::Disconnected),
             Err(_) => Vec::new(),
         };
         if block.len() != len {
-            log::debug!("expected {len}-byte structure, got {} bytes", block.len());
+            log::debug!(
+                target: LOG_TARGET,
+                "expected {len}-byte structure, got {} bytes",
+                block.len()
+            );
             return Err(Error::device("config block"));
         }
         if block.is_empty() {
@@ -420,7 +432,7 @@ impl Link {
 
     /// `lascar_save_config()`.
     fn save_config(&mut self, config: &[u8]) -> Result<()> {
-        log::trace!("Writing config block.");
+        log::trace!(target: LOG_TARGET, "Writing config block.");
         self.flush()?;
         let [lo, hi] = u16::try_from(config.len()).unwrap_or(u16::MAX).to_le_bytes();
         // protocol.c:250-260 goes on, whatever became of each.
@@ -431,7 +443,7 @@ impl Link {
         }
         let answer = self.transport.bulk_in(EP_IN, FLUSH_READ, BULK_XFER_TIMEOUT);
         if !matches!(answer.as_deref(), Ok([0xff])) {
-            log::debug!("unexpected response after transfer");
+            log::debug!(target: LOG_TARGET, "unexpected response after transfer");
             return Err(Error::device("save"));
         }
         Ok(())
@@ -455,7 +467,11 @@ impl Link {
         let mut config = self.read_config()?;
         let block = apply_logging(&mut config, on);
         let done = self.save_config(block);
-        log::info!("{} internal logging.", if on { "Started" } else { "Stopped" });
+        log::info!(
+            target: LOG_TARGET,
+            "{} internal logging.",
+            if on { "Started" } else { "Stopped" }
+        );
         done
     }
 
@@ -474,11 +490,11 @@ impl Link {
         };
         let header = self.transport.bulk_in(EP_IN, 4, BULK_XFER_TIMEOUT);
         let (Ok(_), Ok(header)) = (out, header) else {
-            log::debug!("no response to log transfer request");
+            log::debug!(target: LOG_TARGET, "no response to log transfer request");
             return Err(Error::device("no response to the log request"));
         };
         if header.len() != 3 || header[0] != 2 {
-            log::debug!("invalid response to log transfer request");
+            log::debug!(target: LOG_TARGET, "invalid response to log transfer request");
             return Err(Error::device("invalid response to the log request"));
         }
         Ok(u32::from(u16::from_le_bytes([header[1], header[2]])))

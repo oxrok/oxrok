@@ -44,6 +44,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "gwinstek-psp";
+
 const SCAN_OPTIONS: [Key; 3] = [Key::Conn, Key::Serialcomm, Key::ForceDetect];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::PowerSupply];
 /// `scan`'s default.
@@ -114,11 +117,14 @@ impl Driver for PspDriver {
             return Ok(Vec::new());
         };
         let Some(force_detect) = force_detect else {
-            log::error!("The gwinstek-psp driver requires the force_detect parameter");
+            log::error!(
+                target: LOG_TARGET,
+                "The gwinstek-psp driver requires the force_detect parameter"
+            );
             return Ok(Vec::new());
         };
         let Some(model) = protocol::model_lookup(&force_detect) else {
-            log::error!("Unsupported model ID '{force_detect}', aborting.");
+            log::error!(target: LOG_TARGET, "Unsupported model ID '{force_detect}', aborting.");
             return Ok(Vec::new());
         };
         // A port that does not open is no device, as `serial_open` in `scan`.
@@ -127,18 +133,18 @@ impl Driver for PspDriver {
         let (port, params) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
         match probe(port, params, model) {
             Ok(Some(link)) => Ok(vec![Box::new(PspDevice::new(link, conn))]),
             Ok(None) => {
-                log::debug!("Scan failed.");
+                log::debug!(target: LOG_TARGET, "Scan failed.");
                 Ok(Vec::new())
             }
             Err(e) => {
-                log::debug!("Scan failed: {e}.");
+                log::debug!(target: LOG_TARGET, "Scan failed: {e}.");
                 Ok(Vec::new())
             }
         }
@@ -370,7 +376,7 @@ impl Device for PspDevice {
         if let Some(port) = &mut link.port
             && let Err(e) = port.purge()
         {
-            log::debug!("Could not flush the port: {e}.");
+            log::debug!(target: LOG_TARGET, "Could not flush the port: {e}.");
         }
         link.port = None;
         Ok(())
@@ -477,7 +483,11 @@ impl Capture {
                 Ok(Pass::Unreadable) => last_heard = Instant::now(),
                 Ok(Pass::Silent) => {
                     if only_samples_can_end && last_heard.elapsed() >= self.no_reply_bound {
-                        log::error!("No status from the device for {:?}.", self.no_reply_bound);
+                        log::error!(
+                            target: LOG_TARGET,
+                            "No status from the device for {:?}.",
+                            self.no_reply_bound
+                        );
                         return Err(Error::device(format!(
                             "no status from the device for {:?}",
                             self.no_reply_bound
@@ -487,7 +497,7 @@ impl Capture {
                 Ok(Pass::Stopped) => return Ok(()),
                 // The port failed: nothing more will come of this capture.
                 Err(e) => {
-                    log::error!("Acquisition failed: {e}.");
+                    log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                     return Err(e);
                 }
             }
@@ -530,7 +540,11 @@ fn poll_packets(link: &mut Link, enabled: [bool; 2], stop: &AtomicBool) -> Resul
         packets.push(Packet::meta(Key::Enabled, link.status.output_enabled));
     }
     if target_news(link) {
-        log::debug!("Updating session voltage target to {:.2}", link.voltage_target);
+        log::debug!(
+            target: LOG_TARGET,
+            "Updating session voltage target to {:.2}",
+            link.voltage_target
+        );
         packets.push(Packet::meta(Key::VoltageTarget, f64::from(link.voltage_target)));
         link.set_voltage_target = link.voltage_target;
         link.set_voltage_target_updated = Some(Instant::now());

@@ -32,7 +32,7 @@ emu_cases() {
     LONG='17,$ {$!d}'
     # The two tools prefix their log lines differently ("sr: DRIVER: "
     # and "oxrok: LEVEL: MODULE: "): the messages are compared without.
-    N='s/^sr: [a-z0-9-]+: //; s/^oxrok: [a-z]+: [a-z0-9_:]+: //'
+    N='s/^sr: [a-z0-9-]+: //; s/^oxrok: [a-z]+: [a-z0-9_:-]+: //'
     # A failed open: sigrok-cli's own line, oxrok's adds the reason.
     O="$N; s/^(Failed to open device): .*/\1./"
     # A start that fails: libsigrok's session adds two lines ("Could not

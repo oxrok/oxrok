@@ -17,7 +17,7 @@ emu_cases() {
     emu_conns
     # oxrok's log prefix, on its side only, at any level. C's serial layer has a
     # line of its own for a failed write, which oxrok's port does not log.
-    L='s/^oxrok: (err|warn|info): oxrok::drivers::norma_dmm(::protocol)?: /sr: norma-dmm: /
+    L='s/^oxrok: (err|warn|info): norma-dmm: /sr: norma-dmm: /
 /^sr: serial-libsp: /d'
     # sr_strerror's words against core::config_set's reason.
     # Exactly those words of oxrok's, so another wording fails.

@@ -82,7 +82,7 @@ emu_cases() {
     eth_oracle
     emu_conns
     # oxrok's log prefix, on its side only.
-    L='s/^oxrok: err: oxrok::drivers::devantech_eth008(::protocol)?: /sr: devantech-eth008: /'
+    L='s/^oxrok: err: devantech-eth008: /sr: devantech-eth008: /'
     SHOW_BUG="api.c:279 gives SR_CONF_VOLTAGE a uint32 where hwdriver.c:141 has it SR_T_FLOAT, which show.c:750 reads with g_variant_get_double: a GLib critical, on which sigrok-cli's logger exits (main.c:46-47); oxrok shows the number"
     STOCK_BUG="api.c:105 opens with no flags, which serial_libsp.c:67-71 gives sp_open as a mode of 0, so read only, and the scan's first write fails with EBADF: on a tty stock sigrok-cli finds no board, with any libserialport; oxrok opens for both"
     SHIFT_BUG="recv_response reads what it asks for (protocol.c:191) and nothing clears the rest, so a byte too many is the head of the next answer: here the serial number reads one byte along, and so does every later answer of a session; oxrok drops the input queue before a request"
