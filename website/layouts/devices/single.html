@@ -1,0 +1,96 @@
+{{ define "main" }}
+{{ $data := hugo.Data }}
+{{ $drivers := $data.drivers.drivers }}
+{{ $d := slice }}
+{{ range $drivers }}
+  {{ if eq .key $.Params.key }}{{ $d = . }}{{ end }}
+{{ end }}
+  {{ if $d }}
+  <p class="back"><a href="{{ "devices/" | relLangURL }}">{{ T "dpage_back" }}</a></p>
+  <div class="dhead">
+    <h1>{{ $d.name }}</h1>
+    {{ range $s := $d.status }}
+    <span class="badge {{ index (dict "hardware" "hw" "stand-in" "standin" "emulated" "emu" "software" "software" "replay" "replay" "not-ported" "none") $s }}">{{ T (printf "status_%s" $s) }}</span>
+    {{ end }}
+  </div>
+  <p class="dmeta">{{ if $d.vendor }}{{ $d.vendor }} · {{ end }}{{ T (printf "kind_%s" $d.kind) }} · {{ T (printf "conn_%s" $d.connection) }}</p>
+
+  {{ if $d.models }}
+  <p class="modelrow"><span class="mlabel">{{ T "dpage_covers" }}</span>
+    {{ range $d.models }}<span class="chip">{{ . }}</span>{{ end }}
+  </p>
+  {{ end }}
+
+  {{ if eq (index $d.status 0) "not-ported" }}
+  <p><strong>{{ T "dpage_not_ported" }}</strong> {{ $d.reason }}</p>
+  {{ else }}
+
+  <h2>{{ T "dpage_connect" }}</h2>
+  {{ if $d.ids }}
+  <div class="connbox">
+    <button class="copy" type="button">{{ T "copy" }}</button>
+    <p class="conn">oxrok -d {{ index $d.ids 0 }}</p>
+  </div>
+  {{ else }}
+  <p>{{ T "dpage_no_id" }}</p>
+  {{ end }}
+
+  {{ if $d.show }}
+  <h2>{{ T "dpage_capabilities" }}</h2>
+  {{/* One emulated device in one configuration (tools/site-data's
+       show_from names the golden): say so, as rates and options often
+       depend on the channels enabled and the link. */}}
+  {{ $ref := cond (ne $data.drivers.meta.version "") (printf "v%s" $data.drivers.meta.version) "main" }}
+  {{ if $d.show_from }}
+  {{ $golden := printf "<a href=\"%s/blob/%s/tests/emu/%s.out\"><code>%s</code></a>" .Site.Params.repo $ref $d.show_from $d.show_from }}
+  <p class="note">{{ replace (T "dpage_show_note") "{golden}" $golden | safeHTML }}{{ if eq $d.connection "usb" }} {{ T "dpage_show_usb" }}{{ end }}</p>
+  {{ end }}
+  <div class="term"><pre>{{ $d.show }}</pre></div>
+  {{ end }}
+
+  {{ if $d.evidence }}
+  <h2>{{ T "dpage_checked" }}</h2>
+  <ul>
+    {{ range $d.evidence }}<li>{{ . }}</li>
+    {{ end }}
+  </ul>
+  {{ end }}
+
+  {{ if $d.cases }}
+  {{ $testinglink := printf "<a href=\"%s\">%s</a>" (relLangURL "testing/") (T "dpage_cases_link") }}
+  <p>{{ $d.cases }} {{ T "dpage_cases" }}{{ if $d.coverage }}{{ T "dpage_cases_coverage" (index $d.coverage 0).pct }}{{ end }} {{ replace (T "dpage_cases_note") "{link}" $testinglink | safeHTML }}</p>
+  {{ end }}
+
+  {{ if $d.behaviour }}
+  <h2>{{ T "dpage_behaviour" }}</h2>
+  <ul>
+    {{ range $d.behaviour }}<li>{{ . }}</li>
+    {{ end }}
+  </ul>
+  {{ end }}
+
+  {{ if $d.limits }}
+  <h2>{{ T "dpage_limits" }}</h2>
+  <ul>
+    {{ range $d.limits }}<li>{{ . }}</li>
+    {{ end }}
+  </ul>
+  {{ end }}
+
+  {{ end }}
+
+  <p class="dmeta">
+    {{/* The source directory comes from tools/site-data; a release that
+         predates that field gets the old guess from the key. Link at the
+         release the page describes, not main. */}}
+    {{ $src := $d.source | default (printf "src/drivers/%s" (replace .Params.key "-" "_")) }}
+    {{ $ref := cond (ne $data.drivers.meta.version "") (printf "v%s" $data.drivers.meta.version) "main" }}
+    {{ if $src }}<a href="{{ printf "%s/tree/%s/%s" .Site.Params.repo $ref $src }}">{{ T "dpage_source" }}</a>
+    · {{ end }}
+<a href="{{ .Site.Params.repo }}/blob/main/docs/DEVICES.md">{{ T "dpage_device_docs" }}</a>
+    · <a href="{{ .Site.Params.repo }}/issues/new?template=hardware-report.yml">{{ T "dpage_report" }}</a>
+  </p>
+  {{ else }}
+  <h1>{{ T "dpage_not_found" }}</h1>
+  {{ end }}
+{{ end }}

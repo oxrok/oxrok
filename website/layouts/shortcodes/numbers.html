@@ -1,0 +1,2 @@
+{{ $m := hugo.Data.drivers.meta }}
+{{ T "numbers" (dict "ported" $m.ported "total" $m.libsigrok_total "cases" ($m.cases_total | int) "hardware" $m.hardware) }}

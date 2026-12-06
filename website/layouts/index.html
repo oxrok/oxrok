@@ -1,0 +1,79 @@
+{{ define "main" }}
+{{ $data := hugo.Data }}
+{{ $m := $data.drivers.meta }}
+  <div class="hero">
+    <h1>{{ T "home_h1" }}</h1>
+    <p class="lede">{{ T "home_lede" | safeHTML }}</p>
+    <div class="hero-meta">
+      <span class="tag">{{ T "home_tag" $m.hardware }}</span>
+      <span class="ver">v{{ $m.version }}</span>
+    </div>
+    <div class="cta">
+      <a class="btn" href="{{ "start/" | relLangURL }}">{{ T "home_cta_start" }}</a>
+      <a class="btn ghost" href="{{ "devices/" | relLangURL }}">{{ T "home_cta_devices" }}</a>
+      <a class="btn ghost" href="{{ "ui/" | relLangURL }}">{{ T "home_cta_ui" }}</a>
+    </div>
+  </div>
+
+  <div class="term">
+    <button class="copy" type="button">{{ T "copy" }}</button>
+    {{ $lines := split (strings.TrimSuffix "\n" $m.demo.out) "\n" }}
+    <pre><span class="prompt">$</span> {{ $m.demo.install }}
+<span class="prompt">$</span> {{ $m.demo.cmd }}
+{{ range first 3 $lines }}{{ . }}
+{{ end }}<span class="more">…</span>
+{{ range last 8 $lines }}{{ . }}
+{{ end }}</pre>
+  </div>
+
+  <div class="cols">
+    <div>
+      <h3>{{ T "home_col1_h" }}</h3>
+      <p>{{ T "home_col1_p" }}</p>
+    </div>
+    <div>
+      <h3>{{ T "home_col2_h" }}</h3>
+      <p>{{ T "home_col2_p" }}</p>
+    </div>
+    <div>
+      <h3>{{ T "home_col3_h" }}</h3>
+      {{ $how := printf "<a href=\"%s\">%s</a>" (relLangURL "testing/") (T "home_col3_link") }}
+      <p>{{ replace (T "home_col3_p") "{link}" $how | safeHTML }}</p>
+    </div>
+  </div>
+
+  <h2>{{ T "home_ui_h" }}</h2>
+  <img src="{{ "ui/capture.png" | relURL }}" alt="{{ T "home_ui_alt" }}" width="100%" style="height:auto">
+  {{ $uilink := printf "<a href=\"%s\">%s</a>" (relLangURL "ui/") (T "home_ui_link") }}
+  <p>{{ replace (T "home_ui_p") "{link}" $uilink | safeHTML }}</p>
+
+  <div class="strip">
+    <div class="stat"><b>{{ $m.ported }}</b><span>{{ T "home_stat_drivers" $m.libsigrok_total }}</span></div>
+    <div class="stat"><b>{{ $m.cases_total | int }}</b><span>{{ T "home_stat_cases" }}</span></div>
+    <div class="stat"><b>{{ $m.hardware }}</b><span>{{ T "home_stat_hardware" }}</span></div>
+    <a class="more" href="{{ "devices/" | relLangURL }}">{{ T "home_all_drivers" }}</a>
+  </div>
+
+  <h2>{{ T "home_find_h" }}</h2>
+  <form class="filters" action="{{ "devices/" | relLangURL }}" method="get">
+    <input type="search" name="q" placeholder="{{ T "home_search_placeholder" }}" aria-label="{{ T "home_search_aria" }}">
+  </form>
+  <p class="chips">{{ T "home_search_try" }}
+    <a href="{{ "devices/" | relLangURL }}?q=UT61E">UT61E</a>
+    <a href="{{ "devices/" | relLangURL }}?q=Saleae">Saleae</a>
+    <a href="{{ "devices/" | relLangURL }}?q=Rigol">Rigol</a>
+    <a href="{{ "devices/" | relLangURL }}?q=Hantek">Hantek</a>
+  </p>
+
+  <h2>{{ T "home_written_h" }}</h2>
+  {{ $dlink := printf "<a href=\"%s\">%s</a>" (relLangURL "devices/") (T "home_written_link") }}
+  <p>{{ replace (T "home_written_p1") "{link}" $dlink | safeHTML }}</p>
+
+  <h2>{{ T "home_tested_h" }}</h2>
+  {{ $tlink := printf "<a href=\"%s\">%s</a>" (relLangURL "testing/") (T "home_tested_link") }}
+  <p>{{ replace (T "home_tested_p") "{link}" $tlink | safeHTML }}</p>
+  {{ partial "emulator" . }}
+  {{ $vlink := printf "<a href=\"%s\">%s</a>" (relLangURL "vusb/") (T "home_vusb_link") }}
+  <p><img src="{{ "vusb/lockup.svg" | relURL }}" alt="vusb" width="180" style="height:auto">
+  {{ replace (T "home_vusb_p1") "{link}" $vlink | safeHTML }}</p>
+{{ end }}
