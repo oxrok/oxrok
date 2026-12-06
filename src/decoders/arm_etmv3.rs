@@ -650,7 +650,11 @@ fn packet_type(byte: u8) -> &'static str {
 fn parse_varint(bytes: &[u8]) -> (u64, usize) {
     let mut v = 0u64;
     for (i, &b) in bytes.iter().enumerate() {
-        v |= u64::from(b & 0x7F) << (i * 7);
+        // Python's int has no width; the bits past 64 of a run of
+        // continuation bytes are cut off by every caller's mask.
+        if let Some(bits) = u64::from(b & 0x7F).checked_shl((i * 7) as u32) {
+            v |= bits;
+        }
         if b & 0x80 == 0 {
             return (v, i + 1);
         }
@@ -715,9 +719,11 @@ fn parse_branch_addr(
         }
     } else if branch_enc == "alternative" {
         addr_bits -= 1; // Top bit of address indicates exc_info.
-        if addrlen >= 2 && addr & (1 << addr_bits) != 0 {
+        // Bit `addr_bits` is bit 6 of the last byte, which a long run of
+        // continuation bytes puts past the 64 of `addr`.
+        if addrlen >= 2 && bytes[addrlen - 1] & 0x40 != 0 {
             have_exc_info = true;
-            addr &= !(1 << addr_bits);
+            addr &= !1u64.checked_shl(addr_bits as u32).unwrap_or(0);
         }
     }
 
@@ -980,5 +986,31 @@ fn data_value(pdata: &Item) -> Result<u8> {
     match items.first() {
         Some(Item::Int(v)) => Ok(*v as u8),
         _ => Err(Error::arg("UART data has no byte value")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A branch address of ten and more bytes, which Python's int takes
+    /// whole: its bits past 64 are dropped by the 32 bit mask, and the
+    /// exception flag of the alternative encoding is still bit 6 of the
+    /// last byte. Found by `decoder_any`, where both shifts overflowed.
+    #[test]
+    fn a_branch_address_past_64_bits() {
+        let mut bytes = vec![0xFF; 11];
+        bytes.push(0x40);
+        // The flag is set and no exception byte follows: not complete.
+        let got = parse_branch_addr(&bytes, 0, CpuState::Arm, "alternative").unwrap();
+        assert!(got.is_none());
+        // With the byte that ends the exception information.
+        bytes.push(0x00);
+        let got = parse_branch_addr(&bytes, 0, CpuState::Thumb, "alternative").unwrap().unwrap();
+        assert_eq!(got.addr, 0xFFFF_FFFE);
+        assert!(got.exc_info.is_some());
+        let got = parse_branch_addr(&bytes, 0, CpuState::Thumb, "original").unwrap().unwrap();
+        assert_eq!(got.addr, 0xFFFF_FFFE);
+        assert!(got.exc_info.is_none());
     }
 }

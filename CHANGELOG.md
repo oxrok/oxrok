@@ -15,6 +15,9 @@ release may change the library API.
 - `-P uart,midi` ends with an error on a word over 0xff taken as the
   status byte (a UART of 9 data bits), where libsigrokdecode raises
   RecursionError; the decoder thread recursed without end, a hang.
+- `-P arm_etmv3` takes a branch address of ten and more bytes as
+  libsigrokdecode does, keeping the low bits; the shifts overflowed, a
+  panic with overflow checks.
 
 ## [0.3.0-alpha.8] - 2026-12-05
 
