@@ -29,6 +29,14 @@ the multimeters, the Pico and the Rigol scopes.
 - Transport code that other drivers share goes under `src/usb`
   (`Transport`, record and replay), `src/ftdi` or a new module (the
   EZ-USB firmware upload comes with fx2lafw).
+- Every `log::` call of the driver names its target:
+  `log::warn!(target: LOG_TARGET, ...)`, with `const LOG_TARGET: &str`
+  in the driver's `mod.rs` set to the driver id (to the module's name
+  where it serves several ids, as `serial-dmm` does) and imported with
+  `use super::LOG_TARGET` in the other files. The target is what
+  oxrok prints before the message and what the goldens pin, so moving
+  code between modules leaves them alone; the default target, the Rust
+  module path, would not.
 - Protocol notes go in the module documentation; usage, firmware,
   permissions and what has been verified on hardware go in
   `docs/DEVICES.md`.
