@@ -130,7 +130,8 @@ class ChangesTest(unittest.TestCase):
                      "tools/oracle-build.sh", ".packit.yaml",
                      "packaging/fedora/oxrok.spec", "packaging/fedora/oxrok.rpmlintrc",
                      "contrib/60-oxrok.rules", "tools/udev-diff.py", ".github/dependabot.yml",
-                     "tools/site-data")
+                     "tools/site-data", "website/Makefile", "website/static/ui/capture.png",
+                     ".github/workflows/website.yml")
         self.assertSelects(s, [])
         self.assertFalse(s.all_models)
 

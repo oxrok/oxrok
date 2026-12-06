@@ -1,0 +1,14 @@
+{{ define "main" }}
+  {{ $docs := .Parent.RegularPages }}
+  <div class="docgrid">
+    <nav class="side">
+      {{ range $docs }}
+      <a href="{{ .RelPermalink }}" class="{{ if eq .RelPermalink $.RelPermalink }}here{{ end }}">{{ .Title }}</a>
+      {{ end }}
+    </nav>
+    <div>
+      <h1>{{ .Title }}</h1>
+      {{ .Content }}
+    </div>
+  </div>
+{{ end }}

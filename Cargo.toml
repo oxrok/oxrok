@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage = "https://oxrok.dev"
+documentation = "https://docs.rs/oxrok"
 authors.workspace = true
 keywords = ["sigrok", "logic-analyzer", "oscilloscope", "multimeter"]
 categories = ["hardware-support", "command-line-utilities"]

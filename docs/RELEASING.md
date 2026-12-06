@@ -18,8 +18,8 @@ attach the UI's packages and publish the crates.
 3. The draft read and published ([4](#4-publish-the-draft)). `Package`
    attaches the UI's packages (about 25 minutes) and `crates.io`
    publishes both crates (a few minutes).
-4. The rest ([6](#6-after-the-release)): the website, the issues the
-   release closes.
+4. The rest ([6](#6-after-the-release)): the website's UI notes, the
+   issues the release closes.
 
 No release is public before it has every archive: the draft is filled in
 one step, after the source tarball has built with no network and every
@@ -137,13 +137,17 @@ Trusted publishing is set up once per crate, in its crates.io settings
 
 ## 6. After the release
 
-- **The website.** oxrok.dev builds against the newest `v*` tag, and
-  its checks fail once that tag's UI notes are missing from the site.
-  Update it as soon as the release is published: a pull request on
-  oxrok/oxrok-website as its `AGENTS.md` says ("Version references"
-  and "Changelog"): the versions in `install.md` and `start.md` in every
-  language, `make ui`, and the release's UI notes at the top of
-  `assets/changelog/ui.md`.
+- **The website.** oxrok.dev (`website/`) describes the newest `v*`
+  tag: publishing the release starts the `Website` workflow on main,
+  which builds the site with the tag's data (drivers, decoders,
+  screenshots, changelog, the version on every page) and deploys it.
+  Its checks fail until the site has the release's UI notes, so the
+  previous site stays up until then. As soon as the release is
+  published, a pull request named `website: oxrok <version>`, as
+  `website/AGENTS.md` says ("On an oxrok release"): the release's UI
+  notes at the top of `website/assets/changelog/ui.md`, `make -C
+  website ui` for the committed screenshots, and any prose the release
+  makes false. Its merge deploys the site.
 - **COPR.** Nothing to do: Packit builds every commit on `main` into
   `mangelajo/oxrok`, the release commit included.
 - **Issues.** Comment on the issues the release fixes or ships, with the

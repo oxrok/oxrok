@@ -1,0 +1,226 @@
+# oxrok.dev: the site in website/, built with Hugo and deployed to GitHub
+# Pages.
+#
+# The site describes the latest oxrok release, not main: the driver table
+# should say what is installable. So the site's own sources (website/) are
+# main's, but what it says about oxrok (data/drivers.json from
+# tools/site-data, data/decoders.json, the UI screenshots and data/ui.json,
+# the imported docs, the changelog, the version) comes from the newest v*
+# tag, checked out beside them as a git worktree.
+#
+# When it runs:
+# - a pull request that changes website/ or this file: build and check,
+#   nothing is published;
+# - a push to main that changes them: build and deploy;
+# - a published release: starts this workflow on main (workflow_dispatch),
+#   so the site moves to the new tag from main's sources and main's copy
+#   of this file, and the deploy runs from main, which the github-pages
+#   environment allows (a release event's ref is the tag);
+# - daily, and by hand (Actions, Website, Run workflow).
+#
+# docs/drivers.toml, tools/site-data, CHANGELOG.md and ui/docs/screenshots/
+# are read from the tag, so a change to them reaches the site with the
+# next release, not when it is merged: they are not triggers here.
+#
+# The deploy job runs only when the repository variable WEBSITE_DEPLOY is
+# `true` (Settings, Secrets and variables, Actions, Variables): set it once
+# Pages is enabled for this repository with the source "GitHub Actions".
+# Until then every run builds and checks only.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - website/**
+      - .github/workflows/website.yml
+  pull_request:
+    paths:
+      - website/**
+      - .github/workflows/website.yml
+  release:
+    types: [published]
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Deploys serialize with each other and are never cancelled. A pull
+  # request gets its own group, so its build neither waits behind a deploy
+  # nor delays one, and pushing again supersedes that PR's last build. The
+  # release event only starts a run on main, in a group of its own.
+  group: >-
+    website-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number)
+    || github.event_name == 'release' && format('release-{0}', github.run_id)
+    || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # A published release: build and deploy from main. GITHUB_TOKEN may start
+  # a workflow_dispatch run (unlike most events it causes).
+  release:
+    name: website on the new release
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh workflow run website.yml -R "$GITHUB_REPOSITORY" --ref "$BRANCH"
+          echo "Released $TAG: started the Website workflow on $BRANCH"
+
+  build:
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # git ls-remote, not the releases API: the releases are pre-releases,
+      # which releases/latest skips.
+      #
+      # sort -V alone misorders a pre-release after its release ("v0.2.0-alpha.1"
+      # > "v0.2.0"), so map the "-" pre-release separator to "~", which sort -V
+      # ranks before the release, then map it back.
+      #
+      # The site's data needs the machinery below in the tag. A release that
+      # predates it can't build the site, and overlaying the machinery from
+      # main would break: drivers.toml on main names ports the release binary
+      # doesn't have. So use the release when it has the machinery, else
+      # main, and say so.
+      - name: Choose the release
+        id: tag
+        run: |
+          set -euo pipefail
+          tag=$(git ls-remote --tags origin 'v*' \
+            | awk '{print $2}' | sed 's|^refs/tags/||' | grep -v '\^{}' \
+            | sed 's/-/~/' | sort -V | tail -n1 | sed 's/~/-/')
+          test -n "$tag"
+          git fetch --no-tags --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+          missing=
+          for f in tools/site-data docs/drivers.toml tools/libsigrok-drivers.txt \
+                   docs/NATIVE_DECODERS.md docs/DECODERS.md CHANGELOG.md ui/docs/screenshots; do
+            git cat-file -e "$tag:$f" 2>/dev/null || missing="$missing $f"
+          done
+          if [ -z "$missing" ]; then
+            ref=$tag
+            echo "Building the site against oxrok $tag"
+          else
+            git fetch --no-tags --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+            ref=origin/main
+            echo "::warning::oxrok $tag lacks$missing; building the site against main"
+          fi
+          git worktree add --detach release "$ref"
+          echo "ref=$ref" >>"$GITHUB_OUTPUT"
+
+      # tools/site-data and tools/decoder-data.py build oxrok in the tag's
+      # tree when its binary is missing, with the toolchain that tree pins.
+      - name: Rust toolchain
+        working-directory: release
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: website
+          workspaces: release -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Hugo and Pagefind, pinned to the versions the site was built and
+      # checked with. Both are downloaded from their GitHub releases with
+      # retries, checked against the published checksums, and cached, so a
+      # build rarely downloads at all (peaceiris/actions-hugo's download
+      # often failed with a 504).
+      #
+      # Pagefind is the extended build: the standard one does not segment
+      # Chinese, so /zh/ search only matched whole whitespace-separated runs.
+      - name: Tool versions
+        id: tools
+        run: |
+          echo "hugo=0.162.1" >>"$GITHUB_OUTPUT"
+          echo "pagefind=1.6.0" >>"$GITHUB_OUTPUT"
+          echo "dir=$RUNNER_TEMP/tools" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: tools-cache
+        with:
+          path: ${{ steps.tools.outputs.dir }}
+          key: tools-hugo-${{ steps.tools.outputs.hugo }}-pagefind-extended-${{ steps.tools.outputs.pagefind }}
+
+      - name: Hugo and Pagefind
+        if: steps.tools-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HUGO: ${{ steps.tools.outputs.hugo }}
+          PAGEFIND: ${{ steps.tools.outputs.pagefind }}
+          DIR: ${{ steps.tools.outputs.dir }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$DIR" && cd "$DIR"
+          # fetch <repo> <tag> <asset>...: gh, retried, then curl.
+          fetch() {
+            repo=$1 tag=$2; shift 2
+            for f in "$@"; do
+              for i in 1 2 3 4 5; do
+                gh release download "$tag" --repo "$repo" --pattern "$f" --clobber && break
+                curl -fsSL --retry 3 --retry-all-errors \
+                  "https://github.com/$repo/releases/download/$tag/$f" -o "$f" && break
+                [ "$i" = 5 ] && { echo "could not download $f"; exit 1; }
+                sleep $((i * 5))
+              done
+            done
+          }
+          h=hugo_extended_${HUGO}_linux-amd64.tar.gz
+          fetch gohugoio/hugo "v$HUGO" "$h" "hugo_${HUGO}_checksums.txt"
+          grep " $h\$" "hugo_${HUGO}_checksums.txt" | sha256sum -c -
+          tar -xzf "$h" hugo
+          p=pagefind_extended-v${PAGEFIND}-x86_64-unknown-linux-musl.tar.gz
+          fetch Pagefind/pagefind "v$PAGEFIND" "$p" "$p.sha256"
+          echo "$(awk '{print $1}' "$p.sha256")  $p" | sha256sum -c -
+          tar -xzf "$p" pagefind_extended
+          rm -f -- *.tar.gz *.txt *.sha256
+
+      - name: Put the tools on PATH
+        env:
+          DIR: ${{ steps.tools.outputs.dir }}
+        run: |
+          chmod +x "$DIR/hugo" "$DIR/pagefind_extended"
+          echo "$DIR" >>"$GITHUB_PATH"
+          "$DIR/hugo" version
+          "$DIR/pagefind_extended" --version
+
+      # make runs ui, data, decoders, pages, docs, hugo, pagefind, and the
+      # checks (tools/check.py): generated data valid, every driver has a
+      # status, no broken links, no page over budget, no libsigrok-bug
+      # mentions, the changelogs cover the releases shown.
+      - run: make -C website OXROK="$GITHUB_WORKSPACE/release" PAGEFIND=pagefind_extended
+
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: website/public
+
+  # Only from main, and only once Pages is set up for this repository
+  # (WEBSITE_DEPLOY, above).
+  deploy:
+    needs: build
+    if: >-
+      github.event_name != 'pull_request'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      && vars.WEBSITE_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

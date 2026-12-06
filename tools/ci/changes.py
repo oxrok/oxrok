@@ -51,6 +51,7 @@ IGNORED_PREFIXES = (
     "hil/",
     # cargo-fuzz targets: the nightly workflow builds and runs them.
     "fuzz/",
+    # oxrok.dev: its own workflow (website.yml), which builds it.
     "website/",
     # The RPM spec and its notes: Packit builds them in Copr, not in CI.
     "packaging/",
@@ -62,6 +63,8 @@ IGNORED_PREFIXES = (
     # cargo deny check advisories, on a schedule: no job of ci.yml.
     ".github/workflows/advisories.yml",
     ".github/workflows/nightly.yml",
+    # Builds and deploys website/: no job of ci.yml.
+    ".github/workflows/website.yml",
     ".github/ISSUE_TEMPLATE/",
     # udev rules: tests/udev_rules.rs reads them, in the test job.
     "contrib/",
