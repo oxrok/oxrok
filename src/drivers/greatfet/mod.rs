@@ -59,6 +59,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "greatfet";
+
 /// The board's id.
 pub const ID: UsbId = UsbId { vendor: 0x1d50, product: 0x60e6 };
 const SAMPLES_INTERFACE: u8 = 1;
@@ -155,7 +158,10 @@ impl Driver for GreatfetDriver {
         let (conn, want_serial) = match conn.as_deref() {
             Some(c) => match c.strip_prefix("sn=") {
                 Some(s) => {
-                    log::info!("Searching default 1d50.60e6 and serial number {s}.");
+                    log::info!(
+                        target: LOG_TARGET,
+                        "Searching default 1d50.60e6 and serial number {s}."
+                    );
                     (None, Some(s.to_owned()))
                 }
                 None => (Some(c), None),
@@ -167,7 +173,7 @@ impl Driver for GreatfetDriver {
             Some(c) => match split_conn(c) {
                 Ok(c) => crate::usb::list_devices()?.into_iter().filter(|d| c.matches(d)).collect(),
                 Err(msg) => {
-                    log::error!("{msg}");
+                    log::error!(target: LOG_TARGET, "{msg}");
                     return Ok(Vec::new());
                 }
             },
@@ -184,12 +190,12 @@ impl Driver for GreatfetDriver {
             }
             let mut link = Link::new(t);
             let Ok(serial) = link.read_serial().inspect_err(|_| {
-                log::error!("Cannot get serial number.");
+                log::error!(target: LOG_TARGET, "Cannot get serial number.");
             }) else {
                 continue;
             };
             let Ok(version) = link.read_version().inspect_err(|_| {
-                log::error!("Cannot get firmware version.");
+                log::error!(target: LOG_TARGET, "Cannot get firmware version.");
             }) else {
                 continue;
             };
@@ -209,7 +215,11 @@ fn usb_serial_has(t: &mut dyn Transport, want: &str) -> bool {
     let Ok(text) = crate::usb::read_string_ascii(t, index) else { return false };
     let text: String = text.chars().take(63).collect();
     let found = text.contains(want);
-    log::debug!("got serno {text}, checking {want}, match {}", i32::from(found));
+    log::debug!(
+        target: LOG_TARGET,
+        "got serno {text}, checking {want}, match {}",
+        i32::from(found)
+    );
     found
 }
 
@@ -316,18 +326,26 @@ impl GreatfetDevice {
         let configured = link.configure(plan, self.wire_rate()?)?;
         let rate = configured.rate;
         if u64::from(rate) != self.samplerate {
-            log::info!("Configuration feedback, want rate {}, got rate {rate}", self.samplerate);
+            log::info!(
+                target: LOG_TARGET,
+                "Configuration feedback, want rate {}, got rate {rate}",
+                self.samplerate
+            );
             self.samplerate = u64::from(rate);
         }
-        log::info!("Capture configuration: {} channels.", plan.capture_channels);
+        log::info!(
+            target: LOG_TARGET,
+            "Capture configuration: {} channels.",
+            plan.capture_channels
+        );
         let bandwidth = plan.bandwidth(rate);
-        log::info!("Resulting USB bandwidth: {bandwidth} bps.");
+        log::info!(target: LOG_TARGET, "Resulting USB bandwidth: {bandwidth} bps.");
         if bandwidth > BANDWIDTH_THRESHOLD {
-            log::error!("Configuration exceeds bandwidth limit. Aborting.");
+            log::error!(target: LOG_TARGET, "Configuration exceeds bandwidth limit. Aborting.");
             return Err(Error::device(START_REFUSED));
         }
         if let Some(warning) = rate_warning(rate) {
-            log::warn!("Sample rate {rate}: {warning}");
+            log::warn!(target: LOG_TARGET, "Sample rate {rate}: {warning}");
         }
         let claim = link.transport().claim_interface(SAMPLES_INTERFACE);
         link.start()?;
@@ -335,7 +353,7 @@ impl GreatfetDevice {
         // backends differ in when a stream on an unclaimed interface says
         // so (the libusb one at its first transfer), so it stops here.
         if let Err(e) = claim {
-            log::debug!("Cannot claim the samples interface: {e}.");
+            log::debug!(target: LOG_TARGET, "Cannot claim the samples interface: {e}.");
             stop_unless_gone(link, &e);
             return Err(e);
         }
@@ -349,9 +367,13 @@ impl GreatfetDevice {
                 // first (protocol.c:877) and errs the second (protocol.c:1065);
                 // both say so here, so that the user hears either way.
                 if matches!(e, Error::Disconnected) {
-                    log::error!("Device gone during USB transfer. Aborting.");
+                    log::error!(target: LOG_TARGET, "Device gone during USB transfer. Aborting.");
                 } else {
-                    log::debug!("submit bulk xfer failed: {}", libusb_error_name(e));
+                    log::debug!(
+                        target: LOG_TARGET,
+                        "submit bulk xfer failed: {}",
+                        libusb_error_name(e)
+                    );
                 }
                 // The start went through: the board is sampling.
                 stop_unless_gone(link, e);
@@ -515,6 +537,7 @@ impl Device for GreatfetDevice {
         let plan = protocol::plan(self.channel_mask())
             .ok_or_else(|| Error::arg("no channel is enabled"))?;
         log::debug!(
+            target: LOG_TARGET,
             "unit {}, dense {} -> shift {}, points {}",
             plan.wire_unit,
             i32::from(plan.channel_shift != 0),
@@ -522,7 +545,7 @@ impl Device for GreatfetDevice {
             plan.points_per_byte
         );
         if plan.multi_bank {
-            log::warn!("Multi-bank capture, check firmware support!");
+            log::warn!(target: LOG_TARGET, "Multi-bank capture, check firmware support!");
         }
         let link = self.link.lock().expect("link lock").take();
         let Some(mut link) = link else {
@@ -617,15 +640,18 @@ fn run(
             }
             Err(Error::Timeout) => {}
             Err(Error::Disconnected) => {
-                log::error!("Device gone during USB transfer. Aborting.");
+                log::error!(target: LOG_TARGET, "Device gone during USB transfer. Aborting.");
                 break Err(Error::Disconnected);
             }
             Err(e) => {
                 let name = libusb_error_name(&e);
                 if name == "LIBUSB_ERROR_PIPE" {
-                    log::error!("Device firmware is stalled on USB transfer. Aborting.");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Device firmware is stalled on USB transfer. Aborting."
+                    );
                 } else {
-                    log::error!("USB transfer failed ({name}). Aborting.");
+                    log::error!(target: LOG_TARGET, "USB transfer failed ({name}). Aborting.");
                 }
                 break Err(e);
             }

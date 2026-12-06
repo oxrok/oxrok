@@ -1,1 +1,1 @@
-oxrok: err: oxrok::drivers::logicport: Acquisition failed: timeout.
+oxrok: err: intronix-logicport: Acquisition failed: timeout.

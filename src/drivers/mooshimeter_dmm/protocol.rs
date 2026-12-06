@@ -37,6 +37,7 @@
 //!   can't be framed. C drops the one byte and reads on, so what follows is
 //!   framed wherever a byte happens to fall.
 
+use super::LOG_TARGET;
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -387,7 +388,7 @@ impl Tree {
         };
         match value {
             Some(v) => self.nodes[node].value = v,
-            None => log::error!("Update for dataless node."),
+            None => log::error!(target: LOG_TARGET, "Update for dataless node."),
         }
         self.nodes[node].updates += 1;
         Ok(Some((node, used)))
@@ -402,7 +403,7 @@ impl Tree {
         let mut out = vec![0x80 | id];
         match n.kind {
             Kind::Plain | Kind::Link => {
-                log::error!("Set attempted for dataless node.");
+                log::error!(target: LOG_TARGET, "Set attempted for dataless node.");
                 return None;
             }
             Kind::Chooser | Kind::U8 | Kind::S8 => out.push(value as u8),
@@ -469,10 +470,10 @@ impl Rx {
             return Ok(());
         }
         if ahead >= 0x80 {
-            log::debug!("Notification {seq} again, or late; dropped.");
+            log::debug!(target: LOG_TARGET, "Notification {seq} again, or late; dropped.");
             return Ok(());
         }
-        log::debug!("Notification {seq} ahead of {next}; held.");
+        log::debug!(target: LOG_TARGET, "Notification {seq} ahead of {next}; held.");
         self.held.insert(seq, data.to_vec());
         if self.held.len() > HELD_MAX {
             return Err(Lost { seq: next });

@@ -68,7 +68,7 @@ emu_cases() {
     A="s/'[0-9]+\\.[0-9]+'/'BUS.ADDR'/"
     # The two tools prefix their log lines differently ("sr: DRIVER: "
     # and "oxrok: LEVEL: MODULE: "): the messages are compared without.
-    N='s/^sr: [a-z0-9-]+: //; s/^oxrok: [a-z]+: [a-z0-9_:]+: //'
+    N='s/^sr: [a-z0-9-]+: //; s/^oxrok: [a-z]+: [a-z0-9_:-]+: //'
     # A refused option: the tool's line, without what oxrok adds.
     F='/Failed to set device option/!d; s/(invalid argument).*$/\1./'
 
@@ -130,7 +130,7 @@ emu_cases() {
     # Two letters on a channel are two stages: libsigrok writes both to
     # stage 0 (rising and falling together, which the FPGA reads as
     # rising); oxrok refuses more than the one stage it can keep.
-    emu_case "plus trigger two stages" --oracle-differs "protocol.c:386-421 writes the matches of every stage to stage 0, so A then B becomes A and B" --expect-fail --stderr --filter '/Failed to open device/d; s/^oxrok: [a-z]+: [a-z0-9_:]+: //' -- -d $D -C $C4 -c samplerate=1M --samples 100 -t 0=rf -O hex
+    emu_case "plus trigger two stages" --oracle-differs "protocol.c:386-421 writes the matches of every stage to stage 0, so A then B becomes A and B" --expect-fail --stderr --filter '/Failed to open device/d; s/^oxrok: [a-z]+: [a-z0-9_:-]+: //' -- -d $D -C $C4 -c samplerate=1M --samples 100 -t 0=rf -O hex
     # Stream mode: transfers sized for 10 ms at the rate, the trigger
     # position bounded by 10 % of the memory.
     emu_case "plus continuous" -- -d $D -C 0 -c samplerate=10k:continuous=on --samples 10000 -O hex

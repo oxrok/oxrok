@@ -21,6 +21,7 @@
 //! range table, and values with a unit text, which give the quantity, the unit
 //! and a scale. See `docs/DEVICES.md` for what is known of the meter.
 
+use super::LOG_TARGET;
 use crate::core::{Mq, MqFlags, Unit};
 
 /// The line, `9600/8n1`.
@@ -535,11 +536,13 @@ impl Comp {
         let verdict = if self.fail { "FAIL" } else { "PASS" };
         match self.low {
             Some(low) => log::debug!(
+                target: LOG_TARGET,
                 "Unprocessed COMP result: mode {mode}, {verdict}, digits {}, low {low:.6}, high {:.6}",
                 self.digits,
                 self.high
             ),
             None => log::debug!(
+                target: LOG_TARGET,
                 "Unprocessed COMP result: mode {mode}, {verdict}, digits {}, limit {:.6}",
                 self.digits,
                 self.high
@@ -652,7 +655,7 @@ fn read_measurement(head: &mut Head, r: &mut Reader<'_>, out: &mut Measurement) 
             out.items.push(r.value(CH_AUX3, MqFlags::MIN, false)?);
         }
         other => {
-            log::debug!("Unhandled measurement type ({other}).");
+            log::debug!(target: LOG_TARGET, "Unhandled measurement type ({other}).");
             return None;
         }
     }
@@ -773,7 +776,7 @@ pub fn parse_frame(frame: &[u8], head: &mut Head) -> Packet {
     }
     let payload = &body[2..];
     let Some((kind, rest)) = payload.split_first() else {
-        log::error!("Insufficient payload data, need packet type.");
+        log::error!(target: LOG_TARGET, "Insufficient payload data, need packet type.");
         return Packet::Bad;
     };
     match *kind {

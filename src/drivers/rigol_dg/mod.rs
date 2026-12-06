@@ -87,6 +87,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "rigol-dg";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::SignalGenerator];
 /// `dg1000z_devopts`.
@@ -123,13 +126,18 @@ fn probe(mut scpi: Scpi) -> Option<RigolDgDevice> {
     let id = match scpi.hw_id() {
         Ok(id) => id,
         Err(e) => {
-            log::debug!("*IDN?: {e}.");
+            log::debug!(target: LOG_TARGET, "*IDN?: {e}.");
             let _ = scpi.close();
             return None;
         }
     };
     let Some(spec) = protocol::find_model(&id) else {
-        log::debug!("Device {} {} is not supported by this driver.", id.manufacturer, id.model);
+        log::debug!(
+            target: LOG_TARGET,
+            "Device {} {} is not supported by this driver.",
+            id.manufacturer,
+            id.model
+        );
         let _ = scpi.close();
         return None;
     };
@@ -137,7 +145,7 @@ fn probe(mut scpi: Scpi) -> Option<RigolDgDevice> {
     // In case only a scan was done.
     link.setup_local();
     if let Err(e) = link.scpi.close() {
-        log::debug!("Closing after the scan: {e}.");
+        log::debug!(target: LOG_TARGET, "Closing after the scan: {e}.");
     }
     Some(RigolDgDevice::new(&id, spec, link))
 }
@@ -173,13 +181,13 @@ impl Driver for RigolDgDriver {
         }
         // What fails here is no device, as `sr_scpi_scan_resource` has it.
         if let Some(Err(e)) = conn.as_deref().map(Resource::parse) {
-            log::info!("{e}");
+            log::info!(target: LOG_TARGET, "{e}");
             return Ok(Vec::new());
         }
         let found = match scpi::scan(conn.as_deref(), None, |s| Ok(probe(s))) {
             Ok(found) => found,
             Err(e) => {
-                log::info!("{e}");
+                log::info!(target: LOG_TARGET, "{e}");
                 Vec::new()
             }
         };
@@ -451,7 +459,7 @@ impl<'v> Setting<'v> {
         if let Some(query) = asked {
             match spec.has_counter.then(|| link.limits(query, group)).flatten() {
                 Some(range) => refuse(range)?,
-                None => log::warn!("{}", protocol::limits_unknown(key.id())),
+                None => log::warn!(target: LOG_TARGET, "{}", protocol::limits_unknown(key.id())),
             }
         }
         link.tell(command, group, Some(CmdArg::Float(number)))
@@ -687,6 +695,7 @@ impl Capture {
         }
         if self.spec.counter_conflicts_with_channel_2() {
             log::warn!(
+                target: LOG_TARGET,
                 "A {} can't run channel 2 and the counter together, by libsigrok's notes: \
                  channel 2 is left as it is.",
                 self.spec.model
@@ -710,7 +719,7 @@ impl Capture {
         }
         link.opc();
         if let Err(e) = link.scpi.cmd(self.spec.cmdset, None, &Cmd::CounterSetDisable, &[]) {
-            log::debug!("Counter off: {e}.");
+            log::debug!(target: LOG_TARGET, "Counter off: {e}.");
         }
         drop(link);
         if self.spec.counter_needs_delay() {
@@ -770,7 +779,7 @@ impl Capture {
                 Round::Failed(e) => return Err(e),
             };
             if let Some(say) = say {
-                log::warn!("{say}");
+                log::warn!(target: LOG_TARGET, "{say}");
             }
             match next {
                 Next::GoOn => {}

@@ -67,6 +67,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "lecroy-xstream";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Oscilloscope];
 static DEV_OPTIONS: [OptionDesc; 7] = [
@@ -167,17 +170,17 @@ fn probe(mut scpi: Scpi) -> Option<LecroyDevice> {
     let id = match scpi.hw_id() {
         Ok(id) => id,
         Err(e) => {
-            log::info!("Couldn't get IDN response: {e}");
+            log::info!(target: LOG_TARGET, "Couldn't get IDN response: {e}");
             let _ = scpi.close();
             return None;
         }
     };
     if id.manufacturer != "LECROY" {
-        log::info!("{} is no LeCroy.", id.manufacturer);
+        log::info!(target: LOG_TARGET, "{} is no LeCroy.", id.manufacturer);
         let _ = scpi.close();
         return None;
     }
-    log::debug!("Unknown LeCroy device, using default config.");
+    log::debug!(target: LOG_TARGET, "Unknown LeCroy device, using default config.");
     // What fails here shows at the next question, as C doesn't look either.
     let _ = scpi.send("COMM_HEADER OFF");
     let _ = scpi.send("COMM_FORMAT DEF9,WORD,BIN");
@@ -186,7 +189,7 @@ fn probe(mut scpi: Scpi) -> Option<LecroyDevice> {
         match scpi.get_bool(&format!("C{}:TRACE?", i + 1)) {
             Ok(value) => *on = value,
             Err(e) => {
-                log::info!("No answer about channel {}: {e}", i + 1);
+                log::info!(target: LOG_TARGET, "No answer about channel {}: {e}", i + 1);
                 let _ = scpi.close();
                 return None;
             }
@@ -243,7 +246,7 @@ fn index_of(list: &[&str], answer: &str) -> Option<usize> {
 
 /// `lecroy_xstream_state_get`, with C's order of questions.
 fn read_settings(scpi: &mut Scpi) -> Result<Settings> {
-    log::info!("Fetching scope state");
+    log::info!(target: LOG_TARGET, "Fetching scope state");
     let bad = |what: &str, answer: &str| Error::device(format!("{what}: '{answer}'"));
     let mut settings = Settings {
         trace: [false; CHANNELS],
@@ -260,7 +263,10 @@ fn read_settings(scpi: &mut Scpi) -> Result<Settings> {
         settings.trace[i] = scpi.get_bool(&format!("C{c}:TRACE?"))?;
         let answer = scpi.get_string(&format!("C{c}:VDIV?"))?;
         let Some(vdiv) = protocol::table_index(&VDIVS, &answer) else {
-            log::error!("Could not determine array index for vertical div scale.");
+            log::error!(
+                target: LOG_TARGET,
+                "Could not determine array index for vertical div scale."
+            );
             return Err(bad("A vertical scale off the table", &answer));
         };
         settings.vdiv[i] = vdiv;
@@ -271,7 +277,7 @@ fn read_settings(scpi: &mut Scpi) -> Result<Settings> {
     }
     let answer = scpi.get_string("TIME_DIV?")?;
     let Some(timebase) = protocol::table_index(&TIMEBASES, &answer) else {
-        log::error!("Could not determine array index for timbase scale.");
+        log::error!(target: LOG_TARGET, "Could not determine array index for timbase scale.");
         return Err(bad("A timebase off the table", &answer));
     };
     settings.timebase = timebase;
@@ -286,7 +292,7 @@ fn read_settings(scpi: &mut Scpi) -> Result<Settings> {
     settings.slope =
         index_of(&SLOPES, &answer).ok_or_else(|| bad("An unknown trigger slope", &answer))?;
     settings.triggerpos = scpi.get_f32("TRIG_DELAY?")?;
-    log::info!("Fetching finished.");
+    log::info!(target: LOG_TARGET, "Fetching finished.");
     Ok(settings)
 }
 
@@ -337,7 +343,7 @@ impl LecroyDevice {
     /// A warning, which a test can read back.
     #[cfg_attr(not(test), expect(clippy::unused_self, reason = "the tests read it back"))]
     fn warn(&self, text: &str) {
-        log::warn!("{text}");
+        log::warn!(target: LOG_TARGET, "{text}");
         #[cfg(test)]
         self.said.lock().expect("said lock").push(text.to_owned());
     }
@@ -615,7 +621,7 @@ impl Device for LecroyDevice {
             Ok(())
         });
         if let Err(e) = set {
-            log::error!("Failed to setup channel configuration!");
+            log::error!(target: LOG_TARGET, "Failed to setup channel configuration!");
             return Err(e);
         }
         for (i, on) in wanted.iter().enumerate() {
@@ -654,7 +660,7 @@ impl Device for LecroyDevice {
                     scpi.forget_question();
                 }
                 if let Err(e) = &outcome {
-                    log::error!("Acquisition failed: {e}");
+                    log::error!(target: LOG_TARGET, "Acquisition failed: {e}");
                 }
                 sink.end_while(outcome, || !stopped.load(Ordering::SeqCst));
                 scpi.read_timeout = READ_TIMEOUT;
@@ -767,7 +773,7 @@ impl Capture {
                 self.sample_rate.store(0, Ordering::SeqCst);
                 match silence.no_samples(Instant::now()) {
                     Verdict::Wait => {}
-                    Verdict::Say(text) => log::warn!("{text}"),
+                    Verdict::Say(text) => log::warn!(target: LOG_TARGET, "{text}"),
                     Verdict::Fail(text) => return Err(Error::device(text)),
                 }
                 scpi.send(&format!("ARM;WAIT;*OPC;{}", request(channel)))?;
@@ -828,7 +834,10 @@ impl Capture {
             self.sample_rate.store(rate as u64, Ordering::SeqCst);
         } else {
             // C's cast is undefined here; the next frame asks again, as for a rate of 0.
-            log::warn!("The scope's timebase of {time_div} s gives no sample rate.");
+            log::warn!(
+                target: LOG_TARGET,
+                "The scope's timebase of {time_div} s gives no sample rate."
+            );
         }
         Ok(())
     }
@@ -863,7 +872,7 @@ fn read_block_inner(scpi: &mut Scpi, silence: &mut Silence, stop: &AtomicBool) -
             // fails a header that came wrong: C retries both. A gone device is
             // `Disconnected`, an I/O error or a closed socket, and ends it.
             Err(Error::Device(why)) if !framer.begun() => {
-                log::debug!("No answer to the read: {why}");
+                log::debug!(target: LOG_TARGET, "No answer to the read: {why}");
                 Ok(0)
             }
             Err(e) => Err(e),
@@ -879,7 +888,7 @@ fn read_block_inner(scpi: &mut Scpi, silence: &mut Silence, stop: &AtomicBool) -
             Err(e) => {
                 return Err(match framer.progress() {
                     Some((has, of)) => {
-                        log::error!("Read {has} of {of} bytes of a block: {e}");
+                        log::error!(target: LOG_TARGET, "Read {has} of {of} bytes of a block: {e}");
                         Error::device(format!("The scope's block came short, {has} of {of} bytes."))
                     }
                     None => e,
@@ -889,7 +898,7 @@ fn read_block_inner(scpi: &mut Scpi, silence: &mut Silence, stop: &AtomicBool) -
         if n == 0 {
             match silence.nothing(now) {
                 Verdict::Wait => {}
-                Verdict::Say(text) => log::warn!("{text}"),
+                Verdict::Say(text) => log::warn!(target: LOG_TARGET, "{text}"),
                 Verdict::Fail(text) => return Err(Error::device(text)),
             }
             continue;
@@ -898,7 +907,7 @@ fn read_block_inner(scpi: &mut Scpi, silence: &mut Silence, stop: &AtomicBool) -
         if (framer.begun() || framing != Framing::More)
             && let Some(text) = silence.heard(Instant::now())
         {
-            log::warn!("{text}");
+            log::warn!(target: LOG_TARGET, "{text}");
         }
         if let Framing::Whole(block) = framing {
             // The line end may lie just past a read's edge, and a text answer would
@@ -914,7 +923,7 @@ fn read_block_inner(scpi: &mut Scpi, silence: &mut Silence, stop: &AtomicBool) -
 /// Sends `*OPC?` and reads until an answer says `1`, dropping what came before it:
 /// blocks by their length and text by its lines. `Ok(false)` when `go_on` says no first.
 fn drain_to_opc(scpi: &mut Scpi, go_on: impl Fn() -> bool) -> Result<bool> {
-    log::info!("Reading away the answer of an acquisition a stop left armed.");
+    log::info!(target: LOG_TARGET, "Reading away the answer of an acquisition a stop left armed.");
     scpi.send("*OPC?")?;
     let saved = scpi.read_timeout;
     scpi.read_timeout = LOOK;

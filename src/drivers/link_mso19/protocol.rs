@@ -33,6 +33,7 @@
 //! The arithmetic is C's on x86-64, as it decides what goes on the wire: a double
 //! that does not fit an `int` is `INT_MIN` ([`c_int`]) and an `int` wraps.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::serial::{self, Port};
 use std::time::Duration;
@@ -201,18 +202,18 @@ pub fn status_ready(value: u8) -> bool {
 /// `timeout`. C's 10 ms fails on a loaded host where nothing is wrong, so the
 /// caller has a longer one, which costs only a device that does not answer.
 pub fn read_status(port: &mut dyn Port, timeout: Duration) -> Result<u8> {
-    log::debug!("Requesting status.");
+    log::debug!(target: LOG_TARGET, "Requesting status.");
     send(port, &read_status_request())?;
     let mut byte = [0u8];
     if serial::read_blocking(port, &mut byte, timeout)? != 1 {
-        log::error!("Reading status failed");
+        log::error!(target: LOG_TARGET, "Reading status failed");
         return Err(Error::device("Reading status failed"));
     }
     if !status_valid(byte[0]) {
-        log::error!("Invalid status byte {:02x}", byte[0]);
+        log::error!(target: LOG_TARGET, "Invalid status byte {:02x}", byte[0]);
         return Err(Error::device(format!("Invalid status byte {:02x}", byte[0])));
     }
-    log::debug!("Status is: {:#x}.", byte[0]);
+    log::debug!(target: LOG_TARGET, "Status is: {:#x}.", byte[0]);
     Ok(byte[0])
 }
 
@@ -385,7 +386,11 @@ impl Settings {
             level
         };
         if level != self.trigger_adjusted {
-            log::info!("Adjusted dso trigger level to {:.6}", self.trigger_adjusted);
+            log::info!(
+                target: LOG_TARGET,
+                "Adjusted dso trigger level to {:.6}",
+                self.trigger_adjusted
+            );
         }
     }
 
@@ -401,14 +406,17 @@ impl Settings {
             if pos < samples + 10 {
                 // The vendor's program does not allow these, but C's comment
                 // has them sometimes working.
-                log::warn!("Trigger holdoff > -1.011 may be unstable {position:.6}");
+                log::warn!(
+                    target: LOG_TARGET,
+                    "Trigger holdoff > -1.011 may be unstable {position:.6}"
+                );
             }
         } else if pos >= samples {
             pos = samples - 1;
         } else if pos < 10 {
             // C's comment: the vendor's program never goes under 10, and it
             // sometimes fails to trigger there.
-            log::warn!("Trigger position < .01 may be unstable {position:.6}");
+            log::warn!(target: LOG_TARGET, "Trigger position < .01 may be unstable {position:.6}");
         }
         self.trig_pos =
             pos.to_le_bytes()[0..2].try_into().map(u16::from_le_bytes).expect("two bytes")
@@ -436,7 +444,7 @@ impl Settings {
         let product = (i32::from(dac_offset) - value).wrapping_mul(i32::from(self.probe_factor));
         self.offset_adjusted = f64::from(product) * self.calibration.offset_vbit;
         if limited != scaled {
-            log::info!("Adjusted dso offset to {:.6}", self.offset_adjusted);
+            log::info!(target: LOG_TARGET, "Adjusted dso offset to {:.6}", self.offset_adjusted);
         }
         self.set_trigger_level(self.trigger_level);
     }

@@ -68,6 +68,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "uni-t-dmm";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 /// `serialcomm` serves the HID route; the C's list has `conn` alone.
 const ACCEPTED_SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
@@ -172,9 +175,9 @@ impl Driver for UniTDmmDriver {
         let conn = match route(conn, cable_on_hid) {
             Route::Hid => return SerialDmmDriver(self.0).scan(options),
             Route::Invalid(msg) => {
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 if let Some(hint) = serial_hint(self.0.id) {
-                    log::warn!("{hint}");
+                    log::warn!(target: LOG_TARGET, "{hint}");
                 }
                 return Ok(Vec::new());
             }
@@ -183,7 +186,10 @@ impl Driver for UniTDmmDriver {
         // Only the HID route has a line to set: sr_driver_scan refuses any
         // option the driver does not list (hwdriver.c check_options).
         if options.iter().any(|(k, _)| matches!(k, Key::Serialcomm)) {
-            log::error!("serialcomm does not apply to raw USB: conn=hid/ch9325 takes it.");
+            log::error!(
+                target: LOG_TARGET,
+                "serialcomm does not apply to raw USB: conn=hid/ch9325 takes it."
+            );
             return Ok(Vec::new());
         }
         let mut devices: Vec<Box<dyn Device>> = Vec::new();
@@ -376,7 +382,7 @@ impl Device for UniTDmmDevice {
             && link.claimed
             && let Err(e) = link.transport.release_interface(INTERFACE)
         {
-            log::debug!("Failed to release interface {INTERFACE}: {e}.");
+            log::debug!(target: LOG_TARGET, "Failed to release interface {INTERFACE}: {e}.");
         }
         Ok(())
     }
@@ -431,24 +437,35 @@ impl Acquisition {
     /// `hid_chip_init`, with its messages.
     fn chip_init(&self, link: &mut Link) -> Result<()> {
         if let Err(e) = link.transport.detach_kernel_driver(INTERFACE) {
-            log::error!("Failed to detach kernel driver: {}.", libusb_error_name(&e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to detach kernel driver: {}.",
+                libusb_error_name(&e)
+            );
             return Err(e);
         }
         if let Err(e) = link.transport.claim_interface(INTERFACE) {
-            log::error!("Failed to claim interface {INTERFACE}: {}.", libusb_error_name(&e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to claim interface {INTERFACE}: {}.",
+                libusb_error_name(&e)
+            );
             if !cfg!(target_os = "linux") {
-                log::error!("The system may hold on to a HID cable: try conn=hid/ch9325.");
+                log::error!(
+                    target: LOG_TARGET,
+                    "The system may hold on to a HID cable: try conn=hid/ch9325."
+                );
             }
             return Err(e);
         }
         link.claimed = true;
         let report = line_report(self.params.baud as u16);
-        log::debug!("Sending initial HID feature report.");
+        log::debug!(target: LOG_TARGET, "Sending initial HID feature report.");
         // Class, interface; bRequest 9 is SET_REPORT, wValue the feature
         // report 0, wIndex interface 0.
         let set_report = ControlRequest { request_type: 0x21, request: 9, value: 0x300, index: 0 };
         if let Err(e) = link.transport.control_out(set_report, &report, USB_TIMEOUT) {
-            log::error!("HID feature report error: {}.", libusb_error_name(&e));
+            log::error!(target: LOG_TARGET, "HID feature report error: {}.", libusb_error_name(&e));
             return Err(e);
         }
         Ok(())
@@ -458,7 +475,11 @@ impl Acquisition {
     fn poll(&self, link: &mut Link, sink: &PacketSink, samples: &mut u64) -> Result<bool> {
         let got = link.transport.interrupt_in(ENDPOINT_IN, CHUNK_SIZE, USB_TIMEOUT)?;
         let Ok(report) = <[u8; CHUNK_SIZE]>::try_from(got.as_slice()) else {
-            log::error!("Short packet: received {}/{CHUNK_SIZE} bytes.", got.len());
+            log::error!(
+                target: LOG_TARGET,
+                "Short packet: received {}/{CHUNK_SIZE} bytes.",
+                got.len()
+            );
             return Err(Error::device("short report"));
         };
         if report[0] == 0xf0 {
@@ -469,10 +490,10 @@ impl Acquisition {
         let p = &self.model.protocol;
         let mut open = true;
         take_packets(&mut link.buf, p.packet_size, p.valid, |packet| {
-            log::debug!("DMM packet: {packet:02x?}");
+            log::debug!(target: LOG_TARGET, "DMM packet: {packet:02x?}");
             let readings = (p.parse)(packet);
             if readings.is_empty() {
-                log::debug!("Invalid DMM packet, ignoring.");
+                log::debug!(target: LOG_TARGET, "Invalid DMM packet, ignoring.");
             }
             for r in readings {
                 open &= sink.send(Packet::Analog(AnalogData {
@@ -503,7 +524,7 @@ impl Acquisition {
             }
             if !link.ready {
                 if let Err(e) = self.chip_init(link) {
-                    log::error!("HID chip init failed: -1.");
+                    log::error!(target: LOG_TARGET, "HID chip init failed: -1.");
                     return Err(e);
                 }
                 link.ready = true;
@@ -515,7 +536,11 @@ impl Acquisition {
                 Err(_) if stop.load(Ordering::SeqCst) => return Ok(()),
                 Err(Error::Device(m)) if m == "short report" => return Err(Error::Device(m)),
                 Err(e) => {
-                    log::error!("USB receive error: {}.", libusb_error_name(&e));
+                    log::error!(
+                        target: LOG_TARGET,
+                        "USB receive error: {}.",
+                        libusb_error_name(&e)
+                    );
                     return Err(e);
                 }
             }

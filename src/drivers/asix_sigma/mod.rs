@@ -59,6 +59,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "asix-sigma";
+
 /// ASIX's vendor id.
 pub const VENDOR: u16 = 0xa600;
 /// The SIGMA and SIGMA2.
@@ -170,11 +173,11 @@ fn identify(t: &mut dyn Transport) -> std::result::Result<(String, Model), Strin
     };
     match Model::from_serno(serno) {
         Some(Model::Omega) => {
-            log::info!("Found OMEGA, serno {text}.");
+            log::info!(target: LOG_TARGET, "Found OMEGA, serno {text}.");
             Err("OMEGA support is not implemented yet.".into())
         }
         Some(m) => {
-            log::info!("Found {}, serno {text}.", m.name());
+            log::info!(target: LOG_TARGET, "Found {}, serno {text}.", m.name());
             Ok((text, m))
         }
         None => Err(format!("Unknown serno {text}, skipping.")),
@@ -230,7 +233,7 @@ impl Driver for AsixSigmaDriver {
         let conn = match conn.as_deref().map(split_conn).transpose() {
             Ok(c) => c,
             Err(msg) => {
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Ok(Vec::new());
             }
         };
@@ -248,6 +251,7 @@ impl Driver for AsixSigmaDriver {
                 Ok(t) => t,
                 Err(e) => {
                     log::warn!(
+                        target: LOG_TARGET,
                         "Cannot open USB device {:04x}.{:04x}: {e}.",
                         info.vendor_id,
                         info.product_id
@@ -267,7 +271,7 @@ impl Driver for AsixSigmaDriver {
                         None,
                     )));
                 }
-                Err(msg) => log::warn!("{msg}"),
+                Err(msg) => log::warn!(target: LOG_TARGET, "{msg}"),
             }
         }
         Ok(devices)
@@ -424,20 +428,21 @@ impl SigmaDevice {
         let s = &mut self.settings;
         let trig = protocol::convert_trigger(self.trigger.as_ref(), &enabled, s.samplerate)
             .map_err(|msg| {
-                log::error!("{msg}");
-                log::error!("Could not configure triggers.");
+                log::error!(target: LOG_TARGET, "{msg}");
+                log::error!(target: LOG_TARGET, "Could not configure triggers.");
                 Error::arg(msg.trim_end_matches('.').to_owned())
             })?;
         let mut rate_changed = false;
         if s.use_ext_clock {
             if s.samplerate != 50_000_000 {
-                log::info!("External clock, forcing 50MHz samplerate.");
+                log::info!(target: LOG_TARGET, "External clock, forcing 50MHz samplerate.");
                 rate_changed = true;
             }
             s.samplerate = 50_000_000;
             if !protocol::clock_pin_fits(s.clock_pin) {
                 let name = &self.channel_names[s.clock_pin];
                 log::warn!(
+                    target: LOG_TARGET,
                     "External clock on channel {name}: the clock select's 4 bit pin field cannot \
                      hold it, and the value spills into the rising edge bit."
                 );
@@ -555,6 +560,7 @@ impl Device for SigmaDevice {
                 let have = protocol::normalize_samplerate(want).ok_or_else(bad)?;
                 if have != want {
                     log::info!(
+                        target: LOG_TARGET,
                         "Adjusted samplerate {} to {}.",
                         crate::core::util::samplerate_string(want),
                         crate::core::util::samplerate_string(have)
@@ -606,7 +612,7 @@ impl Device for SigmaDevice {
             return Ok(());
         }
         let ctx = self.ftdi_open().map_err(|e| {
-            log::error!("Cannot open device ({}): {}.", e.code, e.message);
+            log::error!(target: LOG_TARGET, "Cannot open device ({}): {}.", e.code, e.message);
             Error::from(e)
         })?;
         *self.link.lock().expect("asix-sigma lock") = Some(Link::new(ctx));

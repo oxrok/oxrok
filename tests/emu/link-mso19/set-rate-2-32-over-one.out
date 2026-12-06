@@ -1,2 +1,2 @@
-oxrok: err: oxrok::drivers::link_mso19: Unsupported rate.
+oxrok: err: link-mso19: Unsupported rate.
 Failed to set device option 'samplerate': generic/unspecified error.

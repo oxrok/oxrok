@@ -95,6 +95,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "siglent-sdl10x0";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::ElectronicLoad];
 const GROUP: &str = "1";
@@ -140,14 +143,19 @@ fn probe(mut scpi: Scpi) -> Option<Sdl10x0Device> {
     let id = match scpi.hw_id() {
         Ok(id) => id,
         Err(e) => {
-            log::info!("Couldn't get IDN response: {e}.");
+            log::info!(target: LOG_TARGET, "Couldn't get IDN response: {e}.");
             return None;
         }
     };
     if !protocol::MANUFACTURERS.contains(&id.manufacturer.as_str())
         || !protocol::MODELS.contains(&id.model.as_str())
     {
-        log::info!("{} {} is no load of this driver's.", id.manufacturer, id.model);
+        log::info!(
+            target: LOG_TARGET,
+            "{} {} is no load of this driver's.",
+            id.manufacturer,
+            id.model
+        );
         return None;
     }
     // The probe's connection ends with it, and a failed close loses no device.
@@ -188,7 +196,7 @@ impl Driver for SiglentSdl10x0Driver {
         let found = match scpi::scan(conn.as_deref(), None, |s| Ok(probe(s))) {
             Ok(found) => found,
             Err(e) => {
-                log::info!("{e}");
+                log::info!(target: LOG_TARGET, "{e}");
                 Vec::new()
             }
         };
@@ -274,7 +282,7 @@ impl Link {
                 Some(_) => {}
             }
         }
-        log::warn!("The load still sends what nobody asked for.");
+        log::warn!(target: LOG_TARGET, "The load still sends what nobody asked for.");
         Ok(())
     }
 
@@ -448,7 +456,10 @@ impl Sdl10x0Device {
     /// A line with no answer. What a client reads next may tell how it ended.
     fn send(&self, line: &str) -> Result<()> {
         self.shared.client().clean()?.send(line).inspect_err(|e| {
-            log::error!("Sending '{line}' failed, so the load's state isn't known: {e}.");
+            log::error!(
+                target: LOG_TARGET,
+                "Sending '{line}' failed, so the load's state isn't known: {e}."
+            );
         })
     }
 
@@ -808,7 +819,7 @@ impl Capture {
         if let Ok(scpi) = link.scpi()
             && let Err(e) = scpi.send(question)
         {
-            log::debug!("Sending '{question}' at the limit: {e}.");
+            log::debug!(target: LOG_TARGET, "Sending '{question}' at the limit: {e}.");
         }
         link.owed = true;
     }
@@ -854,7 +865,7 @@ impl Capture {
         self.hold_for_clients(stop);
         let mut link = self.shared.lock();
         link.clean()?.send(question).inspect_err(|e| {
-            log::error!("Asking '{question}' failed: {e}.");
+            log::error!(target: LOG_TARGET, "Asking '{question}' failed: {e}.");
         })?;
         let asked_at = Instant::now();
         loop {
@@ -875,12 +886,15 @@ impl Capture {
             let data = match read {
                 Ok(data) => data,
                 Err(e) if stop.load(Ordering::SeqCst) => {
-                    log::debug!("Read error after a stop: {e}.");
+                    log::debug!(target: LOG_TARGET, "Read error after a stop: {e}.");
                     link.owed = true;
                     return Ok(Asked::Over);
                 }
                 Err(e) => {
-                    log::error!("Reading the answer to '{question}' failed: {e}.");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Reading the answer to '{question}' failed: {e}."
+                    );
                     link.owed = true;
                     return Err(e);
                 }
@@ -896,14 +910,14 @@ impl Capture {
                 drop(link);
                 match watch.empty_read(took, past, limit_msec > 0) {
                     Step::Wait => {}
-                    Step::Warn(text) => log::warn!("{text}"),
+                    Step::Warn(text) => log::warn!(target: LOG_TARGET, "{text}"),
                     Step::DoneWarning(text) => {
-                        log::warn!("{text}");
+                        log::warn!(target: LOG_TARGET, "{text}");
                         self.over_with_question_out();
                         return Ok(Asked::Over);
                     }
                     Step::Fail(text) => {
-                        log::error!("{text}");
+                        log::error!(target: LOG_TARGET, "{text}");
                         self.over_with_question_out();
                         return Err(Error::device(text));
                     }
@@ -921,7 +935,7 @@ impl Capture {
             };
             link.question_out = false;
             if let Some(line) = watch.heard() {
-                log::warn!("{line}");
+                log::warn!(target: LOG_TARGET, "{line}");
             }
             let reading = protocol::reading(&text);
             let mut copy = link.copies != Copies::Off
@@ -959,20 +973,20 @@ impl Capture {
     ) -> Result<Asked> {
         link.question_out = false;
         link.resync().inspect_err(|e| {
-            log::error!("Resyncing the line failed: {e}.");
+            log::error!(target: LOG_TARGET, "Resyncing the line failed: {e}.");
         })?;
         drop(link);
         match watch.unusable(why, time_limit) {
             Step::Warn(text) => {
-                log::warn!("{text}");
+                log::warn!(target: LOG_TARGET, "{text}");
                 Ok(Asked::Again)
             }
             Step::DoneWarning(text) => {
-                log::warn!("{text}");
+                log::warn!(target: LOG_TARGET, "{text}");
                 Ok(Asked::Over)
             }
             Step::Fail(text) => {
-                log::error!("{text}");
+                log::error!(target: LOG_TARGET, "{text}");
                 Err(Error::device(text))
             }
             Step::Wait => Ok(Asked::Again),

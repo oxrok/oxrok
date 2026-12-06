@@ -63,7 +63,7 @@ testo_release() {
 emu_cases() {
     D=testo
     # oxrok's log prefix as sigrok-cli's. Nothing else: the messages stay.
-    E='s/^oxrok: [a-z]+: oxrok::drivers::testo(::protocol)?: /sr: testo: /'
+    E='s/^oxrok: [a-z]+: testo: /sr: testo: /'
     # A start that fails: session.c:831-835's line is libsigrok's own, and each
     # tool ends on its own last line; the driver's line says what failed.
     S="$E; /^sr: session: /d; s/^(Failed to start session\\.|device error: .*)\$/start refused/"

@@ -48,6 +48,7 @@
 //!   `fmod` keeps the sign. The Python code sends -90 as 35100, which only hints
 //!   at what the firmware takes.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::serial::{self, Port};
 use std::time::{Duration, Instant};
@@ -299,7 +300,7 @@ fn frame(line: &[u8]) -> Result<&[u8]> {
     }
     let s = s.strip_suffix(b".").unwrap_or(s);
     s.strip_prefix(b":").ok_or_else(|| {
-        log::debug!("serial read, colon missing");
+        log::debug!(target: LOG_TARGET, "serial read, colon missing");
         data("no colon")
     })
 }
@@ -309,20 +310,20 @@ fn frame(line: &[u8]) -> Result<&[u8]> {
 fn check_read(line: &[u8], insn: u8, register: usize) -> Result<&[u8]> {
     let s = frame(line)?;
     let [got, rest @ ..] = s else {
-        log::debug!("serial read, unexpected insn");
+        log::debug!(target: LOG_TARGET, "serial read, unexpected insn");
         return Err(data("no instruction"));
     };
     if *got != insn {
-        log::debug!("serial read, unexpected insn");
+        log::debug!(target: LOG_TARGET, "serial read, unexpected insn");
         return Err(data("another instruction"));
     }
     let (index, rest) = c_strtoul(rest)?;
     if register != 0 && index != register as u64 {
-        log::debug!("serial read, unexpected index {index}");
+        log::debug!(target: LOG_TARGET, "serial read, unexpected index {index}");
         return Err(data("another register"));
     }
     rest.strip_prefix(b"=").ok_or_else(|| {
-        log::debug!("serial read, equals sign missing");
+        log::debug!(target: LOG_TARGET, "serial read, equals sign missing");
         data("no equals sign")
     })
 }
@@ -332,7 +333,7 @@ fn check_read(line: &[u8], insn: u8, register: usize) -> Result<&[u8]> {
 fn keep(result: Result<()>, failed: &mut Option<Error>) -> Result<()> {
     match result {
         Err(e @ Error::Device(_)) => {
-            log::debug!("Scan: {e}.");
+            log::debug!(target: LOG_TARGET, "Scan: {e}.");
             *failed = Some(e);
             Ok(())
         }
@@ -375,7 +376,7 @@ impl Link {
 
     /// `serial_send_textline`.
     fn send(&mut self, text: &str) -> Result<()> {
-        log::trace!("serial TX text: --> {text}.");
+        log::trace!(target: LOG_TARGET, "serial TX text: --> {text}.");
         let port = self.port()?;
         port.purge()?;
         port.write(format!("{text}.\r\n").as_bytes())
@@ -397,16 +398,16 @@ impl Link {
             if let Some(at) = text.iter().position(|c| *c == b'\n') {
                 let end = have + at;
                 let line = buffer[..end].split(|c| *c == 0).next().unwrap_or(&[]).to_vec();
-                log::trace!("serial RX text: <-- {}", line.escape_ascii());
+                log::trace!(target: LOG_TARGET, "serial RX text: <-- {}", line.escape_ascii());
                 return Ok(line);
             }
             have += got;
             if got == 0 && Instant::now() >= deadline {
-                log::debug!("serial read, unterminated response, discarded");
+                log::debug!(target: LOG_TARGET, "serial read, unterminated response, discarded");
                 return Err(Error::Timeout);
             }
         }
-        log::debug!("serial read, unterminated response, discarded");
+        log::debug!(target: LOG_TARGET, "serial read, unterminated response, discarded");
         Err(data("a reply with no end of line"))
     }
 
@@ -433,10 +434,10 @@ impl Link {
     fn identify(&mut self) -> Result<u32> {
         let reply = self.read_register(REG_TYPE, self.identify_wait)?;
         let (kind, _) = c_strtoul(&reply)?;
-        log::debug!("identify, device type '{}'", reply.escape_ascii());
+        log::debug!(target: LOG_TARGET, "identify, device type '{}'", reply.escape_ascii());
         let reply = self.read(REG_SERIAL)?;
         self.serial = String::from_utf8_lossy(&reply).into_owned();
-        log::debug!("identify, serial number '{}'", self.serial);
+        log::debug!(target: LOG_TARGET, "identify, serial number '{}'", self.serial);
         Ok(kind as u32)
     }
 
@@ -475,7 +476,7 @@ impl Link {
     /// The first of two is kept when the second fails.
     pub fn get_enabled(&mut self) -> Result<()> {
         let reply = self.read(REG_ENABLE)?;
-        log::debug!("get enabled, response text: {}", reply.escape_ascii());
+        log::debug!(target: LOG_TARGET, "get enabled, response text: {}", reply.escape_ascii());
         let words = words(&reply);
         for (channel, enabled) in self.enabled.iter_mut().enumerate().take(CHANNELS) {
             let word = words.get(channel).ok_or_else(|| data("an enable flag missing"))?;
@@ -493,7 +494,7 @@ impl Link {
     pub fn set_enabled(&mut self, enabled: [bool; CHANNELS]) -> Result<()> {
         let flag = |on: bool| if on { '1' } else { '0' };
         let text = format!("{},{}", flag(enabled[0]), flag(enabled[1]));
-        log::debug!("set enabled, request text: {text}");
+        log::debug!(target: LOG_TARGET, "set enabled, request text: {text}");
         self.write(REG_ENABLE, &text)?;
         self.enabled = enabled;
         Ok(())
@@ -504,7 +505,7 @@ impl Link {
     /// as there.
     pub fn get_waveform(&mut self, channel: usize) -> Result<usize> {
         let reply = self.read(REG_WAVEFORM + channel)?;
-        log::debug!("get waveform, response text: {}", reply.escape_ascii());
+        log::debug!(target: LOG_TARGET, "get waveform, response text: {}", reply.escape_ascii());
         let (code, _) = c_strtoul(&reply)?;
         wave_index(code).ok_or_else(|| data("no such waveform"))
     }
@@ -517,7 +518,7 @@ impl Link {
     /// `jds6600_get_frequency`.
     pub fn get_frequency(&mut self, channel: usize) -> Result<f64> {
         let reply = self.read(REG_FREQUENCY + channel)?;
-        log::debug!("get frequency, response text: {}", reply.escape_ascii());
+        log::debug!(target: LOG_TARGET, "get frequency, response text: {}", reply.escape_ascii());
         parse_frequency(&reply)
     }
 
@@ -530,7 +531,7 @@ impl Link {
     /// `jds6600_get_amplitude`.
     pub fn get_amplitude(&mut self, channel: usize) -> Result<f64> {
         let reply = self.read(REG_AMPLITUDE + channel)?;
-        log::debug!("get amplitude, response text: {}", reply.escape_ascii());
+        log::debug!(target: LOG_TARGET, "get amplitude, response text: {}", reply.escape_ascii());
         parse_volts(&reply)
     }
 
@@ -542,7 +543,7 @@ impl Link {
     /// `jds6600_get_offset`.
     pub fn get_offset(&mut self, channel: usize) -> Result<f64> {
         let reply = self.read(REG_OFFSET + channel)?;
-        log::debug!("get offset, response text: {}", reply.escape_ascii());
+        log::debug!(target: LOG_TARGET, "get offset, response text: {}", reply.escape_ascii());
         parse_offset(&reply)
     }
 
@@ -554,7 +555,7 @@ impl Link {
     /// `jds6600_get_dutycycle`.
     pub fn get_duty(&mut self, channel: usize) -> Result<f64> {
         let reply = self.read(REG_DUTY + channel)?;
-        log::debug!("get duty cycle, response text: {}", reply.escape_ascii());
+        log::debug!(target: LOG_TARGET, "get duty cycle, response text: {}", reply.escape_ascii());
         parse_duty(&reply)
     }
 
@@ -566,7 +567,7 @@ impl Link {
     /// `jds6600_get_phase_chans`.
     pub fn get_phase(&mut self) -> Result<f64> {
         let reply = self.read(REG_PHASE)?;
-        log::debug!("get phase, response text: {}", reply.escape_ascii());
+        log::debug!(target: LOG_TARGET, "get phase, response text: {}", reply.escape_ascii());
         parse_phase(&reply)
     }
 

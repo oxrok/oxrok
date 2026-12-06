@@ -60,6 +60,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = DRIVER;
+
 /// The id of every board, whatever its firmware reports itself as.
 pub const ID: UsbId = UsbId { vendor: 0x1a86, product: 0x5537 };
 const DRIVER: &str = "wch-ch32h417-libusb";
@@ -234,7 +237,7 @@ fn scan_on(
         let mut t = match open(&info) {
             Ok(t) => t,
             Err(e) => {
-                log::debug!("Failed to open device on {}: {e}", info.conn());
+                log::debug!(target: LOG_TARGET, "Failed to open device on {}: {e}", info.conn());
                 continue;
             }
         };
@@ -243,13 +246,17 @@ fn scan_on(
                 // The listed device, which the open can open again (a
                 // replay's transport knows no handle).
                 dev.usb = info.clone();
-                log::info!("Found CH32H417 device, connection id '{}'", connection_id(&info));
+                log::info!(
+                    target: LOG_TARGET,
+                    "Found CH32H417 device, connection id '{}'",
+                    connection_id(&info)
+                );
                 devices.push(Box::new(dev));
             }
-            Err(e) => log::debug!("Device on {}: {e}", info.conn()),
+            Err(e) => log::debug!(target: LOG_TARGET, "Device on {}: {e}", info.conn()),
         }
     }
-    log::info!("Found {} CH32H417 device(s)", devices.len());
+    log::info!(target: LOG_TARGET, "Found {} CH32H417 device(s)", devices.len());
     devices
 }
 
@@ -343,7 +350,11 @@ struct Worker {
 /// answer endpoint drained.
 fn set_up(mut t: Box<dyn Transport>) -> Result<Link> {
     t.claim_interface(INTERFACE).inspect_err(|e| {
-        log::error!("Failed to claim interface 0: {}", crate::usb::libusb_error_name(e));
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to claim interface 0: {}",
+            crate::usb::libusb_error_name(e)
+        );
     })?;
     let mut link = Link::new(t);
     link.flush();
@@ -370,7 +381,7 @@ impl Ch32h417Device {
             return Err(Error::arg("not a CH32H417 logic analyzer"));
         }
         let serial = read_serial(transport);
-        log::debug!("USB serial: {serial}");
+        log::debug!(target: LOG_TARGET, "USB serial: {serial}");
         let Some(profile) = Profile::of_serial(&serial) else {
             return Err(Error::Arg(format!(
                 "serial number '{serial}' is of no board the driver knows"
@@ -468,7 +479,7 @@ impl Ch32h417Device {
     fn check(&self, trigger: Option<&Trigger>) -> Result<u8> {
         let s = &self.settings;
         let index = protocol::rate_index(self.rates(), s.samplerate).ok_or_else(|| {
-            log::error!("Invalid samplerate: {}", s.samplerate);
+            log::error!(target: LOG_TARGET, "Invalid samplerate: {}", s.samplerate);
             Error::Arg(format!("the device has no samplerate {} in this mode", s.samplerate))
         })?;
         if s.mode == Mode::Adc {
@@ -488,27 +499,33 @@ impl Ch32h417Device {
     fn begin(&self, link: &mut Link) -> Result<(Box<dyn BulkStream>, Capture)> {
         let s = &self.settings;
         let index = self.check(self.trigger.as_ref())?;
-        log::info!("Flushing cmd endpoint...");
+        log::info!(target: LOG_TARGET, "Flushing cmd endpoint...");
         link.flush();
         let endpoint = match s.mode {
             Mode::Logic => {
                 if link.stop(Mode::Logic).is_err() {
-                    log::warn!("Pre-stop logic command failed, continuing anyway...");
+                    log::warn!(
+                        target: LOG_TARGET,
+                        "Pre-stop logic command failed, continuing anyway..."
+                    );
                 }
                 link.set_logic_params(s.two_bytes(), index, s.key_stop).inspect_err(|_| {
-                    log::error!("Failed to set logic params.");
+                    log::error!(target: LOG_TARGET, "Failed to set logic params.");
                 })?;
                 protocol::EP_LOGIC
             }
             Mode::Adc => {
                 if link.stop(Mode::Adc).is_err() {
-                    log::warn!("Pre-stop ADC command failed, continuing anyway...");
+                    log::warn!(
+                        target: LOG_TARGET,
+                        "Pre-stop ADC command failed, continuing anyway..."
+                    );
                 }
                 link.set_adc_params(s.adc_ten_bit, index).inspect_err(|_| {
-                    log::error!("Failed to set ADC params.");
+                    log::error!(target: LOG_TARGET, "Failed to set ADC params.");
                 })?;
                 link.set_adc_channel(s.adc_channel).inspect_err(|_| {
-                    log::error!("Failed to set ADC channel.");
+                    log::error!(target: LOG_TARGET, "Failed to set ADC channel.");
                 })?;
                 protocol::EP_ADC
             }
@@ -520,8 +537,8 @@ impl Ch32h417Device {
             protocol::STREAM_DEPTH,
         )?;
         link.start(s.mode).inspect_err(|_| match s.mode {
-            Mode::Logic => log::error!("Failed to start logic acquisition."),
-            Mode::Adc => log::error!("Failed to start ADC acquisition."),
+            Mode::Logic => log::error!(target: LOG_TARGET, "Failed to start logic acquisition."),
+            Mode::Adc => log::error!(target: LOG_TARGET, "Failed to start ADC acquisition."),
         })?;
         let stl = self.soft_trigger();
         let analog = (s.mode == Mode::Adc)
@@ -629,6 +646,7 @@ impl Device for Ch32h417Device {
     }
 
     /// `config_set()`, with the same refusal for a group.
+    #[allow(clippy::too_many_lines)]
     fn set(&mut self, key: &Key, value: &Value, group: Option<&str>) -> Result<()> {
         if group.is_some() {
             return Err(Error::not_supported("options of a channel group"));
@@ -643,14 +661,17 @@ impl Device for Ch32h417Device {
                     )));
                 }
                 self.settings.samplerate = rate;
-                log::info!("Samplerate set to {rate} Hz");
+                log::info!(target: LOG_TARGET, "Samplerate set to {rate} Hz");
             }
             Key::LimitFrames => self.settings.limit_frames = value.as_u64().ok_or_else(bad)?,
             Key::LimitSamples => self.settings.limit_samples = value.as_u64().ok_or_else(bad)?,
             Key::CaptureRatio => {
                 let ratio = value.as_u64().ok_or_else(bad)?;
                 if ratio > 100 {
-                    log::error!("Invalid capture ratio: {ratio} (must be 0-100)");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Invalid capture ratio: {ratio} (must be 0-100)"
+                    );
                     return Err(Error::arg("capture ratio must be 0..100"));
                 }
                 self.settings.capture_ratio = ratio;
@@ -658,10 +679,10 @@ impl Device for Ch32h417Device {
             Key::NumLogicChannels => {
                 let Value::I32(n) = *value else { return Err(bad()) };
                 if !(1..=16).contains(&n) {
-                    log::error!("Invalid channel count: {n} (must be 1 to 16)");
+                    log::error!(target: LOG_TARGET, "Invalid channel count: {n} (must be 1 to 16)");
                     return Err(Error::arg("logic_channels must be 1..16"));
                 }
-                log::info!("Channel count set to {n}");
+                log::info!(target: LOG_TARGET, "Channel count set to {n}");
                 // Only a change picks the table again, and only over USB 2
                 // does the width pick it at all.
                 if self.settings.num_channels != n {
@@ -675,20 +696,23 @@ impl Device for Ch32h417Device {
                 let name = value.as_str().ok_or_else(bad)?;
                 let mode = Mode::NAMES.iter().find(|(n, _)| *n == name).ok_or_else(bad)?.1;
                 if mode == Mode::Adc && !self.profile.adc {
-                    log::error!("This device has no ADC, so it cannot be set to the ADC mode");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "This device has no ADC, so it cannot be set to the ADC mode"
+                    );
                     return Err(Error::arg("this device has no ADC"));
                 }
                 if mode != self.settings.mode {
                     self.settings.mode = mode;
                     self.settings.samplerate = self.rates()[0];
-                    log::info!("Device mode set to {}", mode.name());
+                    log::info!(target: LOG_TARGET, "Device mode set to {}", mode.name());
                 }
             }
             Key::VoltageThreshold => {
                 let Value::RangeF64(low, high) = *value else { return Err(bad()) };
                 let threshold = f64::midpoint(low, high);
                 let code = protocol::threshold_code(self.profile, threshold).inspect_err(|e| {
-                    log::error!("{e}");
+                    log::error!(target: LOG_TARGET, "{e}");
                 })?;
                 // Kept before it is sent, as in C.
                 self.settings.threshold = threshold;
@@ -698,18 +722,26 @@ impl Device for Ch32h417Device {
                 let on = value.as_bool().ok_or_else(bad)?;
                 if !self.with_link(|l| l.key_available)? {
                     log::warn!(
+                        target: LOG_TARGET,
                         "This firmware does not report the board key; update it to use the key \
                          as a start/stop button"
                     );
                     return Err(Error::not_supported("the board's key, with this firmware"));
                 }
                 self.settings.key_stop = on;
-                log::info!("Key start/stop {}", if on { "enabled" } else { "disabled" });
+                log::info!(
+                    target: LOG_TARGET,
+                    "Key start/stop {}",
+                    if on { "enabled" } else { "disabled" }
+                );
             }
             k if *k == LED_BRIGHTNESS => {
                 let level = value.as_u64().ok_or_else(bad)?;
                 let Some(level) = u8::try_from(level).ok().filter(|l| *l <= 100) else {
-                    log::error!("Invalid indicator brightness: {level} (must be 0-100)");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Invalid indicator brightness: {level} (must be 0-100)"
+                    );
                     return Err(Error::arg("led_brightness must be 0..100"));
                 };
                 // Sent at once: the LED is all it changes.
@@ -720,14 +752,20 @@ impl Device for Ch32h417Device {
                 8 => self.settings.adc_ten_bit = false,
                 10 => self.settings.adc_ten_bit = true,
                 other => {
-                    log::error!("Invalid ADC precision: {other} (must be 8 or 10)");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Invalid ADC precision: {other} (must be 8 or 10)"
+                    );
                     return Err(Error::arg("adc_precision must be 8 or 10"));
                 }
             },
             k if *k == ADC_CHANNEL => match value.as_u64().ok_or_else(bad)? {
                 c @ 0..=1 => self.settings.adc_channel = c as u8,
                 other => {
-                    log::error!("Invalid ADC channel: {other} (must be 0 or 1)");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Invalid ADC channel: {other} (must be 0 or 1)"
+                    );
                     return Err(Error::arg("adc_channel must be 0 or 1"));
                 }
             },
@@ -769,7 +807,7 @@ impl Device for Ch32h417Device {
         let mut link = match self.pending.take() {
             Some(t) => set_up(t)?,
             None => crate::usb::open(&self.usb).and_then(set_up).inspect_err(|_| {
-                log::error!("Failed to open device on {}", self.usb.conn());
+                log::error!(target: LOG_TARGET, "Failed to open device on {}", self.usb.conn());
             })?,
         };
         if self.settings.mode == Mode::Logic {
@@ -777,14 +815,18 @@ impl Device for Ch32h417Device {
                 Ok(bcd) => {
                     let usb2 = bcd < 0x0300;
                     log::info!(
+                        target: LOG_TARGET,
                         "USB {} device detected (bcdUSB=0x{bcd:04x})",
                         if usb2 { "2.0" } else { "3.0" }
                     );
                     usb2
                 }
                 Err(e) => {
-                    log::debug!("The USB version: {e}");
-                    log::warn!("Failed to get device descriptor, assuming USB 3.0");
+                    log::debug!(target: LOG_TARGET, "The USB version: {e}");
+                    log::warn!(
+                        target: LOG_TARGET,
+                        "Failed to get device descriptor, assuming USB 3.0"
+                    );
                     false
                 }
             };
@@ -849,7 +891,7 @@ impl Device for Ch32h417Device {
                 // libsigrok's session stops a device whose start failed
                 // (session.c:831-835), and the stop sends the stop command.
                 if link.stop(self.settings.mode).is_err() {
-                    log::warn!("Failed to send stop command on finish.");
+                    log::warn!(target: LOG_TARGET, "Failed to send stop command on finish.");
                 }
                 *self.link.lock().expect("link lock") = Some(link);
                 Err(e)
@@ -899,7 +941,7 @@ impl Capture {
             match stream.next(protocol::SILENCE) {
                 Ok(data) => {
                     if self.frames.feed(&data, sink) {
-                        log::debug!("The frame limit is met.");
+                        log::debug!(target: LOG_TARGET, "The frame limit is met.");
                         break;
                     }
                 }
@@ -908,9 +950,12 @@ impl Capture {
                     // ended the capture; any other silence is a link that
                     // cannot carry the rate, or a board that was pulled.
                     if link.key_pressed() {
-                        log::info!("No data for 500 ms, stopped by the key");
+                        log::info!(target: LOG_TARGET, "No data for 500 ms, stopped by the key");
                     } else {
-                        log::info!("No data for 500 ms, device may have stopped");
+                        log::info!(
+                            target: LOG_TARGET,
+                            "No data for 500 ms, device may have stopped"
+                        );
                         self.reason.store(LINK_STOP_NO_DATA, Ordering::SeqCst);
                         outcome = Err(Error::device(
                             "the device sent no samples for 500 ms: it stops when the USB link \
@@ -922,7 +967,7 @@ impl Capture {
                 Err(e) => {
                     // The C ring puts a failed transfer back and ends on
                     // the silence that follows.
-                    log::debug!("Sample transfer failed: {e}.");
+                    log::debug!(target: LOG_TARGET, "Sample transfer failed: {e}.");
                     self.reason.store(LINK_STOP_NO_DATA, Ordering::SeqCst);
                     outcome = Err(e);
                     break;
@@ -931,7 +976,7 @@ impl Capture {
         }
         self.frames.finish(sink);
         if link.stop(self.mode).is_err() {
-            log::warn!("Failed to send stop command on finish.");
+            log::warn!(target: LOG_TARGET, "Failed to send stop command on finish.");
         }
         drop(stream);
         outcome

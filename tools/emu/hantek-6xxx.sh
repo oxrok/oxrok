@@ -145,7 +145,7 @@ emu_cases() {
     emu_case "6022be coupling dc reads back ac" --oracle-differs "api.c:468-471, 422-423: index 0 of the one-entry list is stored as the coupling, and 0 is COUPLING_AC" -- -d $H -g CH1 -c coupling=DC --get coupling
     emu_case "6022be set coupling ac" --expect-fail --stderr --filter "$R" -- -d $H -g CH1 --set -c coupling=AC
     # A conn that names nothing: no device, and sr_usb_find()'s message.
-    N='s/^sr: [a-z0-9-]+: //; s/^oxrok: [a-z]+: [a-z0-9_:]+: //'
+    N='s/^sr: [a-z0-9-]+: //; s/^oxrok: [a-z]+: [a-z0-9_:-]+: //'
     emu_case "6022be bad conn" --stderr --filter "$N" -- -d $H:conn=nonsense --scan
     # Options the driver refuses for the device as a whole, or for a
     # channel group.
@@ -272,7 +272,7 @@ emu_cases() {
     emu_case "fault other firmware after upload" -- -d $H -c samplerate=100k --samples 256 -O analog
     # The samples above compare; here the warning oxrok adds, which the C
     # driver does not give, is pinned.
-    emu_case "fault other firmware warns" --oracle-differs "protocol.c:37-41 looks at no bcdDevice, and says nothing" --stderr --filter '/bcdDevice/!d; s/^oxrok: [a-z]+: [a-z0-9_:]+: //' -- -d $H -c samplerate=100k --samples 256 -O analog
+    emu_case "fault other firmware warns" --oracle-differs "protocol.c:37-41 looks at no bcdDevice, and says nothing" --stderr --filter '/bcdDevice/!d; s/^oxrok: [a-z]+: [a-z0-9_:-]+: //' -- -d $H -c samplerate=100k --samples 256 -O analog
     # The upload fails: the CPUCS hold, a chunk of code or the release
     # STALLed. The scope stays an FX2 without firmware, and the open
     # finds no 1d50:608e.

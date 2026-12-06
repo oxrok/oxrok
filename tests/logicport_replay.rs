@@ -16,7 +16,7 @@ struct Stderr;
 
 impl log::Log for Stderr {
     fn enabled(&self, m: &log::Metadata) -> bool {
-        m.target().starts_with("oxrok")
+        m.target() == "intronix-logicport"
     }
 
     fn log(&self, r: &log::Record) {

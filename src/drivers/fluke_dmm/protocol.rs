@@ -28,6 +28,7 @@
 //! Everything here but [`read_line`] is pure, and takes the bytes a meter
 //! sent: nothing says they are text.
 
+use super::LOG_TARGET;
 use crate::core::{Mq, MqFlags, Result, Unit};
 use crate::serial::{Port, read_blocking};
 use std::time::{Duration, Instant};
@@ -297,7 +298,7 @@ impl Decoder {
     pub fn line(&mut self, line: &[u8]) -> Handled {
         if line.len() == 1 {
             if line[0] != b'0' {
-                log::debug!("Got CMD_ACK '{}'.", line[0].escape_ascii());
+                log::debug!(target: LOG_TARGET, "Got CMD_ACK '{}'.", line[0].escape_ascii());
                 return Handled { answered: true, ..Handled::default() };
             }
             return Handled::default();
@@ -368,7 +369,7 @@ impl Decoder {
             (12, _) => Some((Mq::Temperature, Unit::Celsius, MqFlags::empty())),
             (13, _) => Some((Mq::Temperature, Unit::Fahrenheit, MqFlags::empty())),
             (other, _) => {
-                log::debug!("unknown unit: {other}");
+                log::debug!(target: LOG_TARGET, "unknown unit: {other}");
                 None
             }
         };
@@ -385,7 +386,7 @@ impl Decoder {
             match parse_float(token) {
                 Some((value, digits)) if value != 0.0 => (value, digits),
                 _ => {
-                    log::error!("Invalid float '{}'.", shown(token));
+                    log::error!(target: LOG_TARGET, "Invalid float '{}'.", shown(token));
                     return None;
                 }
             }
@@ -417,7 +418,7 @@ fn display_reading(tokens: &[&[u8]]) -> Option<Reading> {
         let number = &display[..end];
         let Some((value, digits)) = parse_float(number) else {
             // Happens all the time, when switching modes.
-            log::debug!("Invalid float: '{}'", shown(number));
+            log::debug!(target: LOG_TARGET, "Invalid float: '{}'", shown(number));
             return None;
         };
         (value, digits, display.get(end + 1..).unwrap_or(b""))
@@ -535,25 +536,25 @@ const ATTRIBUTES: [&[u8]; 9] = [
 /// review's runs, and always with `glibc.malloc.perturb` set.
 fn fields_reading(tokens: &[&[u8]]) -> Option<Reading> {
     let Some((mut value, digits)) = parse_float(tokens[0]) else {
-        log::error!("Invalid float '{}'.", shown(tokens[0]));
+        log::error!(target: LOG_TARGET, "Invalid float '{}'.", shown(tokens[0]));
         return None;
     };
     let Some(unit_name) = tokens.get(1) else {
-        log::error!("Invalid unit '(null)'.");
+        log::error!(target: LOG_TARGET, "Invalid unit '(null)'.");
         return None;
     };
     let Some(mut meaning) = fields_unit(unit_name) else {
-        log::warn!("Unknown unit '{}'", shown(unit_name));
-        log::error!("Invalid unit '{}'.", shown(unit_name));
+        log::warn!(target: LOG_TARGET, "Unknown unit '{}'", shown(unit_name));
+        log::error!(target: LOG_TARGET, "Invalid unit '{}'.", shown(unit_name));
         return None;
     };
     let state = tokens.get(2).copied();
     let attribute = tokens.get(3).copied();
     if let Some(s) = state.filter(|s| !STATES.contains(s)) {
-        log::warn!("Unknown measurement state '{}'", shown(s));
+        log::warn!(target: LOG_TARGET, "Unknown measurement state '{}'", shown(s));
     }
     if let Some(a) = attribute.filter(|a| !ATTRIBUTES.contains(a)) {
-        log::warn!("Unknown measurement attribute '{}'", shown(a));
+        log::warn!(target: LOG_TARGET, "Unknown measurement attribute '{}'", shown(a));
     }
     let mut measured = true;
     if meaning.0 == Mq::Resistance {

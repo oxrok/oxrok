@@ -43,8 +43,8 @@ emu_cases() {
     # log prefix (sr_usb_find()'s messages are libsigrok's usb.c's), the
     # sr_strerror() texts, and the tool's own line on a failed open,
     # which oxrok follows with the reason.
-    E='s/^oxrok: [a-z]+: oxrok::drivers::asix_sigma: (Could neither|Invalid input)/sr: usb: \1/
-s/^oxrok: [a-z]+: oxrok::drivers::asix_sigma(::protocol)?: /sr: asix-sigma: /
+    E='s/^oxrok: [a-z]+: asix-sigma: (Could neither|Invalid input)/sr: usb: \1/
+s/^oxrok: [a-z]+: asix-sigma: /sr: asix-sigma: /
 s/^(Failed to set device option .[a-z_]+.: invalid argument): .*$/\1./
 s/^(Failed to get .[a-z_]+.): unknown option: .*$/\1: not applicable/
 s/^(Failed to open device).*$/\1./'

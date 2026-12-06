@@ -26,7 +26,7 @@ emu_cases() {
     LONG='17,$ {$!d}'
     # The two tools prefix their log lines differently: oxrok's as
     # sigrok-cli's, the messages are the C driver's.
-    P='s/^oxrok: err: oxrok::drivers::pipistrello_ols: /sr: pipistrello-ols: /'
+    P='s/^oxrok: err: p-ols: /sr: pipistrello-ols: /'
     # A capture that fails to start: libsigrok's session lines ("Could
     # not start p-ols device (null) acquisition.", "Cannot remove
     # non-existing event source"), which have no counterpart in oxrok,

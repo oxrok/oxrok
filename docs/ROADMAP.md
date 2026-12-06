@@ -723,8 +723,9 @@ The models are plain Rust with no I/O for this reason; see
   merge the `*_replay.rs` and `*_cli.rs` groups into a few binaries.
   The `decoder_*.rs` files keep their names: `tools/ci/changes.py` and
   the nextest filter of the Python slices go by them. A split into
-  crates would change the log targets the goldens pin
-  ([Structure](#structure)).
+  crates would change the log targets of the code outside the drivers
+  (`oxrok::cli::pipeline`, `oxrok::setup::configs`), which some goldens
+  pin.
 - The emulator cases run on Linux only. A third carrier beside USB/IP
   and replay, a `usb::Transport` and a `serial::Port` that call the
   `DeviceModel` directly, would run them in `cargo test` on every OS.

@@ -58,6 +58,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "fluke-45";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Multimeter];
 const SET: Access = Access { get: false, set: true, list: false };
@@ -196,11 +199,15 @@ impl Link {
                 if &line[bare..] == b"=>" {
                     return Ok(true);
                 }
-                log::debug!("Dropped at a device clear: {:?}.", String::from_utf8_lossy(&line));
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Dropped at a device clear: {:?}.",
+                    String::from_utf8_lossy(&line)
+                );
             }
             let looked = Instant::now();
             if !go_on() || looked >= deadline {
-                log::debug!("No prompt for the device clear.");
+                log::debug!(target: LOG_TARGET, "No prompt for the device clear.");
                 return Ok(false);
             }
             self.read()?;
@@ -225,7 +232,7 @@ impl Link {
             while let Some(line) = self.lines.pop_front() {
                 let text = String::from_utf8_lossy(&line);
                 let step = self.requests.line(&text, Instant::now());
-                log::trace!("Line {text:?}: {step:?}.");
+                log::trace!(target: LOG_TARGET, "Line {text:?}: {step:?}.");
                 if let Some(watch) = watch.as_deref_mut() {
                     watch.heard(&step);
                 }
@@ -279,11 +286,15 @@ impl Link {
         match watch.check(now) {
             Next::Wait => Ok(false),
             Next::Warn => {
-                log::warn!("{}", watch.silence_message());
+                log::warn!(target: LOG_TARGET, "{}", watch.silence_message());
                 Ok(false)
             }
             Next::Clear => {
-                log::warn!("No answer to {}; clearing the meter.", self.requests.command());
+                log::warn!(
+                    target: LOG_TARGET,
+                    "No answer to {}; clearing the meter.",
+                    self.requests.command()
+                );
                 self.clear(go_on)?;
                 Ok(true)
             }
@@ -330,7 +341,7 @@ fn ask_id(scpi: Scpi) -> Result<(scpi::HwInfo, Scpi)> {
         if asked == 2 {
             return Err(Error::device("Couldn't get IDN response."));
         }
-        log::info!("Couldn't get IDN response, retrying.");
+        log::info!(target: LOG_TARGET, "Couldn't get IDN response, retrying.");
         let _ = link.scpi.close();
         let _ = link.scpi.reopen();
         link.requests = Requests::new(Instant::now());
@@ -341,14 +352,19 @@ fn probe(scpi: Scpi, serialcomm: Option<&str>) -> Option<Fluke45Device> {
     let (id, mut scpi) = match ask_id(scpi) {
         Ok(found) => found,
         Err(e) => {
-            log::debug!("{e}");
+            log::debug!(target: LOG_TARGET, "{e}");
             return None;
         }
     };
     let resource = scpi.resource().to_owned();
     let _ = scpi.close();
     if !id.manufacturer.eq_ignore_ascii_case("FLUKE") || id.model != "45" {
-        log::debug!("Device {} {} is not a Fluke 45.", id.manufacturer, id.model);
+        log::debug!(
+            target: LOG_TARGET,
+            "Device {} {} is not a Fluke 45.",
+            id.manufacturer,
+            id.model
+        );
         return None;
     }
     Some(Fluke45Device::new(&id, resource, serialcomm.map(str::to_owned)))
@@ -401,7 +417,7 @@ impl Fluke45Device {
             worker.stop.store(true, Ordering::SeqCst);
             match worker.handle.join() {
                 Ok(link) => self.link = Some(link),
-                Err(_) => log::error!("The capture thread died with the port."),
+                Err(_) => log::error!(target: LOG_TARGET, "The capture thread died with the port."),
             }
         }
     }
@@ -573,7 +589,7 @@ impl Capture {
             Asked::Stopped => Ok(None),
             Asked::TimeUp => {
                 if !watch.sampled() {
-                    log::warn!("{}", watch.time_limit_message());
+                    log::warn!(target: LOG_TARGET, "{}", watch.time_limit_message());
                 }
                 Ok(None)
             }
@@ -619,7 +635,7 @@ impl Capture {
             Reply::Answer(text) => protocol::reading(text),
             _ => None,
         }) else {
-            log::debug!("No reading for channel {n}: {value:?}.");
+            log::debug!(target: LOG_TARGET, "No reading for channel {n}: {value:?}.");
             return Ok(Some(false));
         };
         let mut digits = reading.digits;
@@ -645,7 +661,7 @@ impl Capture {
             return Ok(None);
         }
         if watch.delivered(Instant::now()) {
-            log::warn!("The meter is giving readings again.");
+            log::warn!(target: LOG_TARGET, "The meter is giving readings again.");
         }
         Ok(Some(true))
     }
@@ -680,7 +696,7 @@ impl Capture {
             }
             if watch.time_is_up(Instant::now()) {
                 if !watch.sampled() {
-                    log::warn!("{}", watch.time_limit_message());
+                    log::warn!(target: LOG_TARGET, "{}", watch.time_limit_message());
                 }
                 return Ok(());
             }
@@ -727,7 +743,7 @@ impl Driver for Fluke45Driver {
             Ok(Some(resource @ Resource::Serial(_))) => resource,
             Ok(_) => return Ok(Vec::new()),
             Err(e) => {
-                log::info!("{e}");
+                log::info!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
@@ -735,7 +751,7 @@ impl Driver for Fluke45Driver {
         let scpi = match scpi::open_keeping_line(&resource, comm) {
             Ok(scpi) => scpi,
             Err(e) => {
-                log::warn!("Couldn't open SCPI device: {e}.");
+                log::warn!(target: LOG_TARGET, "Couldn't open SCPI device: {e}.");
                 return Ok(Vec::new());
             }
         };

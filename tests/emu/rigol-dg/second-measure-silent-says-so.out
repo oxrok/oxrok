@@ -1,2 +1,2 @@
-oxrok: warn: oxrok::drivers::rigol_dg: No answer from the counter: asking again.
-oxrok: warn: oxrok::drivers::rigol_dg: The counter answers again.
+oxrok: warn: rigol-dg: No answer from the counter: asking again.
+oxrok: warn: rigol-dg: The counter answers again.

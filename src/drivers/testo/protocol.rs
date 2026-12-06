@@ -31,6 +31,7 @@
 //! fires with 4 to 61 bytes buffered sends two short packets, two transfers.
 //! [`strip_status`] strips them per packet.
 
+use super::LOG_TARGET;
 use crate::core::{Mq, Packet, PacketSink, Result, Unit};
 use crate::usb::{ControlRequest, Transport, libusb_error_name};
 use std::fmt::Write as _;
@@ -129,7 +130,7 @@ pub fn strip_status(raw: &[u8]) -> Vec<u8> {
 pub fn prefix_ok(buf: &[u8]) -> bool {
     let ok = buf.starts_with(&PREFIX);
     if !ok {
-        log::debug!("Packet has invalid prefix.");
+        log::debug!(target: LOG_TARGET, "Packet has invalid prefix.");
     }
     ok
 }
@@ -217,7 +218,7 @@ pub fn set_serial_params(t: &mut dyn Transport) -> Result<()> {
     for (request, value, what) in STEPS {
         let req = ControlRequest::vendor(request, value, 0);
         if let Err(e) = t.control_out(req, &[], CONTROL_TIMEOUT) {
-            log::error!("{what}: {}", libusb_error_name(&e));
+            log::error!(target: LOG_TARGET, "{what}: {}", libusb_error_name(&e));
             return Err(e);
         }
     }
@@ -231,7 +232,7 @@ pub fn set_serial_params(t: &mut dyn Transport) -> Result<()> {
 /// When the device does not give a whole answer of no more than
 /// [`MAX_CHANNELS`] known units.
 pub fn probe_channels(t: &mut dyn Transport) -> Result<Vec<u8>> {
-    log::debug!("Probing for channels.");
+    log::debug!(target: LOG_TARGET, "Probing for channels.");
     set_serial_params(t)?;
     // Flush anything buffered from a previous run. Its errors do not count.
     for _ in 0..MAX_FLUSH {
@@ -244,15 +245,15 @@ pub fn probe_channels(t: &mut dyn Transport) -> Result<Vec<u8>> {
     let packet = read_answer(t, ANSWER_TIMEOUT)?;
     let count = usize::from(packet[6]);
     if count > MAX_CHANNELS {
-        log::error!("Device says it has {count} channels!");
+        log::error!(target: LOG_TARGET, "Device says it has {count} channels!");
         return Err(crate::core::Error::device("too many channels"));
     }
     let units: Vec<u8> = (0..count).map(|i| packet[7 + i * 7 + 4]).collect();
     if let Some(u) = units.iter().find(|u| unit_info(**u).is_none()) {
-        log::debug!("Unsupported measurement unit {u}");
+        log::debug!(target: LOG_TARGET, "Unsupported measurement unit {u}");
         return Err(crate::core::Error::device("unsupported measurement unit"));
     }
-    log::debug!("Found {count} channel{}.", if count > 1 { "s" } else { "" });
+    log::debug!(target: LOG_TARGET, "Found {count} channel{}.", if count > 1 { "s" } else { "" });
     Ok(units)
 }
 
@@ -282,7 +283,7 @@ fn read_answer(t: &mut dyn Transport, limit: Duration) -> Result<Vec<u8>> {
             return Ok(packet);
         }
     }
-    log::debug!("No answer to the request.");
+    log::debug!(target: LOG_TARGET, "No answer to the request.");
     Err(crate::core::Error::Timeout)
 }
 
@@ -312,12 +313,16 @@ impl Capture<'_> {
     fn request(&mut self) -> Result<()> {
         match self.t.bulk_out(EP_OUT, &REQUEST, READ_TIMEOUT) {
             Ok(_) => {
-                log::debug!("Requested new packet.");
+                log::debug!(target: LOG_TARGET, "Requested new packet.");
                 Ok(())
             }
             Err(e) => {
                 if !matches!(e, crate::core::Error::Disconnected) {
-                    log::error!("Failed to request packet: {}.", libusb_error_name(&e));
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Failed to request packet: {}.",
+                        libusb_error_name(&e)
+                    );
                 }
                 Err(e)
             }
@@ -334,7 +339,7 @@ impl Capture<'_> {
     /// `receive_data()`: `Ok(true)` when the capture is over.
     fn receive(&mut self, data: &[u8]) -> Result<bool> {
         if self.reply.len() + data.len() > MAX_REPLY_SIZE {
-            log::debug!("Receive buffer overrun.");
+            log::debug!(target: LOG_TARGET, "Receive buffer overrun.");
             self.reply.clear();
             return self.damaged();
         }
@@ -348,7 +353,7 @@ impl Capture<'_> {
         }
         let n = self.reply.len();
         if crc16(&self.reply[..n - 2]).to_le_bytes() != self.reply[n - 2..] {
-            log::debug!("Packet has invalid CRC.");
+            log::debug!(target: LOG_TARGET, "Packet has invalid CRC.");
             self.reply.clear();
             return self.damaged();
         }
@@ -371,7 +376,7 @@ impl Capture<'_> {
     fn damaged(&mut self) -> Result<bool> {
         self.bad += 1;
         if self.bad >= MAX_BAD {
-            log::error!("Too many damaged answers.");
+            log::error!(target: LOG_TARGET, "Too many damaged answers.");
             return Err(crate::core::Error::device("too many damaged answers"));
         }
         if self.limit_reached() {
@@ -383,13 +388,13 @@ impl Capture<'_> {
 
     /// `testo_receive_packet()`: false when nobody listens any more.
     fn send_packet(&self) -> bool {
-        log::debug!("Got {}-byte packet.", self.reply.len());
-        if log::log_enabled!(log::Level::Trace) {
+        log::debug!(target: LOG_TARGET, "Got {}-byte packet.", self.reply.len());
+        if log::log_enabled!(target: LOG_TARGET, log::Level::Trace) {
             let mut line = String::from("Packet:");
             for b in &self.reply {
                 let _ = write!(line, " {b:02x}");
             }
-            log::trace!("{line}");
+            log::trace!(target: LOG_TARGET, "{line}");
         }
         let (readings, problem) = decode(&self.reply, self.units);
         for r in readings {
@@ -406,8 +411,14 @@ impl Capture<'_> {
             }
         }
         match problem {
-            Some(Problem::Unsupported(u)) => log::debug!("Unsupported measurement unit {u}."),
-            Some(Problem::Hotswapped) => log::error!("Some channel hotswapped in!"),
+            Some(Problem::Unsupported(u)) => log::debug!(
+                target: LOG_TARGET,
+                "Unsupported measurement unit {u}."
+            ),
+            Some(Problem::Hotswapped) => log::error!(
+                target: LOG_TARGET,
+                "Some channel hotswapped in!"
+            ),
             None => {}
         }
         true
@@ -426,16 +437,16 @@ impl Capture<'_> {
                 // A held read, for as long as an idle chip.
                 Err(crate::core::Error::Timeout) => {
                     if patience.spent() {
-                        log::error!("The device stopped answering.");
+                        log::error!(target: LOG_TARGET, "The device stopped answering.");
                         return Err(crate::core::Error::device("the device stopped answering"));
                     }
                 }
                 // An error, "which is fine" (api.c:293), until it is not.
                 Err(e) => {
-                    log::trace!("Read failed: {e}");
+                    log::trace!(target: LOG_TARGET, "Read failed: {e}");
                     errors += 1;
                     if errors >= MAX_ERRORS {
-                        log::error!("The device stopped answering.");
+                        log::error!(target: LOG_TARGET, "The device stopped answering.");
                         return Err(e);
                     }
                 }
@@ -444,7 +455,7 @@ impl Capture<'_> {
                     let payload = strip_status(&raw);
                     if payload.is_empty() {
                         if patience.spent() {
-                            log::error!("The device stopped answering.");
+                            log::error!(target: LOG_TARGET, "The device stopped answering.");
                             return Err(crate::core::Error::device("the device stopped answering"));
                         }
                     } else {
@@ -481,7 +492,7 @@ pub fn run(
     };
     let outcome = capture.run(stop);
     if let Err(e) = &outcome {
-        log::debug!("acquisition ended: {e}");
+        log::debug!(target: LOG_TARGET, "acquisition ended: {e}");
     }
     sink.end(outcome);
 }

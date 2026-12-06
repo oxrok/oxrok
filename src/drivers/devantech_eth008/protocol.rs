@@ -41,6 +41,7 @@
 //! A set whose answer didn't come may have taken effect all the same: its error
 //! says only that nothing is known. Ask again to find out.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::serial::tcpraw::is_tcpraw_name;
 use crate::serial::{Params, Port, read_blocking};
@@ -236,7 +237,10 @@ impl Link {
     /// fails there is no port, and the next request tries again.
     fn recover(&mut self) -> Result<()> {
         if let Some(conn) = &self.reconnect {
-            log::debug!("Connecting again to {conn}: a request went unanswered.");
+            log::debug!(
+                target: LOG_TARGET,
+                "Connecting again to {conn}: a request went unanswered."
+            );
             self.port = None;
             self.port = Some(crate::serial::open(conn, line()?)?);
         } else if let Some(mut port) = self.port.take() {
@@ -274,10 +278,10 @@ impl Link {
     fn exchange_on(&mut self, port: &mut dyn Port, request: &[u8], reply: &mut [u8]) -> Result<()> {
         self.out_of_step = true;
         port.purge()?;
-        log::trace!("TX --> {}.", hex(request));
+        log::trace!(target: LOG_TARGET, "TX --> {}.", hex(request));
         port.write(request)?;
         let got = read_blocking(port, reply, self.timing.reply)?;
-        log::trace!("<-- RX {}.", hex(&reply[..got]));
+        log::trace!(target: LOG_TARGET, "<-- RX {}.", hex(&reply[..got]));
         if got != reply.len() {
             return Err(invalid_data());
         }

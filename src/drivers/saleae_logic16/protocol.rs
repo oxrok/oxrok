@@ -43,6 +43,7 @@
 //! samples of one channel, the first sample in bit 15, the words going
 //! round the selected channels in ascending order.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::usb::Transport;
 use std::time::Duration;
@@ -416,7 +417,7 @@ impl Link {
     pub fn command(&mut self, command: &[u8], reply_len: usize) -> Result<Vec<u8>> {
         let what = command[0];
         let fail = |e: String| {
-            log::debug!("Failed to send EP1 command {what:#04x}: {e}.");
+            log::debug!(target: LOG_TARGET, "Failed to send EP1 command {what:#04x}: {e}.");
             Error::Device(format!("EP1 command {what:#04x} failed: {e}"))
         };
         let n = self
@@ -430,7 +431,10 @@ impl Link {
             return Ok(Vec::new());
         }
         let fail = |e: String| {
-            log::debug!("Failed to receive reply to EP1 command {what:#04x}: {e}.");
+            log::debug!(
+                target: LOG_TARGET,
+                "Failed to receive reply to EP1 command {what:#04x}: {e}."
+            );
             Error::Device(format!("no reply to EP1 command {what:#04x}: {e}"))
         };
         let reply = self
@@ -469,7 +473,7 @@ impl Link {
             let msg = format!(
                 "Invalid response for abort acquisition command: {reply:#04x} != {expected:#04x}."
             );
-            log::error!("{msg}");
+            log::error!(target: LOG_TARGET, "{msg}");
             return Err(Error::Device(msg));
         }
         Ok(())
@@ -484,11 +488,11 @@ impl Link {
         self.read_eeprom(8, 8)?;
         let version = self.read_register(0);
         if let Ok(v @ (0x40 | 0x41)) = version {
-            log::debug!("FPGA version {v:#04x}.");
-            log::info!("mcupro Saleae16 detected.");
+            log::debug!(target: LOG_TARGET, "FPGA version {v:#04x}.");
+            log::info!(target: LOG_TARGET, "mcupro Saleae16 detected.");
             self.variant = Variant::Mcupro;
         } else {
-            log::info!("Original Saleae Logic16 detected.");
+            log::info!(target: LOG_TARGET, "Original Saleae Logic16 detected.");
             self.variant = Variant::Original;
         }
         self.upload_bitstream(range)
@@ -503,7 +507,7 @@ impl Link {
         }
         if self.variant != Variant::Mcupro {
             let name = range.bitstream();
-            log::info!("Uploading FPGA bitstream '{name}'.");
+            log::info!(target: LOG_TARGET, "Uploading FPGA bitstream '{name}'.");
             let bitstream = crate::core::firmware::read(
                 name,
                 "extract it with sigrok-util, see docs/DEVICES.md",
@@ -514,7 +518,11 @@ impl Link {
                 c.extend_from_slice(chunk);
                 self.command(&c, 0)?;
             }
-            log::info!("FPGA bitstream upload ({} bytes) done.", bitstream.len());
+            log::info!(
+                target: LOG_TARGET,
+                "FPGA bitstream upload ({} bytes) done.",
+                bitstream.len()
+            );
         }
         self.setup_register_mapping()?;
         self.prime()?;
@@ -530,10 +538,10 @@ impl Link {
             let reg0 = self.read_register(0)?;
             let reg7 = self.read_register(7)?;
             if reg0 == 0 && reg7 > 0x10 {
-                log::info!("Original Saleae Logic16 using new bitstream.");
+                log::info!(target: LOG_TARGET, "Original Saleae Logic16 using new bitstream.");
                 self.variant = Variant::OriginalNewBitstream;
             } else {
-                log::info!("Original Saleae Logic16 using old bitstream.");
+                log::info!(target: LOG_TARGET, "Original Saleae Logic16 using old bitstream.");
                 self.variant = Variant::Original;
             }
         }
@@ -552,7 +560,7 @@ impl Link {
         self.write_register(map.mode, mode)?;
         let version = self.read_register(map.version)?;
         if !matches!(version, 0x10 | 0x13 | 0x40 | 0x41) {
-            log::warn!("Unsupported FPGA version: {version:#04x}.");
+            log::warn!(target: LOG_TARGET, "Unsupported FPGA version: {version:#04x}.");
         }
         Ok(())
     }
@@ -587,6 +595,7 @@ impl Link {
         let status = self.read_register(m.status)? & !m.overflow;
         if check && status != m.unknown1 {
             log::debug!(
+                target: LOG_TARGET,
                 "Invalid state at acquisition setup register 1: {status:#04x} != {:#04x}. \
                  Proceeding anyway.",
                 m.unknown1
@@ -604,6 +613,7 @@ impl Link {
         let status = self.read_register(m.status)?;
         if check && status != m.unknown2 | m.unknown1 {
             log::debug!(
+                target: LOG_TARGET,
                 "Invalid state at acquisition setup register 1: {status:#04x} != {:#04x}. \
                  Proceeding anyway.",
                 m.unknown2 | m.unknown1
@@ -612,6 +622,7 @@ impl Link {
         let read = self.read_register(m.mode)?;
         if check && read != mode {
             log::debug!(
+                target: LOG_TARGET,
                 "Invalid state at acquisition setup register 10: {read:#04x} != {mode:#04x}. \
                  Proceeding anyway."
             );
@@ -639,6 +650,7 @@ impl Link {
             // The C driver prints the status without bit 0x20, the old
             // map's overflow bit, on either map.
             log::debug!(
+                target: LOG_TARGET,
                 "Invalid state at acquisition stop: {:#04x} != {:#04x}.",
                 status & !0x20,
                 m.unknown1
@@ -650,7 +662,7 @@ impl Link {
             self.read_register(9)?;
         }
         if check && status & m.overflow != 0 {
-            log::warn!("FIFO overflow, capture data may be truncated.");
+            log::warn!(target: LOG_TARGET, "FIFO overflow, capture data may be truncated.");
             return Err(Error::device("the sample buffer overflowed"));
         }
         Ok(())

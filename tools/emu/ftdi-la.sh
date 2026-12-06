@@ -47,7 +47,7 @@ emu_cases() {
     # oxrok's log lines and error texts as sigrok-cli words them: its
     # log prefix, and the sr_strerror() text for its errors, whose
     # cause the driver's own log line (compared as it is) gives.
-    E='s/^oxrok: err: oxrok::drivers::ftdi_la(::protocol)?: /sr: ftdi-la: /
+    E='s/^oxrok: err: ftdi-la: /sr: ftdi-la: /
 s/^oxrok: warn: oxrok::cli::pipeline: //
 s/^(Failed to open device): .*/\1./
 s/^(Failed to set device option .samplerate.): invalid argument: (invalid samplerate)\.$/\1: \2./

@@ -51,6 +51,9 @@ use crate::serial::Port;
 use protocol::{Link, Model, TIMING, Timing, line};
 use std::sync::{Mutex, MutexGuard};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "devantech-eth008";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Multiplexer];
 const VENDOR: &str = "Devantech";
@@ -96,7 +99,7 @@ impl Driver for DevantechEth008Driver {
         let port = match crate::serial::open(&conn, line()?) {
             Ok(port) => port,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
@@ -104,7 +107,7 @@ impl Driver for DevantechEth008Driver {
             Ok(Some(device)) => Ok(vec![Box::new(device)]),
             Ok(None) => Ok(Vec::new()),
             Err(e) => {
-                log::debug!("Scan failed: {e}.");
+                log::debug!(target: LOG_TARGET, "Scan failed: {e}.");
                 Ok(Vec::new())
             }
         }
@@ -116,7 +119,10 @@ fn probe(port: Box<dyn Port>, conn: &str) -> Result<Option<EthDevice>> {
     let mut link = Link::new(Some(port), Timing::of(conn));
     let (code, hardware, firmware) = link.get_model()?;
     let Some(model) = Model::find(code) else {
-        log::error!("Unknown model ID 0x{code:02x} (HW {hardware}, FW {firmware}).");
+        log::error!(
+            target: LOG_TARGET,
+            "Unknown model ID 0x{code:02x} (HW {hardware}, FW {firmware})."
+        );
         return Ok(None);
     };
     let serial = link.get_serial()?;

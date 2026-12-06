@@ -102,7 +102,7 @@ emu_cases() {
     # one, only for the pair each case can show (protocol.c:341 the count
     # 0x04 for the status 0x00, protocol.c:540 rsp[0] 0x00 for reg_val 0x55),
     # so another byte fails; oxrok's is pinned by unit tests.
-    N='s/ \[[0-9:.]+\]//; s/^oxrok: [a-z]+: oxrok::drivers::saleae_logic_pro[a-z0-9_:]*: /sr: saleae-logic-pro: /; /^sr: saleae-logic-pro: firmware file not found/d; /^sr: device: saleae-logic-pro: Opening device instance/d; /^sr: (session|hwdriver|resource): /d; s/^Failed to open device.*/Failed to open device./; s/^(Unknown sample rate|device disconnected).*/Failed to start session./; s/(I2C wake read \()0x(04|00)/\1BYTE/; s/(read-back \()0x(00|55)/\1BYTE/'
+    N='s/ \[[0-9:.]+\]//; s/^oxrok: [a-z]+: saleae-logic-pro: /sr: saleae-logic-pro: /; /^sr: saleae-logic-pro: firmware file not found/d; /^sr: device: saleae-logic-pro: Opening device instance/d; /^sr: (session|hwdriver|resource): /d; s/^Failed to open device.*/Failed to open device./; s/^(Unknown sample rate|device disconnected).*/Failed to start session./; s/(I2C wake read \()0x(04|00)/\1BYTE/; s/(read-back \()0x(00|55)/\1BYTE/'
     # A renumerated device's address, in the text the harness's conn=
     # rule does not reach (--show, --get).
     C='s/conn(=|: )[0-9]+\.[0-9]+/conn\1BUS.ADDR/g'
@@ -136,7 +136,7 @@ emu_cases() {
     # the same (the stdout case below shows it).
     # oxrok lists nothing for a conn= that names nothing (api.c:219-236).
     W="api.c:222 filters only when sr_usb_find() found something: if (conn_devices) ... so a conn that matches nothing, or that it refuses, selects every Logic Pro; api.c:194-212 uploads to every board whatever the conn"
-    emu_case "bad conn" --oracle-differs "$W" --stderr --filter 's/^sr: usb: //; s/^oxrok: [a-z]+: [a-z0-9_:]+: //' -- -d $F:conn=nonsense --scan
+    emu_case "bad conn" --oracle-differs "$W" --stderr --filter 's/^sr: usb: //; s/^oxrok: [a-z]+: [a-z0-9_:-]+: //' -- -d $F:conn=nonsense --scan
     emu_case "bad conn lists" --oracle-differs "$W" --keep-header --no-output --filter "$C" -- -d $F:conn=nonsense --scan
     emu_case "show" --keep-header --filter "$C" -- -d $F --show
     emu_case "by ids" --oxrok-fails "no transfer for 1 s" --digest --filter "$B4" -- -d $F:conn=21a9.1006 -C $D4 --continuous -O bits

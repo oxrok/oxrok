@@ -18,7 +18,7 @@ emu_cases() {
     # The core's line about a refused start holds a pointer.
     P='s/(non-existing event source) 0x[0-9a-f]+/\1/'
     # oxrok's log prefix, on its side only.
-    L='s/^oxrok: [a-z]+: oxrok::drivers::link_mso19(::protocol)?: /sr: link-mso19: /'
+    L='s/^oxrok: [a-z]+: link-mso19: /sr: link-mso19: /'
     # A refused setting or start in each tool's words: the core's lines are C's
     # alone, and what follows is the error each has for it.
     # A refused setting in each tool's words, oxrok's named in full.

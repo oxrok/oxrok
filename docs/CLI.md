@@ -21,6 +21,12 @@ Deliberate, and kept small:
   libsigrok's VCD reader prefixes the scope name to the channels of a
   file oxrok wrote (`oxrok.D0`); oxrok's reader treats both scope names
   as its own.
+- A log line is `oxrok: LEVEL: SOURCE: message`, where sigrok-cli
+  prints `sr: PREFIX: message`. A driver's SOURCE is its id
+  (`bkprecision-1856d`), or the module's name for a module with
+  several (`serial-dmm`, `scpi-pps`), near libsigrok's `LOG_PREFIX`;
+  the rest of oxrok logs under its Rust module path
+  (`oxrok::cli::pipeline`).
 - `META samplerate: N` lines are printed only when the `analog` output
   is selected with `-O analog`. sigrok-cli prints them whenever a file
   input or a driver reports a sample rate, even into binary output.

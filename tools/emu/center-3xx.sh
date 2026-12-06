@@ -18,7 +18,7 @@ emu_cases() {
     # sr_strerror's words against core::config_set's reason.
     A='s/^(Failed to set device option .limit_samples.: invalid argument): it cannot be 0\.$/\1./'
     # oxrok's log prefix, on its side only.
-    P='s/^oxrok: (err|warn|info): oxrok::drivers::center_3xx: /sr: center-3xx: /'
+    P='s/^oxrok: (err|warn|info): center-3xx: /sr: center-3xx: /'
     CHANNEL_BUG="handle_packet sends all four whatever -C said (protocol.c:158-166 has no ch->enabled), and the analog output prints them; csv honours it; oxrok sends those asked for"
     NO_RETRY="receive_data sets request_new_packet from the last read alone and sends A only when it is set (protocol.c:233, :239-242), with no expiry, so no whole packet means no more A and no end to a --samples capture; oxrok asks again, and fails after 10 s with no sample"
     STRAY_BUG="handle_new_data keeps what is left after a packet (protocol.c:207-208) and the search takes 02 and, 44 on, 03 (:48), so a stray 02 ahead of a reply whose byte 43 is 3 is a packet a byte out: T1 51.3 F, in place of 291 C; oxrok drops it ahead of a request"

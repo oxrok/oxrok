@@ -27,7 +27,7 @@ s/3d3e0d0a//g
 /^bulk_in 82 -> $/d
 /^bulk_out 02 $/d'
     # oxrok's log prefix, on its side only.
-    L='s/^oxrok: (err|warn): oxrok::drivers::fluke_45(::protocol)?: /sr: fluke-45: /'
+    L='s/^oxrok: (err|warn): fluke-45: /sr: fluke-45: /'
     fc() { fc_name=$1; shift; emu_case "$fc_name" --tx-filter "$P" "$@"; }
     # The same, cut where the clock takes over; a later --tx-filter replaces an earlier.
     upto() { printf '%s\n%s' "$P" "$1"; }

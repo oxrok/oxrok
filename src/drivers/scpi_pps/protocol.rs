@@ -34,6 +34,7 @@
 //! sign, and a line end lost along with the next answer's first digits. See the test
 //! `what_damage_a_reading_survives`, which counts them.
 
+use super::LOG_TARGET;
 use super::profiles::{Dialect, Profile};
 use crate::core::{Error, Key, Packet, Result, Value};
 use crate::scpi::{CmdArg, Scpi};
@@ -323,7 +324,10 @@ pub fn regulation(dialect: Dialect, answer: &str) -> Result<String> {
     if matches!(word, "CV" | "CC" | "CC-" | "UR" | "") {
         Ok(word.to_owned())
     } else {
-        log::error!("Unknown response to SCPI_CMD_GET_OUTPUT_REGULATION: {word}");
+        log::error!(
+            target: LOG_TARGET,
+            "Unknown response to SCPI_CMD_GET_OUTPUT_REGULATION: {word}"
+        );
         Err(Error::device(format!("Unknown regulation answer: '{word}'")))
     }
 }
@@ -391,19 +395,25 @@ impl Link {
     fn resync(&mut self) -> Result<()> {
         let (query, name) = self.identify.clone();
         let patience = self.patience;
-        log::warn!("An answer came cut short: asking {query} to find where the line is.");
+        log::warn!(
+            target: LOG_TARGET,
+            "An answer came cut short: asking {query} to find where the line is."
+        );
         let scpi = self.scpi()?;
         scpi.send(query)?;
         for _ in 0..patience {
             match scpi.late_answer() {
                 Ok(line) if line.contains(&name) => return Ok(()),
-                Ok(line) => log::debug!("Dropped '{line}' ahead of the answer to {query}."),
+                Ok(line) => log::debug!(
+                    target: LOG_TARGET,
+                    "Dropped '{line}' ahead of the answer to {query}."
+                ),
                 Err(Error::Timeout) => {}
                 Err(e) if is_unusable(&e) => {}
                 Err(e) => return Err(e),
             }
         }
-        log::warn!("No answer to {query}: the line may still be out of step.");
+        log::warn!(target: LOG_TARGET, "No answer to {query}: the line may still be out of step.");
         Ok(())
     }
 
@@ -531,7 +541,7 @@ impl Link {
         for line in lines {
             let sent = self.scpi().and_then(|s| s.send(line));
             if let Err(e) = sent {
-                log::debug!("{line}: {e}.");
+                log::debug!(target: LOG_TARGET, "{line}: {e}.");
                 return;
             }
         }
@@ -550,7 +560,7 @@ impl Link {
             super::profiles::Status::Hp6630b => hp_6630b_status(scpi, &mut packets),
         };
         if let Err(e) = result {
-            log::debug!("Status update: {e}.");
+            log::debug!(target: LOG_TARGET, "Status update: {e}.");
         }
         packets
     }
@@ -592,7 +602,10 @@ fn ea_status(scpi: &mut Scpi, packets: &mut Vec<Packet>) -> Result<()> {
     if cv || cc {
         match regulation_of(cv, cc, false, false) {
             Some(word) => packets.push(Packet::Meta(vec![(Key::Regulation, Value::from(word))])),
-            None => log::debug!("Undefined regulation for EA PS 20xx (CV={cv}, CC={cc})."),
+            None => log::debug!(
+                target: LOG_TARGET,
+                "Undefined regulation for EA PS 20xx (CV={cv}, CC={cc})."
+            ),
         }
     }
     Ok(())
@@ -612,6 +625,7 @@ fn hp_6630a_status(scpi: &mut Scpi, packets: &mut Vec<Packet>) -> Result<()> {
         match regulation_of(cv, cc_pos, cc_neg, unreg) {
             Some(word) => packets.push(Packet::Meta(vec![(Key::Regulation, Value::from(word))])),
             None => log::debug!(
+                target: LOG_TARGET,
                 "Undefined regulation for HP 66xxA (CV={cv}, CC+={cc_pos}, CC-={cc_neg}, \
                  UR={unreg})."
             ),
@@ -659,6 +673,7 @@ fn hp_6630b_status(scpi: &mut Scpi, packets: &mut Vec<Packet>) -> Result<()> {
             Some(word) => packets.push(Packet::Meta(vec![(Key::Regulation, Value::from(word))])),
             // CV and CC+ at once, which happens from time to time.
             None => log::debug!(
+                target: LOG_TARGET,
                 "Undefined regulation for HP 66xxB (CV={cv}, CC+={cc_pos}, CC-={cc_neg}, \
                  UR={unreg})."
             ),

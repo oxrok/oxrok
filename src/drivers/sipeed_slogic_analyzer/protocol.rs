@@ -59,6 +59,7 @@
 //! reports. Over USB 2 an analyzer is held to 320 MHz over the channel
 //! count, a 32U3 over 5 Gbit/s to 3200 MHz over it ([`link_max_rate`]).
 
+use super::LOG_TARGET;
 use crate::core::{Error, TriggerMatch};
 use crate::usb::{ControlRequest, Speed, Transport};
 use std::time::Duration;
@@ -593,7 +594,7 @@ impl Link {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        log::warn!("device STOP failed after {tries} tries");
+        log::warn!(target: LOG_TARGET, "device STOP failed after {tries} tries");
         r
     }
 
@@ -608,7 +609,7 @@ impl Link {
     /// The sample endpoint's halt cleared; a failure is only logged.
     pub fn clear_halt(&mut self) {
         if let Err(e) = self.t.clear_halt(self.model.ep_in) {
-            log::debug!("clear_halt: {}", crate::usb::libusb_error_name(&e));
+            log::debug!(target: LOG_TARGET, "clear_halt: {}", crate::usb::libusb_error_name(&e));
         }
     }
 

@@ -58,7 +58,7 @@ emu_cases() {
     D4=0,1,2,3
     # The two tools prefix their log lines differently ("sr: DRIVER: "
     # and "oxrok: LEVEL: MODULE: "): the messages are compared without.
-    N='s/^sr: [a-z0-9-]+: //; s/^oxrok: [a-z]+: [a-z0-9_:]+: //'
+    N='s/^sr: [a-z0-9-]+: //; s/^oxrok: [a-z]+: [a-z0-9_:-]+: //'
     # The tool's own line when the open fails; oxrok adds the reason.
     O='s/^(Failed to open device).*$/\1./'
     # A capture that fails to start. The C driver logs nothing of its

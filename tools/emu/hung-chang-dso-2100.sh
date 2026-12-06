@@ -48,7 +48,7 @@ HC_WIN='1~50b; 4991,5011b; 10231,10238b; d'
 HC_COUNT="libsigrok's push_samples sends num_samples 4294967295 (protocol.c, since 99f8fa25)"
 # oxrok's log prefix made sigrok-cli's, and the detail of the reason oxrok's
 # message adds to sigrok-cli's own; the "words" cases keep oxrok's own.
-HC_O='oxrok: [a-z]+: oxrok::drivers::hung_chang_dso_2100(::protocol)?:'
+HC_O='oxrok: [a-z]+: hung-chang-dso-2100:'
 HC_W="s/^$HC_O /sr: hung-chang-dso-2100: /; s/^(Failed to set device option '[a-z_]+': invalid argument): .*\$/\\1./; s/^(Failed to set channels): .*\$/\\1./"
 # sigrok-cli's two lines rewritten as oxrok's one, as tools/emu/ipdbg-la.sh.
 HC_NOCH='s/^sr: session: hung-chang-dso-2100 device \(null\) has no enabled channels\.$/hung-chang-dso-2100 device has no enabled channels/

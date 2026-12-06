@@ -52,7 +52,7 @@ emu_cases() {
     # oxrok's log prefix on its side only, then libserialport's lines, which
     # only sigrok-cli has, by name. Anything else, a panic or a CLI error,
     # stays and fails the case.
-    L='s/^oxrok: (err|warn): oxrok::drivers::fluke_dmm(::protocol)?: /sr: fluke-dmm: /
+    L='s/^oxrok: (err|warn): fluke-dmm: /sr: fluke-dmm: /
 /^sr: serial-libsp: /d'
     # C's 199B sends no flags (FLAGS_BUG), so these cases compare the samples:
     # the flags go from the end of a line, under both tools. The differs

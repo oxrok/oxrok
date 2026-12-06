@@ -49,6 +49,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "gwinstek-gpd";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::PowerSupply];
 /// `gpd_serialcomms`, in the order they are tried.
@@ -122,21 +125,21 @@ impl Driver for GpdDriver {
             None => SERIALCOMMS.to_vec(),
         };
         for rate in rates {
-            log::info!("Probing serial port {conn} @ {rate}");
+            log::info!(target: LOG_TARGET, "Probing serial port {conn} @ {rate}");
             // A port that does not open is the next rate, as `scan`'s continue.
             let opened = Params::parse(rate)
                 .and_then(|params| Ok((crate::serial::open(&conn, params)?, params)));
             let (port, params) = match opened {
                 Ok(opened) => opened,
                 Err(e) => {
-                    log::error!("{e}");
+                    log::error!(target: LOG_TARGET, "{e}");
                     continue;
                 }
             };
             match probe(port, params) {
                 Ok(Some(link)) => return Ok(vec![Box::new(GpdDevice::new(link, conn))]),
                 Ok(None) => {}
-                Err(e) => log::debug!("Scan failed: {e}."),
+                Err(e) => log::debug!(target: LOG_TARGET, "Scan failed: {e}."),
             }
         }
         Ok(Vec::new())
@@ -156,14 +159,14 @@ fn probe(port: Box<dyn Port>, params: Params) -> Result<Option<Link>> {
         }
     }
     let Some(reply) = reply else {
-        log::error!("Device did not reply to identification request.");
+        log::error!(target: LOG_TARGET, "Device did not reply to identification request.");
         return Ok(None);
     };
     let Some(model) = protocol::lookup(&reply) else {
-        log::error!("Unsupported model '{}'.", String::from_utf8_lossy(&reply));
+        log::error!(target: LOG_TARGET, "Unsupported model '{}'.", String::from_utf8_lossy(&reply));
         return Ok(None);
     };
-    log::info!("Detected model '{}'.", model.name);
+    log::info!(target: LOG_TARGET, "Detected model '{}'.", model.name);
     link.model = model;
     if !link.read_everything()? {
         return Ok(None);
@@ -418,6 +421,7 @@ impl Device for GpdDevice {
     fn note_output(&self, module: &str) {
         if module == "csv" {
             log::warn!(
+                target: LOG_TARGET,
                 "Resulting CSV output data may be incomplete or incorrect: each reading gets a \
                  row of its own, with 0 for the other channel. Use -O analog."
             );
@@ -489,7 +493,7 @@ impl Capture {
         let mut invalid = None;
         let outcome = self.rounds(sink, stop, started, &mut samples, &mut invalid);
         if let Err(e) = &outcome {
-            log::error!("Acquisition failed: {e}.");
+            log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
         }
         invalid.map_or(outcome, Err)
     }
@@ -556,9 +560,13 @@ impl Capture {
                 None | Some(b'\r' | b'\n') if left.is_zero() => return Ok(Wait::Go(None)),
                 None | Some(b'\r' | b'\n') => {}
                 Some(byte) => {
-                    log::error!("No reply pending.");
+                    log::error!(target: LOG_TARGET, "No reply pending.");
                     let text = link.read_line(CAPTURE_BUFFER, Some(byte))?.unwrap_or_default();
-                    log::error!("Unexpected data '{}'.", String::from_utf8_lossy(&text));
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Unexpected data '{}'.",
+                        String::from_utf8_lossy(&text)
+                    );
                     drop(link);
                     if self.time_up(started) {
                         return Ok(Wait::End);
@@ -647,7 +655,7 @@ fn reading(
     let value = protocol::scan_f32(&reply);
     if value.is_none() {
         let reply = String::from_utf8_lossy(&reply);
-        log::error!("Invalid reply to {name}: '{reply}'.");
+        log::error!(target: LOG_TARGET, "Invalid reply to {name}: '{reply}'.");
         *invalid = Some(Error::device(format!("invalid reply to {name}: '{reply}'")));
     }
     Ok(value)
@@ -1029,7 +1037,7 @@ mod tests {
             true
         }
         fn log(&self, record: &log::Record<'_>) {
-            if record.target().starts_with("oxrok::drivers::gwinstek_gpd") {
+            if record.target() == LOG_TARGET {
                 logged_guard().push(record.args().to_string());
             }
         }

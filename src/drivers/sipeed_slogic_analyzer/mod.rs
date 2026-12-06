@@ -68,6 +68,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = DRIVER;
+
 const DRIVER: &str = "sipeed-slogic-analyzer";
 /// The threshold of a device just found or opened: the seventeenth step
 /// of 0.1 V as the list of thresholds adds them up, so that `--show`
@@ -159,7 +162,7 @@ impl Driver for SlogicDriver {
                     crate::usb::list_devices().is_ok_and(|all| all.iter().any(|d| s.matches(d)))
                 });
                 if !named {
-                    log::error!("No USB device matches conn={c}.");
+                    log::error!(target: LOG_TARGET, "No USB device matches conn={c}.");
                     return Ok(devices);
                 }
                 spec
@@ -181,9 +184,15 @@ impl Driver for SlogicDriver {
                 match found {
                     Ok(dev) => devices.push(Box::new(dev)),
                     Err(e) => {
-                        log::debug!("{} at USB {}: {e}", model.name, info.conn());
+                        log::debug!(
+                            target: LOG_TARGET,
+                            "{} at USB {}: {e}",
+                            model.name,
+                            info.conn()
+                        );
                         // Otherwise the user only sees that nothing was found.
                         log::warn!(
+                            target: LOG_TARGET,
                             "{} at USB {}.{} cannot be opened: it is in use by another program \
                              (close other SLogic or test tools) or not accessible (Linux: udev \
                              rule).",
@@ -361,7 +370,7 @@ impl SlogicDevice {
                 return Ok(t);
             }
         }
-        log::error!("Device not found (unplugged?).");
+        log::error!(target: LOG_TARGET, "Device not found (unplugged?).");
         Err(first)
     }
 
@@ -370,7 +379,7 @@ impl SlogicDevice {
     fn trigger_spec(&self, trigger: Option<&Trigger>) -> Result<Option<TriggerSpec>> {
         let Some(t) = trigger.filter(|t| !t.stages.is_empty()) else { return Ok(None) };
         if t.stages.len() > 1 {
-            log::error!("SLogic supports a single trigger stage.");
+            log::error!(target: LOG_TARGET, "SLogic supports a single trigger stage.");
             return Err(Error::not_supported("a trigger of more than one stage"));
         }
         let mut spec = TriggerSpec::default();
@@ -381,6 +390,7 @@ impl SlogicDevice {
             };
             if c.channel >= self.settings.channels as usize {
                 log::error!(
+                    target: LOG_TARGET,
                     "Trigger on {}, outside the {}-channel mode.",
                     ch.name,
                     self.settings.channels
@@ -409,9 +419,15 @@ impl SlogicDevice {
             pattern: s.pattern,
         };
         let limit = s.limit();
-        log::info!("Need {}x {}ch@{}MHz.", limit, s.channels, s.samplerate / 1_000_000);
+        log::info!(
+            target: LOG_TARGET,
+            "Need {}x {}ch@{}MHz.",
+            limit,
+            s.channels,
+            s.samplerate / 1_000_000
+        );
         if self.model.max_rate(s.channels) == 0 || s.samplerate == 0 {
-            log::error!("Failed to start the capture (-2).");
+            log::error!(target: LOG_TARGET, "Failed to start the capture (-2).");
             return Err(Error::arg("the analyzer has no such mode"));
         }
         let pretrigger = if spec.is_some() && limit != 0 {
@@ -619,10 +635,15 @@ impl Device for SlogicDevice {
         };
         t.claim_interface(protocol::INTERFACE).inspect_err(|e| match e {
             Error::Busy => log::error!(
+                target: LOG_TARGET,
                 "Unable to claim USB interface. Another program or driver has already claimed it."
             ),
             e => {
-                log::error!("Unable to claim USB interface: {}.", crate::usb::libusb_error_name(e));
+                log::error!(
+                    target: LOG_TARGET,
+                    "Unable to claim USB interface: {}.",
+                    crate::usb::libusb_error_name(e)
+                );
             }
         })?;
         let mut link = Link::new(t, self.model);
@@ -632,14 +653,19 @@ impl Device for SlogicDevice {
         let _ = link.reset();
         // The link may differ from the scan's after a replug.
         self.speed = link.transport().link_speed();
-        log::info!("opened {} on {} link", self.model.name, protocol::link_name(self.speed));
+        log::info!(
+            target: LOG_TARGET,
+            "opened {} on {} link",
+            self.model.name,
+            protocol::link_name(self.speed)
+        );
         // The C driver does not look. On a 16U3 with firmware of 2025-12 it
         // and this driver both saw one capture in nine run at the rate or
         // the channel mode of the capture before, and samples lost from
         // 160 MHz with 16 channels on; an update ended both
         // (docs/DEVICES.md).
         if let Some(advice) = self.model.firmware_advice(&self.info.serial) {
-            log::warn!("{advice}");
+            log::warn!(target: LOG_TARGET, "{advice}");
         }
         self.apply_channel_mode(self.settings.channels);
         self.apply_link_name();
@@ -821,23 +847,28 @@ impl Capture {
     fn begin(&self, link: &mut Link) -> Result<Box<dyn BulkStream>> {
         let _ = link.stop(2);
         if let Err(e) = link.prepare(&self.config) {
-            log::error!("configure failed ({})", e.code());
-            log::error!("Failed to start the capture ({}).", if e.code() == -2 { -2 } else { -3 });
+            log::error!(target: LOG_TARGET, "configure failed ({})", e.code());
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to start the capture ({}).",
+                if e.code() == -2 { -2 } else { -3 }
+            );
             return Err(e.into());
         }
         let stream = self.submit(link).inspect_err(|e| {
-            log::debug!("The sample transfers: {e}");
-            log::error!("cannot submit any USB transfer");
-            log::error!("Failed to start the capture (-3).");
+            log::debug!(target: LOG_TARGET, "The sample transfers: {e}");
+            log::error!(target: LOG_TARGET, "cannot submit any USB transfer");
+            log::error!(target: LOG_TARGET, "Failed to start the capture (-3).");
         })?;
         if let Err(e) = link.run() {
-            log::error!("RUN failed ({})", e.code());
+            log::error!(target: LOG_TARGET, "RUN failed ({})", e.code());
             drop(stream);
             let _ = link.stop(protocol::STOP_TRIES);
-            log::error!("Failed to start the capture (-3).");
+            log::error!(target: LOG_TARGET, "Failed to start the capture (-3).");
             return Err(e.into());
         }
         log::debug!(
+            target: LOG_TARGET,
             "capture: {}ch@{}MHz limit={} xfer={}x{} ({}ms){}",
             self.config.channels,
             self.config.samplerate as f64 / 1e6,
@@ -858,7 +889,7 @@ impl Capture {
         let stream = self.submit(link)?;
         link.run().map_err(Error::from)?;
         self.rearms += 1;
-        log::info!("acquisition stall recovery: restarted capture.");
+        log::info!(target: LOG_TARGET, "acquisition stall recovery: restarted capture.");
         Ok(stream)
     }
 
@@ -972,6 +1003,7 @@ impl Capture {
                     let waiting = backlog.push(data);
                     if waiting > protocol::MAX_BACKLOG_BYTES {
                         log::error!(
+                            target: LOG_TARGET,
                             "{} MiB of samples wait to be taken: the analyzer sends them faster \
                              than they are written.",
                             waiting >> 20
@@ -998,7 +1030,7 @@ impl Capture {
             let idle = last.elapsed();
             if started {
                 if idle > idle_limit {
-                    log::error!("acquisition stall: aborting capture.");
+                    log::error!(target: LOG_TARGET, "acquisition stall: aborting capture.");
                     break Left::Failed(
                         "stall",
                         Error::Device(format!(
@@ -1009,13 +1041,13 @@ impl Capture {
                 }
             } else if idle >= start_wait {
                 if self.rearms > 0 {
-                    log::error!("acquisition stall: aborting capture.");
+                    log::error!(target: LOG_TARGET, "acquisition stall: aborting capture.");
                     break Left::Failed(
                         "stall",
                         Error::device("the analyzer sent no samples, also when started again"),
                     );
                 }
-                log::warn!("USB stream did not start; re-arming.");
+                log::warn!(target: LOG_TARGET, "USB stream did not start; re-arming.");
                 // The transfers are cancelled before the stop here.
                 stream = None;
                 match self.rearm(link) {
@@ -1072,15 +1104,16 @@ impl Capture {
             && mbps < 0.9 * report.expected_mbps()
         {
             log::warn!(
+                target: LOG_TARGET,
                 "USB link slower than the analyzer ({mbps:.1} of {:.1} MB/s); drained at the \
                  host's pace.",
                 report.expected_mbps()
             );
         }
         if matches!(end, End::Error(_)) {
-            log::error!("{}", report.line());
+            log::error!(target: LOG_TARGET, "{}", report.line());
         } else {
-            log::info!("{}", report.line());
+            log::info!(target: LOG_TARGET, "{}", report.line());
         }
         outcome
     }

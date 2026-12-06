@@ -66,6 +66,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "gmc-mh-1x-2x";
+
 /// `SERIALCOMM_2X_RS232`.
 const SERIALCOMM_2X_RS232: &str = "9600/6n1/dtr=1/rts=1/flow=0";
 /// `SERIALCOMM_1X_RS232`: 8192 Bd is the meter's, this is closer with a divider.
@@ -149,7 +152,7 @@ fn scan_open(conn: &str, serialcomm: &str) -> Option<(Box<dyn Port>, Params)> {
     match opened {
         Ok(opened) => Some(opened),
         Err(e) => {
-            log::error!("{e}");
+            log::error!(target: LOG_TARGET, "{e}");
             None
         }
     }
@@ -281,7 +284,7 @@ impl Driver for GmcBd232Driver {
             return Ok(Vec::new());
         };
         let meters = probe_bidi(port, params, WAKE_WAIT, ANSWER_WAIT).unwrap_or_else(|e| {
-            log::debug!("Scan failed: {e}.");
+            log::debug!(target: LOG_TARGET, "Scan failed: {e}.");
             Vec::new()
         });
         Ok(meters
@@ -303,7 +306,7 @@ fn probe_bidi(
 ) -> Result<Vec<Decoder>> {
     let request = protocol::status_request(0);
     let timeout = serial::serial_timeout(&params, WIRE_BYTES as u32);
-    log::info!("Write some data and wait 3s to turn on powered off device...");
+    log::info!(target: LOG_TARGET, "Write some data and wait 3s to turn on powered off device...");
     for _ in 0..3 {
         port.write_timeout(&request, timeout)?;
         std::thread::sleep(wake);
@@ -462,7 +465,7 @@ impl GmcDevice {
         if !off {
             return Err(Error::arg("power_off takes only on: nothing switches a meter on"));
         }
-        log::info!("Powering device off.");
+        log::info!(target: LOG_TARGET, "Powering device off.");
         let mut link = self.link.lock().expect("link lock");
         let wire = protocol::power_off_request(link.decoder.addr);
         link.send(&wire)?;
@@ -909,7 +912,7 @@ impl Capture {
             }
             // A meter's rate may be minutes, so this goes on, and says so.
             if note.due(last_data, Instant::now()) {
-                log::warn!("{}", no_data_warning(self.silence_warning));
+                log::warn!(target: LOG_TARGET, "{}", no_data_warning(self.silence_warning));
             }
         }
     }
@@ -1014,7 +1017,10 @@ impl Capture {
                         sent
                     }
                     Some(_) => {
-                        log::debug!("Dropping an answer to an earlier request.");
+                        log::debug!(
+                            target: LOG_TARGET,
+                            "Dropping an answer to an earlier request."
+                        );
                         true
                     }
                     None => true,
@@ -1039,7 +1045,7 @@ impl Capture {
                 )));
             }
             if note.due(last_sample, now) {
-                log::warn!("{}", no_reading_warning(self.silence_warning));
+                log::warn!(target: LOG_TARGET, "{}", no_reading_warning(self.silence_warning));
             }
             // Read before the timer, as `fd_source_check` does: an answer that is
             // here wins, or one stall would send an extra request.
@@ -1049,7 +1055,7 @@ impl Capture {
                 requests.turn(now)
             };
             if turn == Turn::Expired {
-                log::trace!("Request timeout.");
+                log::trace!(target: LOG_TARGET, "Request timeout.");
                 requests.expire();
             }
             if turn != Turn::Wait {

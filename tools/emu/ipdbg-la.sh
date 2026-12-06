@@ -22,7 +22,7 @@ emu_cases() {
     T=ipdbg-la:conn=tcp-raw/127.0.0.1/$EMU_TCP_PORT
     # A capture's output in few lines, and through --digest the hash of all of it.
     A='1~64!d'
-    L='s/^oxrok: [a-z]+: oxrok::drivers::ipdbg_la(::protocol)?: /sr: ipdbg-la: /'
+    L='s/^oxrok: [a-z]+: ipdbg-la: /sr: ipdbg-la: /'
     # The words of the system's resolver are its own, in both tools.
     R0='s/(invalid argument).*$/\1./'
     W="$L

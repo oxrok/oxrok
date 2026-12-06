@@ -42,6 +42,7 @@
 //! samples of one enabled channel, first sample in bit 31, the channels in
 //! turn ([`Converter`]).
 
+use super::LOG_TARGET;
 use crate::core::firmware;
 use crate::core::{Error, Result};
 use crate::usb::{ControlRequest, Transport, libusb_error_name};
@@ -127,7 +128,7 @@ fn load_resource(name: &str, max: usize) -> Result<Vec<u8>> {
 /// The file of `upload_firmware()`, loaded before the device is opened.
 pub fn load_firmware(name: &str) -> Result<Vec<u8>> {
     let image = load_resource(name, FW_MAX_SIZE)?;
-    log::info!("Uploading firmware '{name}'.");
+    log::info!(target: LOG_TARGET, "Uploading firmware '{name}'.");
     Ok(image)
 }
 
@@ -146,33 +147,39 @@ pub fn send_firmware(t: &mut dyn Transport, image: &[u8], reached: &mut bool) ->
         let address = u32::from_le_bytes([h[2], h[3], h[4], h[5]]);
         let is_final = h[6] != 0;
         if size > FW_MAX_PART_SIZE {
-            log::error!("Part too large ({size}).");
+            log::error!(target: LOG_TARGET, "Part too large ({size}).");
             return Err(Error::device("firmware part too large"));
         }
         offset += FW_HEADER_SIZE;
         let Some(data) = image.get(offset..offset + size) else {
-            log::error!("Truncated firmware file.");
+            log::error!(target: LOG_TARGET, "Truncated firmware file.");
             return Err(Error::device("truncated firmware file"));
         };
         #[allow(clippy::cast_possible_truncation)]
         let (value, index) = (address as u16, (address >> 16) as u16);
         t.control_out(ControlRequest::vendor(0xa0, value, index), data, FW_TIMEOUT).inspect_err(
-            |e| log::error!("Unable to send firmware to device: {}.", libusb_error_name(e)),
+            |e| {
+                log::error!(
+                    target: LOG_TARGET,
+                    "Unable to send firmware to device: {}.",
+                    libusb_error_name(e)
+                );
+            },
         )?;
         *reached = true;
         if size == 0 {
-            log::info!("Started firmware at 0x{address:x}.");
+            log::info!(target: LOG_TARGET, "Started firmware at 0x{address:x}.");
         } else {
-            log::trace!("Uploaded {size} bytes.");
+            log::trace!(target: LOG_TARGET, "Uploaded {size} bytes.");
         }
         offset += size;
         last = Some((size, is_final));
     }
     if last != Some((0, true)) {
-        log::error!("Missing final part.");
+        log::error!(target: LOG_TARGET, "Missing final part.");
         return Err(Error::device("missing final firmware part"));
     }
-    log::info!("Firmware upload done.");
+    log::info!(target: LOG_TARGET, "Firmware upload done.");
     Ok(())
 }
 
@@ -238,14 +245,14 @@ pub fn rate_registers(samplerate: u64) -> Option<(u8, u8)> {
 
 /// A failure the driver reports at debug level, and returns.
 fn failure(mut msg: String) -> Error {
-    log::debug!("{msg}");
+    log::debug!(target: LOG_TARGET, "{msg}");
     msg.truncate(msg.trim_end_matches('.').len());
     Error::Device(msg)
 }
 
 /// A failure the driver reports at error level, and returns.
 fn fatal(mut msg: String) -> Error {
-    log::error!("{msg}");
+    log::error!(target: LOG_TARGET, "{msg}");
     msg.truncate(msg.trim_end_matches('.').len());
     Error::Device(msg)
 }
@@ -269,7 +276,7 @@ impl Link {
 
     fn step(&mut self) {
         let next = iterate_lfsr(self.lfsr);
-        log::trace!("Iterate 0x{:08x} -> 0x{next:08x}", self.lfsr);
+        log::trace!(target: LOG_TARGET, "Iterate 0x{:08x} -> 0x{next:08x}", self.lfsr);
         self.lfsr = next;
     }
 
@@ -284,7 +291,11 @@ impl Link {
             .transport
             .bulk_out(EP_COMMAND_OUT, &encrypted, COMMAND_TIMEOUT)
             .inspect_err(|e| {
-                log::debug!("Failed to send request 0x{command:02x}: {}.", libusb_error_name(e));
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Failed to send request 0x{command:02x}: {}.",
+                    libusb_error_name(e)
+                );
             })?;
         if sent != req.len() {
             return Err(failure(format!(
@@ -299,6 +310,7 @@ impl Link {
         let data =
             self.transport.bulk_in(EP_COMMAND_IN, want, COMMAND_TIMEOUT).inspect_err(|e| {
                 log::debug!(
+                    target: LOG_TARGET,
                     "Failed to receive response to request 0x{command:02x}: {}.",
                     libusb_error_name(e)
                 );
@@ -403,19 +415,19 @@ impl Link {
             |b: &[u8]| format!("0x{:02x} 0x{:02x} 0x{:02x} 0x{:02x}", b[0], b[1], b[2], b[3]);
         self.wake_i2c()?;
         let random = self.crypto(&CRYPTO_RANDOM, 32)?;
-        log::debug!("random: {}", first4(&random[1..]));
+        log::debug!(target: LOG_TARGET, "random: {}", first4(&random[1..]));
         let mut nonce = [0; 32];
         for _ in 0..2 {
             let rsp = self.crypto(&CRYPTO_NONCE, 32)?;
             nonce.copy_from_slice(&rsp[1..33]);
-            log::debug!("nonce: {}", first4(&nonce));
+            log::debug!(target: LOG_TARGET, "nonce: {}", first4(&nonce));
         }
         let rsp = self.crypto(&CRYPTO_SIGN, 64)?;
-        log::debug!("sig: {}", first4(&rsp[1..]));
+        log::debug!(target: LOG_TARGET, "sig: {}", first4(&rsp[1..]));
         let crc = [rsp[65], rsp[66]];
-        log::debug!("sig crc: 0x{:02x} 0x{:02x}", crc[0], crc[1]);
+        log::debug!(target: LOG_TARGET, "sig crc: 0x{:02x} 0x{:02x}", crc[0], crc[1]);
         let key = auth_key(&nonce, crc);
-        log::debug!("Authenticate 0x{:08x} -> 0x{key:08x}", self.lfsr);
+        log::debug!(target: LOG_TARGET, "Authenticate 0x{:08x} -> 0x{key:08x}", self.lfsr);
         self.lfsr = key;
         Ok(())
     }
@@ -423,7 +435,7 @@ impl Link {
     /// `upload_bitstream()`.
     fn upload_bitstream(&mut self) -> Result<()> {
         let image = load_resource(BITSTREAM, BITSTREAM_MAX_SIZE)?;
-        log::info!("Uploading bitstream '{BITSTREAM}'.");
+        log::info!(target: LOG_TARGET, "Uploading bitstream '{BITSTREAM}'.");
         let rsp = self.transact(&[0x00, COMMAND_INIT_BITSTREAM], 1)?;
         if rsp[0] != 0x00 {
             return Err(fatal(format!("Failed to start bitstream upload (0x{:02x}).", rsp[0])));
@@ -437,7 +449,7 @@ impl Link {
     #[allow(clippy::cast_possible_truncation)]
     fn send_bitstream(&mut self, image: &[u8]) -> Result<()> {
         for part in image.chunks(BITSTREAM_PART_SIZE) {
-            log::trace!("Uploading {} bytes.", part.len());
+            log::trace!(target: LOG_TARGET, "Uploading {} bytes.", part.len());
             let [ll, lh] = (part.len() as u16).to_le_bytes();
             let mut req = vec![0x00, COMMAND_SEND_BITSTREAM, ll, lh];
             req.extend_from_slice(part);
@@ -446,7 +458,7 @@ impl Link {
                 return Err(failure(format!("Failed to do bitstream upload (0x{:02x}).", rsp[0])));
             }
         }
-        log::info!("Bitstream upload done.");
+        log::info!(target: LOG_TARGET, "Bitstream upload done.");
         self.write_reg(REG_SCRATCH, SCRATCH_MAGIC)?;
         let value = self.read_reg(REG_SCRATCH)?;
         if value != SCRATCH_MAGIC {
@@ -460,39 +472,39 @@ impl Link {
         self.reseed()?;
         let version = self.transact(&[0x00, COMMAND_READ_FW_VER], 128)?;
         let text = version[..63].split(|&b| b == 0).next().unwrap_or_default();
-        log::debug!("fw-version: {}", String::from_utf8_lossy(text));
-        log::debug!("read serial");
+        log::debug!(target: LOG_TARGET, "fw-version: {}", String::from_utf8_lossy(text));
+        log::debug!(target: LOG_TARGET, "read serial");
         self.read_eeprom(0x08, 8)?;
         if self.read_reg(REG_SCRATCH)? == SCRATCH_MAGIC {
-            log::info!("Skipping bitstream upload.");
+            log::info!(target: LOG_TARGET, "Skipping bitstream upload.");
         } else {
             self.upload_bitstream()?;
         }
-        log::debug!("reset ADC");
+        log::debug!(target: LOG_TARGET, "reset ADC");
         self.write_reg(0x00, 0x00)?;
         self.write_reg(0x00, 0x80)?;
-        log::debug!("init ADC");
+        log::debug!(target: LOG_TARGET, "init ADC");
         for (address, value) in ADC_INIT {
             self.write_adc(address, value)?;
         }
         self.write_reg(0x15, 0x00)?;
         self.write_adc(0x0f, 0x0100)?;
-        log::debug!("resets");
+        log::debug!(target: LOG_TARGET, "resets");
         for bit in [0x02, 0x04, 0x08] {
             self.write_reg(0x00, bit)?;
             self.write_reg(0x00, 0x00)?;
         }
-        log::debug!("read dummy");
+        log::debug!(target: LOG_TARGET, "read dummy");
         for i in 0..8 {
             self.read_reg(0x41 + i)?;
         }
-        log::debug!("read/write magic");
+        log::debug!(target: LOG_TARGET, "read/write magic");
         let magic = self.read_eeprom(0x10, 16)?;
         for byte in magic {
             self.write_reg(0x17, byte)?;
         }
         let temperature = self.transact(&[0x00, COMMAND_READ_TEMP], 1)?[0].cast_signed();
-        log::debug!("temperature = {temperature}");
+        log::debug!(target: LOG_TARGET, "temperature = {temperature}");
         Ok(())
     }
 
@@ -501,7 +513,7 @@ impl Link {
     /// one, the start command.
     pub fn prepare(&mut self, channels: u16, divider: u8, pre_divider: u8) -> Result<()> {
         if let Err(e) = self.authenticate() {
-            log::warn!("No authentication, capturing all the same: {e}.");
+            log::warn!(target: LOG_TARGET, "No authentication, capturing all the same: {e}.");
         }
         let [low, high] = channels.to_le_bytes();
         #[allow(clippy::cast_possible_truncation)]
@@ -538,7 +550,7 @@ impl Link {
         if let Ok(status) = self.read_reg(REG_STATUS)
             && status != 0x20
         {
-            log::error!("Capture error (status reg = 0x{status:02x}).");
+            log::error!(target: LOG_TARGET, "Capture error (status reg = 0x{status:02x}).");
         }
     }
 }

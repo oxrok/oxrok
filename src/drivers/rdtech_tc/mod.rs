@@ -43,6 +43,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "rdtech-tc";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::EnergyMeter];
 const SERIALCOMM: &str = "115200/8n1";
@@ -116,12 +119,12 @@ impl Driver for RdtechTcDriver {
         let (mut port, params) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
         let Some(info) = probe(port.as_mut()) else {
-            log::error!("Failed to find a supported RDTech TC device.");
+            log::error!(target: LOG_TARGET, "Failed to find a supported RDTech TC device.");
             return Ok(Vec::new());
         };
         Ok(vec![Box::new(RdtechTcDevice::new(&info, conn, params))])
@@ -130,18 +133,18 @@ impl Driver for RdtechTcDriver {
 
 /// `rdtech_tc_probe`: asks once, and what a good reply says.
 fn probe(port: &mut dyn Port) -> Option<protocol::DevInfo> {
-    log::debug!("Poll request '{}'.", String::from_utf8_lossy(POLL_REQUEST));
+    log::debug!(target: LOG_TARGET, "Poll request '{}'.", String::from_utf8_lossy(POLL_REQUEST));
     if port.write(POLL_REQUEST).is_err() {
-        log::error!("Failed to send probe request.");
+        log::error!(target: LOG_TARGET, "Failed to send probe request.");
         return None;
     }
     let mut reply = [0; POLL_LEN];
     if !matches!(crate::serial::read_blocking(port, &mut reply, PROBE_TIMEOUT), Ok(POLL_LEN)) {
-        log::error!("Failed to read probe response.");
+        log::error!(target: LOG_TARGET, "Failed to read probe response.");
         return None;
     }
     let Some(plain) = protocol::process_poll(&reply) else {
-        log::error!("Unrecognized TC device!");
+        log::error!(target: LOG_TARGET, "Unrecognized TC device!");
         return None;
     };
     Some(protocol::dev_info(&plain))
@@ -316,7 +319,7 @@ impl Device for RdtechTcDevice {
             let mut slot = self.port.lock().expect("port lock");
             let port = slot.as_mut().ok_or_else(|| Error::device("device is not open"))?;
             port.write(POLL_REQUEST).inspect_err(|_| {
-                log::error!("Unable to send poll request.");
+                log::error!(target: LOG_TARGET, "Unable to send poll request.");
             })?;
         }
         let capture = Capture {
@@ -428,7 +431,7 @@ impl Capture {
         let n = match port.read(&mut rx.buf[rx.len..], SOURCE_PERIOD) {
             Ok(n) => n,
             Err(e) => {
-                log::error!("Acquisition failed: {e}.");
+                log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                 return Pass::Failed(e);
             }
         };
@@ -445,7 +448,7 @@ impl Capture {
         }
         let reply: &[u8; POLL_LEN] = rx.buf[..POLL_LEN].try_into().expect("the length");
         let Some(plain) = protocol::process_poll(reply) else {
-            log::error!("Failed to process poll packet.");
+            log::error!(target: LOG_TARGET, "Failed to process poll packet.");
             return Pass::Failed(Error::device("failed to process poll packet"));
         };
         if !self.send_frame(&plain, sink) {
@@ -484,7 +487,11 @@ impl Capture {
         if rx.len > 0 || rx.since_request == 0 {
             let only_frames_can_end = self.limit_frames > 0 && self.limit.is_none();
             if only_frames_can_end && rx.quiet_since.elapsed() > self.no_reply_bound {
-                log::error!("No reply from the device for {:?}.", self.no_reply_bound);
+                log::error!(
+                    target: LOG_TARGET,
+                    "No reply from the device for {:?}.",
+                    self.no_reply_bound
+                );
                 return Pass::Failed(Error::device(format!(
                     "no reply from the device for {:?}",
                     self.no_reply_bound
@@ -496,8 +503,8 @@ impl Capture {
             return Pass::Go;
         }
         if let Err(e) = port.write(POLL_REQUEST) {
-            log::error!("Unable to send poll request.");
-            log::debug!("{e}");
+            log::error!(target: LOG_TARGET, "Unable to send poll request.");
+            log::debug!(target: LOG_TARGET, "{e}");
             rx.write_failures += 1;
             return if rx.write_failures >= MAX_WRITE_FAILURES {
                 Pass::Failed(e)

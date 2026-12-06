@@ -42,6 +42,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "serial-dmm";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Multimeter];
 // sigrok lists conn for these meters but cannot read it back, so its
@@ -142,14 +145,14 @@ impl Driver for SerialDmmDriver {
             Ok(p) => p,
             // A default cable that is not plugged in is not an error.
             Err(e) if !given => {
-                log::debug!("{}: {e}", self.0.id);
+                log::debug!(target: LOG_TARGET, "{}: {e}", self.0.id);
                 return Ok(Vec::new());
             }
             // Nor is a given port that does not open (or refuses the
             // parameters): sigrok's scan finds no device, it does not
             // fail.
             Err(e) => {
-                log::error!("{}: {e}", self.0.id);
+                log::error!(target: LOG_TARGET, "{}: {e}", self.0.id);
                 return Ok(Vec::new());
             }
         };
@@ -157,14 +160,14 @@ impl Driver for SerialDmmDriver {
             after_open(port.as_mut())?;
         }
         let conn = port.name().to_owned();
-        log::info!("Probing serial port {conn}.");
+        log::info!(target: LOG_TARGET, "Probing serial port {conn}.");
         let found =
             detect(port.as_mut(), &self.0.protocol, self.0.request_unchecked, DETECT_TIMEOUT)?;
         if !found {
-            log::info!("No {} packets on {conn}.", self.0.id);
+            log::info!(target: LOG_TARGET, "No {} packets on {conn}.", self.0.id);
             return Ok(Vec::new());
         }
-        log::info!("Found device on port {conn}.");
+        log::info!(target: LOG_TARGET, "Found device on port {conn}.");
         // The scan ends in `serial_close` whatever the transport, and
         // `dev_open` opens the port again: `serial_open` sets the
         // parameters and flushes the receive side each time. With `HUPCL`
@@ -210,10 +213,10 @@ pub fn detect(
         && let Err(e) = port.write(req)
     {
         if !unchecked {
-            log::error!("Failed to request packet: {e}.");
+            log::error!(target: LOG_TARGET, "Failed to request packet: {e}.");
             return Ok(false);
         }
-        log::debug!("Packet request not sent: {e}.");
+        log::debug!(target: LOG_TARGET, "Packet request not sent: {e}.");
     }
     let start = Instant::now();
     let mut buf = Vec::with_capacity(BUF_SIZE);
@@ -226,12 +229,12 @@ pub fn detect(
         buf.push(byte[0]);
         if let Some((_, len)) = protocol.find_packet(&buf) {
             if buf.len() - protocol.packet_size > 2 * len {
-                log::warn!("Packet search dropped a lot of data.");
+                log::warn!(target: LOG_TARGET, "Packet search dropped a lot of data.");
             }
             return Ok(true);
         }
     }
-    log::info!("Didn't find a valid packet (read {} bytes).", buf.len());
+    log::info!(target: LOG_TARGET, "Didn't find a valid packet (read {} bytes).", buf.len());
     Ok(false)
 }
 
@@ -415,7 +418,7 @@ impl Device for DmmDevice {
                 let mut port = port;
                 let outcome = acq.run(port.as_mut(), &sink, &stop2);
                 if let Err(e) = &outcome {
-                    log::error!("Acquisition failed: {e}.");
+                    log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                 }
                 sink.end(outcome);
                 *slot.lock().expect("port lock") = Some(port);
@@ -452,11 +455,11 @@ impl Acquisition {
         match port.write(req) {
             Ok(()) => Ok(()),
             Err(e) if self.model.request_unchecked => {
-                log::debug!("Packet request not sent: {e}.");
+                log::debug!(target: LOG_TARGET, "Packet request not sent: {e}.");
                 Ok(())
             }
             Err(e) => {
-                log::error!("Failed to request packet: {e}.");
+                log::error!(target: LOG_TARGET, "Failed to request packet: {e}.");
                 Err(e)
             }
         }
@@ -465,7 +468,7 @@ impl Acquisition {
     /// Sends a packet's readings on the enabled channels: whether one
     /// went (a sample), or `None` when the sink is gone.
     fn send(&self, packet: &[u8], sink: &PacketSink) -> Option<bool> {
-        log::debug!("DMM packet: {}", hex(packet));
+        log::debug!(target: LOG_TARGET, "DMM packet: {}", hex(packet));
         let mut sent = false;
         for r in (self.model.protocol.parse)(packet) {
             if !self.enabled.get(r.channel).copied().unwrap_or(false) {
@@ -555,7 +558,7 @@ impl Acquisition {
                     if request_delay.is_zero() {
                         // handle_new_data ignores req_packet's result.
                         if let Err(e) = port.write(req) {
-                            log::error!("Failed to request packet: {e}.");
+                            log::error!(target: LOG_TARGET, "Failed to request packet: {e}.");
                         }
                         last_request = Some(Instant::now());
                     } else {
@@ -576,7 +579,7 @@ impl Acquisition {
                 last_request = Some(Instant::now());
             }
             if buf.len() == DMM_BUFSIZE {
-                log::info!("Dropping unparsed data to resync.");
+                log::info!(target: LOG_TARGET, "Dropping unparsed data to resync.");
                 buf.clear();
             }
         }

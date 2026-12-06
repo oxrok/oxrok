@@ -55,6 +55,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "kingst-la2016";
+
 /// The FX2's id, before and after the firmware upload.
 pub const ID: UsbId = UsbId { vendor: protocol::VID, product: protocol::PID };
 
@@ -141,10 +144,17 @@ fn iproduct(t: &mut dyn Transport) -> u8 {
 fn claim(t: &mut dyn Transport) -> Result<()> {
     t.claim_interface(protocol::INTERFACE).inspect_err(|e| match e {
         Error::Busy => {
-            log::error!("Cannot claim USB interface. Another program or driver using it?");
+            log::error!(
+                target: LOG_TARGET,
+                "Cannot claim USB interface. Another program or driver using it?"
+            );
         }
-        Error::Disconnected => log::error!("Device has been disconnected."),
-        e => log::error!("Cannot claim USB interface: {}.", libusb_error_name(e)),
+        Error::Disconnected => log::error!(target: LOG_TARGET, "Device has been disconnected."),
+        e => log::error!(
+            target: LOG_TARGET,
+            "Cannot claim USB interface: {}.",
+            libusb_error_name(e)
+        ),
     })
 }
 
@@ -153,7 +163,7 @@ fn claim(t: &mut dyn Transport) -> Result<()> {
 fn identify_read(mut t: Box<dyn Transport>, show_message: bool) -> Result<&'static Model> {
     claim(t.as_mut()).inspect_err(|_| {
         if show_message {
-            log::error!("Cannot communicate to MCU firmware.");
+            log::error!(target: LOG_TARGET, "Cannot communicate to MCU firmware.");
         }
     })?;
     let mut link = Link::new(t);
@@ -165,11 +175,11 @@ fn identify_read(mut t: Box<dyn Transport>, show_message: bool) -> Result<&'stat
 /// `ezusb_upload_firmware()` of the MCU firmware.
 fn upload(info: &UsbDeviceInfo, mut t: Box<dyn Transport>) -> Result<()> {
     let name = protocol::mcu_firmware(info.product_id);
-    log::info!("USB PID {:04x}, MCU firmware '{name}'.", info.product_id);
-    log::info!("uploading firmware to device on {}.{}", info.bus, info.address);
+    log::info!(target: LOG_TARGET, "USB PID {:04x}, MCU firmware '{name}'.", info.product_id);
+    log::info!(target: LOG_TARGET, "uploading firmware to device on {}.{}", info.bus, info.address);
     let image = crate::core::firmware::read(&name, "see docs/DEVICES.md")?;
     t.force_configuration(protocol::CONFIGURATION).inspect_err(|e| {
-        log::error!("Unable to set configuration: {}", libusb_error_name(e));
+        log::error!(target: LOG_TARGET, "Unable to set configuration: {}", libusb_error_name(e));
     })?;
     crate::ezusb::upload_firmware_logged(t.as_mut(), &name, &image)
 }
@@ -197,22 +207,22 @@ fn identify_wait(
     usb: &UsbDeviceInfo,
     uploaded: Instant,
 ) -> Result<(UsbDeviceInfo, &'static Model)> {
-    log::info!("Waiting for device to reset after firmware upload.");
+    log::info!(target: LOG_TARGET, "Waiting for device to reset after firmware upload.");
     if let Some(left) = protocol::RENUM_GONE_DELAY.checked_sub(uploaded.elapsed()) {
         std::thread::sleep(left);
     }
     loop {
         let elapsed = uploaded.elapsed();
-        log::trace!("Waited {}ms.", elapsed.as_millis());
+        log::trace!(target: LOG_TARGET, "Waited {}ms.", elapsed.as_millis());
         match identify_enum(usb) {
             Ok(found) => {
-                log::info!("Device came back after {}ms.", elapsed.as_millis());
+                log::info!(target: LOG_TARGET, "Device came back after {}ms.", elapsed.as_millis());
                 return Ok(found);
             }
             Err(e) => {
                 std::thread::sleep(protocol::RENUM_POLL_INTERVAL);
                 if elapsed >= protocol::RENUM_CHECK_PERIOD {
-                    log::error!("Device failed to re-enumerate.");
+                    log::error!(target: LOG_TARGET, "Device failed to re-enumerate.");
                     return Err(e);
                 }
             }
@@ -226,12 +236,12 @@ fn conn_devices(conn: &str) -> Result<Vec<UsbDeviceInfo>> {
     let found = match split_conn(conn) {
         Ok(c) => crate::usb::list_devices()?.into_iter().filter(|d| c.matches(d)).collect(),
         Err(msg) => {
-            log::error!("{msg}");
+            log::error!(target: LOG_TARGET, "{msg}");
             Vec::new()
         }
     };
     if found.is_empty() {
-        log::error!("Cannot find the specified connection '{conn}'.");
+        log::error!(target: LOG_TARGET, "Cannot find the specified connection '{conn}'.");
     }
     Ok(found)
 }
@@ -302,6 +312,7 @@ impl Driver for La2016Driver {
                 && !f.iter().any(|d| d.bus == info.bus && d.address == info.address)
             {
                 log::trace!(
+                    target: LOG_TARGET,
                     "Bus {}, addr {} do not match specified filter.",
                     info.bus,
                     info.address
@@ -313,6 +324,7 @@ impl Driver for La2016Driver {
             }
             let path = port_path(&info);
             log::debug!(
+                target: LOG_TARGET,
                 "USB enum found {:04x}:{:04x} at path {path}, {}.{}.",
                 info.vendor_id,
                 info.product_id,
@@ -322,39 +334,48 @@ impl Driver for La2016Driver {
             let mut t = match crate::usb::open(&info) {
                 Ok(t) => t,
                 Err(e) => {
-                    log::error!("Cannot open device: {}.", libusb_error_name(&e));
-                    log::error!("Cannot communicate to MCU firmware.");
-                    log::error!("Unknown or unsupported device type.");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Cannot open device: {}.",
+                        libusb_error_name(&e)
+                    );
+                    log::error!(target: LOG_TARGET, "Cannot communicate to MCU firmware.");
+                    log::error!(target: LOG_TARGET, "Unknown or unsupported device type.");
                     continue;
                 }
             };
             if iproduct(t.as_mut()) != protocol::IPRODUCT_INDEX {
                 // The firmware is missing: uploaded, the device
                 // renumerates and is looked for again below.
-                log::info!("Uploading MCU firmware to '{path}'.");
+                log::info!(target: LOG_TARGET, "Uploading MCU firmware to '{path}'.");
                 match upload(&info, t) {
                     Ok(()) => renum.push((info, Instant::now())),
                     Err(e) => {
-                        log::debug!("Firmware upload: {e}.");
-                        log::error!("MCU firmware upload failed.");
+                        log::debug!(target: LOG_TARGET, "Firmware upload: {e}.");
+                        log::error!(target: LOG_TARGET, "MCU firmware upload failed.");
                     }
                 }
                 continue;
             }
             log::info!(
+                target: LOG_TARGET,
                 "USB PID {:04x}, MCU firmware '{}'.",
                 info.product_id,
                 protocol::mcu_firmware(info.product_id)
             );
             match identify_read(t, true) {
                 Ok(model) => found.push((info, model)),
-                Err(_) => log::error!("Unknown or unsupported device type."),
+                Err(_) => log::error!(target: LOG_TARGET, "Unknown or unsupported device type."),
             }
         }
         for (info, uploaded) in renum {
             match identify_wait(&info, uploaded) {
                 Ok(f) => found.push(f),
-                Err(_) => log::debug!("Skipping unusable '{}'.", port_path(&info)),
+                Err(_) => log::debug!(
+                    target: LOG_TARGET,
+                    "Skipping unusable '{}'.",
+                    port_path(&info)
+                ),
             }
         }
         Ok(found
@@ -553,7 +574,11 @@ impl La2016Device {
                     protocol::CAPTURE_TIMEOUT,
                 )
                 .inspect_err(|e| {
-                    log::error!("Cannot submit USB transfer: {}.", libusb_error_name(e));
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Cannot submit USB transfer: {}.",
+                        libusb_error_name(e)
+                    );
                 })
                 .map_err(Failure::Start)?;
             Some(stream)
@@ -744,10 +769,15 @@ impl Device for La2016Device {
                     (iproduct(t.as_mut()) == protocol::IPRODUCT_INDEX).then_some((d, t))
                 });
             let Some((d, mut t)) = found else {
-                log::error!("Cannot open device.");
+                log::error!(target: LOG_TARGET, "Cannot open device.");
                 return Err(Error::device("device not found"));
             };
-            claim(t.as_mut()).inspect_err(|_| log::error!("Cannot open device."))?;
+            claim(t.as_mut()).inspect_err(|_| {
+                log::error!(
+                    target: LOG_TARGET,
+                    "Cannot open device."
+                );
+            })?;
             self.usb = d;
             Link::new(t)
         };
@@ -767,6 +797,7 @@ impl Device for La2016Device {
         }
         if let Some(link) = self.link.lock().expect("link lock").take() {
             log::info!(
+                target: LOG_TARGET,
                 "Closing device on {} (logical) / {} (physical) interface {}.",
                 self.usb.conn(),
                 port_path(&self.usb),
@@ -872,6 +903,7 @@ impl Failures {
         self.0 += 1;
         if self.0 >= MAX_FAILED_TRANSFERS {
             log::error!(
+                target: LOG_TARGET,
                 "{MAX_FAILED_TRANSFERS} USB transfers failed, giving up: the data is incomplete."
             );
             return true;
@@ -918,10 +950,10 @@ impl Acquisition {
     /// The end of a download or stream (`download_finished`): the halt,
     /// and the transfers cancelled as the stream drops.
     fn finish(link: &mut Link, stream: Box<dyn BulkStream>) {
-        log::debug!("Download finished, post processing.");
+        log::debug!(target: LOG_TARGET, "Download finished, post processing.");
         let _ = link.set_run_mode(protocol::RUNMODE_HALT);
         drop(stream);
-        log::debug!("Download finished, done post processing.");
+        log::debug!(target: LOG_TARGET, "Download finished, done post processing.");
     }
 
     /// A capture to the sample memory: the run state polled every 50 ms
@@ -952,7 +984,10 @@ impl Acquisition {
                 Some(n) => {
                     *n += 1;
                     if *n > POLLS_AFTER_STOP {
-                        log::error!("Device stays busy after the halt, its capture is lost.");
+                        log::error!(
+                            target: LOG_TARGET,
+                            "Device stays busy after the halt, its capture is lost."
+                        );
                         self.failure = Some(Error::device(
                             "the device stays busy after the halt, its capture is lost",
                         ));
@@ -963,22 +998,22 @@ impl Acquisition {
             }
             if self.time_up() {
                 self.limit_msec = 0;
-                log::debug!("Limit reached. Stopping acquisition.");
+                log::debug!(target: LOG_TARGET, "Limit reached. Stopping acquisition.");
                 let _ = link.set_run_mode(protocol::RUNMODE_HALT);
             }
         }
-        log::debug!("Acquisition completion seen (hardware).");
+        log::debug!(target: LOG_TARGET, "Acquisition completion seen (hardware).");
         link.dump_fpga_registers("acquisition complete");
         sink.send(Packet::FrameBegin);
         let (stream, mut download) = match self.start_download(link) {
             Ok(started) => started,
             Err(e) => {
-                log::error!("Cannot start acquisition data download.");
+                log::error!(target: LOG_TARGET, "Cannot start acquisition data download.");
                 self.failure = Some(e);
                 return true;
             }
         };
-        log::debug!("Acquisition data download started.");
+        log::debug!(target: LOG_TARGET, "Acquisition data download started.");
         let mut stream = stream;
         let unit_size = self.model.unit_size();
         let mut failures = Failures(0);
@@ -989,6 +1024,7 @@ impl Acquisition {
             let feed = match stream.next(protocol::CAPTURE_TIMEOUT) {
                 Ok(data) => {
                     log::debug!(
+                        target: LOG_TARGET,
                         "receive_transfer(): status LIBUSB_SUCCESS received {} bytes.",
                         data.len()
                     );
@@ -1003,7 +1039,7 @@ impl Acquisition {
                     download.chunk(&data)
                 }
                 Err(Error::Disconnected) => {
-                    log::warn!("Lost communication to USB device.");
+                    log::warn!(target: LOG_TARGET, "Lost communication to USB device.");
                     self.failure = Some(Error::Disconnected);
                     break;
                 }
@@ -1011,6 +1047,7 @@ impl Acquisition {
                     // Taken as an empty transfer, as receive_transfer()
                     // does: a download with nothing left ends there.
                     log::debug!(
+                        target: LOG_TARGET,
                         "receive_transfer(): status {} received 0 bytes.",
                         libusb_error_name(&e)
                     );
@@ -1040,9 +1077,17 @@ impl Acquisition {
         let size = u32::try_from(layout.transfer_size).expect("16 or 32");
         let n_bytes = n_transfer_packets.wrapping_mul(size);
         let read_pos = info.write_pos.wrapping_sub(n_bytes);
-        log::debug!("Want to read {n_transfer_packets} xfer-packets starting from pos {read_pos}.");
-        link.bulk_reset().inspect_err(|_| log::error!("Cannot reset USB bulk state."))?;
-        log::debug!("Will read from 0x{read_pos:08x}, 0x{n_bytes:08x} bytes.");
+        log::debug!(
+            target: LOG_TARGET,
+            "Want to read {n_transfer_packets} xfer-packets starting from pos {read_pos}."
+        );
+        link.bulk_reset().inspect_err(|_| {
+            log::error!(
+                target: LOG_TARGET,
+                "Cannot reset USB bulk state."
+            );
+        })?;
+        log::debug!(target: LOG_TARGET, "Will read from 0x{read_pos:08x}, 0x{n_bytes:08x} bytes.");
         link.bulk_window(read_pos, n_bytes)?;
         let stream = link
             .transport()
@@ -1053,8 +1098,12 @@ impl Acquisition {
                 protocol::CAPTURE_TIMEOUT,
             )
             .inspect_err(|e| {
-                log::error!("Cannot submit USB transfer: {}.", libusb_error_name(e));
-                log::error!("Cannot submit USB bulk transfers.");
+                log::error!(
+                    target: LOG_TARGET,
+                    "Cannot submit USB transfer: {}.",
+                    libusb_error_name(e)
+                );
+                log::error!(target: LOG_TARGET, "Cannot submit USB bulk transfers.");
             })?;
         // A failed start drops the stream, which cancels the transfers.
         link.bulk_start()?;
@@ -1079,10 +1128,10 @@ impl Acquisition {
         sink: &PacketSink,
         stop: &AtomicBool,
     ) -> bool {
-        log::debug!("First receive callback in stream mode.");
+        log::debug!(target: LOG_TARGET, "First receive callback in stream mode.");
         sink.send(Packet::FrameBegin);
         if let Err(e) = link.set_run_mode(protocol::RUNMODE_RUN) {
-            log::error!("Cannot set 'runmode' to 'run'.");
+            log::error!(target: LOG_TARGET, "Cannot set 'runmode' to 'run'.");
             self.failure = Some(e);
             return true;
         }
@@ -1092,7 +1141,7 @@ impl Acquisition {
             self.failure = Some(e);
             return true;
         }
-        log::debug!("Stream data reception initiated.");
+        log::debug!(target: LOG_TARGET, "Stream data reception initiated.");
         let unit_size = self.model.unit_size();
         let mut decoder = Stream::new(self.channel_mask, unit_size, self.limit_samples);
         let mut failures = Failures(0);
@@ -1103,7 +1152,7 @@ impl Acquisition {
                     decoder.chunk(&data)
                 }
                 Err(Error::Disconnected) => {
-                    log::warn!("Lost communication to USB device.");
+                    log::warn!(target: LOG_TARGET, "Lost communication to USB device.");
                     self.failure = Some(Error::Disconnected);
                     break;
                 }
@@ -1113,6 +1162,7 @@ impl Acquisition {
                 Err(Error::Timeout) => Vec::new(),
                 Err(e) => {
                     log::debug!(
+                        target: LOG_TARGET,
                         "receive_transfer(): status {} received 0 bytes.",
                         libusb_error_name(&e)
                     );
@@ -1128,7 +1178,7 @@ impl Acquisition {
                 break;
             }
             if self.time_up() {
-                log::debug!("Acquisition end reached (sw limits).");
+                log::debug!(target: LOG_TARGET, "Acquisition end reached (sw limits).");
                 break;
             }
         }

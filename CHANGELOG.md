@@ -12,6 +12,20 @@ release may change the library API.
   written from oxrok on Linux and each read, as there is no C driver to
   compare with.
 
+### Changed
+
+- The drivers log under their driver id instead of their Rust module
+  path: `oxrok: err: bkprecision-1856d: ...`, which was
+  `oxrok: err: oxrok::drivers::bkprecision_1856d: ...`. A module that
+  serves several ids logs under its own name (`serial-dmm`,
+  `scpi-pps`, `uni-t-dmm`), and baylibre-acme's GPIO helpers under
+  `gpio`, as libsigrok's `LOG_PREFIX` has them. Moving code between a
+  driver's modules no longer changes what it prints. This breaks a
+  logger that a library user filters by module path
+  (`oxrok::drivers::...`): `Record::target` is now the driver id, and
+  `Record::module_path` still gives the module. The rest of oxrok
+  keeps its module paths as targets.
+
 ### Fixed
 
 - `-P uart` clears the data bits of a frame that a break ended part way

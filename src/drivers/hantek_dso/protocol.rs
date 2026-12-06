@@ -34,6 +34,7 @@
 //! buffer, so what starts at the trigger offset comes first, what lies
 //! before it last.
 
+use super::LOG_TARGET;
 use crate::core::analog::{Mq, MqFlags, Unit};
 use crate::core::{AnalogData, Error, Result};
 use crate::usb::{ControlRequest, InterfaceDesc, Transport, UsbId, libusb_error_name};
@@ -309,7 +310,7 @@ pub fn trigger_samplerate_cmd(s: &Settings) -> Result<[u8; 12]> {
     } else {
         match s.timebase {
             0 | TIME_20US => {
-                log::error!("Timebase < 40us only supported with 10K buffer.");
+                log::error!(target: LOG_TARGET, "Timebase < 40us only supported with 10K buffer.");
                 return Err(Error::arg("Timebase < 40us only supported with 10K buffer."));
             }
             TIME_40US => 0,
@@ -374,7 +375,7 @@ pub fn cmd_2250_rate(s: &Settings) -> Option<[u8; 8]> {
         c[2] |= 2;
         #[allow(clippy::cast_possible_truncation)]
         let code = !((div - 2) as u16);
-        log::debug!("Down sampler value: 0x{code:x}.");
+        log::debug!(target: LOG_TARGET, "Down sampler value: 0x{code:x}.");
         c[4..6].copy_from_slice(&code.to_le_bytes());
     }
     Some(c)
@@ -391,7 +392,10 @@ fn triggerpos_2250(value: u64, long_buffer: bool, dest: &mut [u8]) {
     let min: u64 = if long_buffer { 0 } else { 0x7d7ff };
     let max: u64 = 0x7ffff;
     let tmp = min + (max - min) * value / 100;
-    log::debug!("2250 trigger pos: {value:3}% * [0x{min:x},0x{max:x}] == 0x{tmp:x}");
+    log::debug!(
+        target: LOG_TARGET,
+        "2250 trigger pos: {value:3}% * [0x{min:x},0x{max:x}] == 0x{tmp:x}"
+    );
     let b = tmp.to_le_bytes();
     dest[0] = b[0];
     dest[1] = b[1];
@@ -573,7 +577,11 @@ impl Frame {
             #[allow(clippy::cast_possible_truncation)]
             let pre = (self.trigger_offset - self.received) as usize * 2;
             self.buffered.extend_from_slice(&data[..pre]);
-            log::debug!("Reached trigger point, {} samples buffered.", self.buffered.len() / 2);
+            log::debug!(
+                target: LOG_TARGET,
+                "Reached trigger point, {} samples buffered.",
+                self.buffered.len() / 2
+            );
             &data[pre..]
         };
         self.received += n;
@@ -618,9 +626,13 @@ impl Link {
 
     /// `send_begin()`.
     fn begin(&mut self) -> Result<()> {
-        log::debug!("Sending CTRL_BEGINCOMMAND.");
+        log::debug!(target: LOG_TARGET, "Sending CTRL_BEGINCOMMAND.");
         self.vendor_out(CTRL_BEGINCOMMAND, &BEGIN, TIMEOUT_BEGIN).inspect_err(|e| {
-            log::error!("Failed to send begincommand: {}.", libusb_error_name(e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to send begincommand: {}.",
+                libusb_error_name(e)
+            );
         })
     }
 
@@ -635,27 +647,31 @@ impl Link {
     fn command(&mut self, cmd: &[u8], what: &str) -> Result<()> {
         self.begin()?;
         self.t.bulk_out(EP_OUT, cmd, TIMEOUT_CMD).inspect_err(|e| {
-            log::error!("Failed to {what}: {}.", libusb_error_name(e));
+            log::error!(target: LOG_TARGET, "Failed to {what}: {}.", libusb_error_name(e));
         })?;
         Ok(())
     }
 
     /// `get_channel_offsets()`.
     fn read_levels(&mut self) -> Result<()> {
-        log::debug!("Getting channel offsets.");
+        log::debug!(target: LOG_TARGET, "Getting channel offsets.");
         let req = ControlRequest::vendor(CTRL_READ_EEPROM, EEPROM_CHANNEL_OFFSETS, 0);
         let data = self.t.control_in(req, LEVELS_LEN, TIMEOUT_BEGIN).inspect_err(|e| {
-            log::error!("Failed to get channel offsets: {}.", libusb_error_name(e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to get channel offsets: {}.",
+                libusb_error_name(e)
+            );
         })?;
         let Ok(bytes) = <&[u8; LEVELS_LEN]>::try_from(data.as_slice()) else {
-            log::error!("Failed to get channel offsets: {} bytes.", data.len());
+            log::error!(target: LOG_TARGET, "Failed to get channel offsets: {} bytes.", data.len());
             return Err(Error::device("short calibration"));
         };
         self.levels = parse_levels(bytes);
         for (ch, levels) in self.levels.iter().enumerate() {
             let list: Vec<String> =
                 levels.iter().map(|[l, h]| format!(" {l:04x}-{h:04x}")).collect();
-            log::debug!("CH{}:{}", ch + 1, list.concat());
+            log::debug!(target: LOG_TARGET, "CH{}:{}", ch + 1, list.concat());
         }
         Ok(())
     }
@@ -669,10 +685,10 @@ impl Link {
         if self.pid == PID_2250 {
             return self.set_trigger_samplerate_2250(s);
         }
-        log::debug!("Preparing CMD_SET_TRIGGER_SAMPLERATE.");
+        log::debug!(target: LOG_TARGET, "Preparing CMD_SET_TRIGGER_SAMPLERATE.");
         let cmd = trigger_samplerate_cmd(s)?;
         self.command(&cmd, "set trigger/samplerate")?;
-        log::debug!("Sent CMD_SET_TRIGGER_SAMPLERATE.");
+        log::debug!(target: LOG_TARGET, "Sent CMD_SET_TRIGGER_SAMPLERATE.");
         Ok(())
     }
 
@@ -681,13 +697,13 @@ impl Link {
         self.command(&cmd_2250_source(s), "set trigger/samplerate")?;
         self.command(&cmd_2250_length(s), "set record length")?;
         let Some(rate) = cmd_2250_rate(s) else {
-            log::error!("Sample rate > 100MHz not yet supported.");
+            log::error!(target: LOG_TARGET, "Sample rate > 100MHz not yet supported.");
             return Err(Error::arg("Sample rate > 100MHz not yet supported."));
         };
         self.command(&rate, "set sample rate")?;
-        log::debug!("Sent CMD_2250_SET_SAMPLERATE.");
+        log::debug!(target: LOG_TARGET, "Sent CMD_2250_SET_SAMPLERATE.");
         self.command(&cmd_2250_channels(s), "set channels")?;
-        log::debug!("Sent CMD_2250_SET_CHANNELS.");
+        log::debug!(target: LOG_TARGET, "Sent CMD_2250_SET_CHANNELS.");
         self.command(&cmd_2250_triggerpos(s), "set trigger position")
     }
 
@@ -697,12 +713,12 @@ impl Link {
     ///
     /// A failed transfer.
     pub fn set_voffsets(&mut self, s: &Settings) -> Result<()> {
-        log::debug!("Preparing CTRL_SETOFFSET.");
+        log::debug!(target: LOG_TARGET, "Preparing CTRL_SETOFFSET.");
         let offsets = voffsets(s, &self.levels);
         self.vendor_out(CTRL_SETOFFSET, &offsets, TIMEOUT_CMD).inspect_err(|e| {
-            log::error!("Failed to set offsets: {}.", libusb_error_name(e));
+            log::error!(target: LOG_TARGET, "Failed to set offsets: {}.", libusb_error_name(e));
         })?;
-        log::debug!("Sent CTRL_SETOFFSET.");
+        log::debug!(target: LOG_TARGET, "Sent CTRL_SETOFFSET.");
         Ok(())
     }
 
@@ -712,7 +728,7 @@ impl Link {
     ///
     /// A failed transfer.
     pub fn enable_trigger(&mut self) -> Result<()> {
-        log::debug!("Sending CMD_ENABLE_TRIGGER.");
+        log::debug!(target: LOG_TARGET, "Sending CMD_ENABLE_TRIGGER.");
         self.command(&[CMD_ENABLE_TRIGGER, 0], "enable trigger")
     }
 
@@ -722,7 +738,7 @@ impl Link {
     ///
     /// A failed transfer.
     pub fn force_trigger(&mut self) -> Result<()> {
-        log::debug!("Sending CMD_FORCE_TRIGGER.");
+        log::debug!(target: LOG_TARGET, "Sending CMD_FORCE_TRIGGER.");
         self.command(&[CMD_FORCE_TRIGGER, 0], "force trigger")
     }
 
@@ -732,18 +748,18 @@ impl Link {
     ///
     /// The settings refused, or a failed transfer.
     pub fn init(&mut self, s: &Settings) -> Result<()> {
-        log::debug!("Initializing DSO.");
+        log::debug!(target: LOG_TARGET, "Initializing DSO.");
         self.read_levels()?;
         self.set_trigger_samplerate(s)?;
-        log::debug!("Preparing CMD_SET_FILTERS.");
+        log::debug!(target: LOG_TARGET, "Preparing CMD_SET_FILTERS.");
         self.command(&filters_cmd(s), "set filters")?;
-        log::debug!("Preparing CMD_SET_VOLTAGE.");
+        log::debug!(target: LOG_TARGET, "Preparing CMD_SET_VOLTAGE.");
         self.command(&voltage_cmd(s, self.pid), "set voltage")?;
-        log::debug!("Preparing CTRL_SETRELAYS.");
+        log::debug!(target: LOG_TARGET, "Preparing CTRL_SETRELAYS.");
         let r = relays(s);
-        log::debug!("Relays: {r:02x?}");
+        log::debug!(target: LOG_TARGET, "Relays: {r:02x?}");
         self.vendor_out(CTRL_SETRELAYS, &r, TIMEOUT_CMD).inspect_err(|e| {
-            log::error!("Failed to set relays: {}.", libusb_error_name(e));
+            log::error!(target: LOG_TARGET, "Failed to set relays: {}.", libusb_error_name(e));
         })?;
         self.set_voffsets(s)?;
         self.enable_trigger()
@@ -757,15 +773,23 @@ impl Link {
     ///
     /// A failed transfer, or that short answer.
     pub fn capture_state(&mut self) -> Result<(u8, u32)> {
-        log::debug!("Sending CMD_GET_CAPTURESTATE.");
+        log::debug!(target: LOG_TARGET, "Sending CMD_GET_CAPTURESTATE.");
         self.bulkcmd(&[CMD_GET_CAPTURESTATE, 0]).inspect_err(|e| {
-            log::debug!("Failed to send get_capturestate command: {}.", libusb_error_name(e));
+            log::debug!(
+                target: LOG_TARGET,
+                "Failed to send get_capturestate command: {}.",
+                libusb_error_name(e)
+            );
         })?;
         let answer = self.t.bulk_in(EP_IN, 512, TIMEOUT_CMD).inspect_err(|e| {
-            log::debug!("Failed to get capturestate: {}.", libusb_error_name(e));
+            log::debug!(
+                target: LOG_TARGET,
+                "Failed to get capturestate: {}.",
+                libusb_error_name(e)
+            );
         })?;
         parse_capture_state(&answer).ok_or_else(|| {
-            log::debug!("Capture state answer of {} bytes.", answer.len());
+            log::debug!(target: LOG_TARGET, "Capture state answer of {} bytes.", answer.len());
             Error::device("short capture state")
         })
     }
@@ -776,9 +800,13 @@ impl Link {
     ///
     /// A failed transfer.
     pub fn capture_start(&mut self) -> Result<()> {
-        log::debug!("Sending CMD_CAPTURE_START.");
+        log::debug!(target: LOG_TARGET, "Sending CMD_CAPTURE_START.");
         self.bulkcmd(&[CMD_CAPTURE_START, 0]).inspect_err(|e| {
-            log::error!("Failed to send capture_start command: {}.", libusb_error_name(e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to send capture_start command: {}.",
+                libusb_error_name(e)
+            );
         })
     }
 
@@ -788,9 +816,13 @@ impl Link {
     ///
     /// A failed transfer.
     pub fn request_channel_data(&mut self) -> Result<()> {
-        log::debug!("Sending CMD_GET_CHANNELDATA.");
+        log::debug!(target: LOG_TARGET, "Sending CMD_GET_CHANNELDATA.");
         self.bulkcmd(&[CMD_GET_CHANNELDATA, 0]).inspect_err(|e| {
-            log::error!("Failed to get channel data: {}.", libusb_error_name(e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to get channel data: {}.",
+                libusb_error_name(e)
+            );
         })
     }
 

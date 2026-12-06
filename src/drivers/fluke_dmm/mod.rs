@@ -47,6 +47,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "fluke-dmm";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Multimeter];
 /// `scan_conn`: 287/289, 87/89/187/189, the 190 series.
@@ -126,7 +129,7 @@ fn probe(conn: &str, serialcomm: &str) -> Option<(protocol::Identity, Params)> {
     let (mut port, params) = match opened {
         Ok(opened) => opened,
         Err(e) => {
-            log::error!("{e}");
+            log::error!(target: LOG_TARGET, "{e}");
             return None;
         }
     };
@@ -138,14 +141,14 @@ fn probe(conn: &str, serialcomm: &str) -> Option<(protocol::Identity, Params)> {
 fn identify(port: &mut dyn Port) -> Option<protocol::Identity> {
     for _ in 0..TRIES {
         if let Err(e) = port.purge() {
-            log::debug!("{e}");
+            log::debug!(target: LOG_TARGET, "{e}");
         }
         match protocol::ask_identity(port) {
             Ok(Some(identity)) => return Some(identity),
             Ok(None) => {}
             Err(e) => {
-                log::debug!("{e}");
-                log::error!("Unable to send ID string");
+                log::debug!(target: LOG_TARGET, "{e}");
+                log::error!(target: LOG_TARGET, "Unable to send ID string");
             }
         }
     }
@@ -378,7 +381,7 @@ impl Capture {
             let got = match read_blocking(port, &mut byte, POLL) {
                 Ok(got) => got,
                 Err(e) => {
-                    log::error!("Read failed: {e}");
+                    log::error!(target: LOG_TARGET, "Read failed: {e}");
                     return Err(e);
                 }
             };
@@ -435,13 +438,17 @@ fn send(port: &mut dyn Port, data: &[u8], complaint: &str) -> Result<()> {
     match port.write_timeout(data, WRITE_TIMEOUT) {
         Ok(n) => {
             if n < data.len() {
-                log::warn!("{n} of {} bytes of a command went out.", data.len());
+                log::warn!(
+                    target: LOG_TARGET,
+                    "{n} of {} bytes of a command went out.",
+                    data.len()
+                );
             }
             Ok(())
         }
         Err(e) => {
-            log::debug!("{e}");
-            log::error!("{complaint}");
+            log::debug!(target: LOG_TARGET, "{e}");
+            log::error!(target: LOG_TARGET, "{complaint}");
             Err(e)
         }
     }
@@ -466,7 +473,7 @@ impl Lines {
         if !self.overlong {
             self.line.push(byte);
             if self.line.len() == LINE_MAX {
-                log::warn!("A line of over {} bytes dropped.", LINE_MAX - 1);
+                log::warn!(target: LOG_TARGET, "A line of over {} bytes dropped.", LINE_MAX - 1);
                 self.line.clear();
                 self.overlong = true;
             }

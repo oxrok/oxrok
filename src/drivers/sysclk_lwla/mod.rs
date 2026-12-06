@@ -47,6 +47,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "sysclk-lwla";
+
 /// How often a capture's status is asked (`poll_interval_ms`).
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// How often a wait for the next poll looks at the stop flag.
@@ -154,7 +157,7 @@ impl Driver for LwlaDriver {
                 // sr_usb_find() refuses the spec. The C then lists every
                 // LWLA (api.c:104, an empty list reads as no conn=); here
                 // a selection that selects nothing lists nothing.
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Ok(Vec::new());
             }
         };
@@ -166,6 +169,7 @@ impl Driver for LwlaDriver {
             let Some(model) = Model::from_id(info.id()) else {
                 if conn.is_some() {
                     log::warn!(
+                        target: LOG_TARGET,
                         "USB device {} ({:04x}:{:04x}) is not a Sysclk LWLA.",
                         info.conn(),
                         info.vendor_id,
@@ -330,14 +334,18 @@ impl LwlaDevice {
         let mut t = match self.pending.take() {
             Some(t) => t,
             None => crate::usb::open(&self.usb).inspect_err(|e| {
-                log::debug!("Opening: {e}.");
+                log::debug!(target: LOG_TARGET, "Opening: {e}.");
             })?,
         };
         t.force_configuration(protocol::CONFIGURATION).inspect_err(|e| {
-            log::error!("Failed to set USB configuration: {}.", libusb_error_name(e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to set USB configuration: {}.",
+                libusb_error_name(e)
+            );
         })?;
         t.claim_interface(protocol::INTERFACE).inspect_err(|e| {
-            log::error!("Failed to claim interface: {}.", libusb_error_name(e));
+            log::error!(target: LOG_TARGET, "Failed to claim interface: {}.", libusb_error_name(e));
         })?;
         let mut link = Link::new(t, self.model);
         link.drain()?;
@@ -357,10 +365,10 @@ impl LwlaDevice {
         if let Some(mut link) = self.link.lock().expect("link lock").take() {
             // A failure only warns, and sigrok-cli's exit stays 0.
             if link.apply_config(shut_down).is_err() {
-                log::warn!("Unable to shut down device.");
+                log::warn!(target: LOG_TARGET, "Unable to shut down device.");
             }
             if let Err(e) = link.transport().release_interface(protocol::INTERFACE) {
-                log::debug!("Releasing the interface: {e}.");
+                log::debug!(target: LOG_TARGET, "Releasing the interface: {e}.");
             }
         }
         Ok(())
@@ -372,41 +380,45 @@ impl LwlaDevice {
     fn begin(&mut self, link: &mut Link) -> Result<Acquisition> {
         let failed = || Error::arg("Failed to start session.");
         if self.trigger.as_ref().is_some_and(|t| t.stages.len() > 1) {
-            log::error!("This device only supports 1 trigger stage.");
+            log::error!(target: LOG_TARGET, "This device only supports 1 trigger stage.");
             return Err(failed());
         }
         link.apply_config(self.bitstream(true)).map_err(|e| {
-            log::debug!("Commit: {e}.");
-            log::error!("Failed to apply FPGA configuration.");
+            log::debug!(target: LOG_TARGET, "Commit: {e}.");
+            log::error!(target: LOG_TARGET, "Failed to apply FPGA configuration.");
             failed()
         })?;
         let c = self.capture();
         let (samples_max, duration_max) = limits(&c);
         if c.limit_msec > 0 {
-            log::info!("Acquisition time limit {} ms.", c.limit_msec);
+            log::info!(target: LOG_TARGET, "Acquisition time limit {} ms.", c.limit_msec);
         }
         if c.limit_samples > 0 {
-            log::info!("Acquisition sample count limit {}.", c.limit_samples);
+            log::info!(target: LOG_TARGET, "Acquisition sample count limit {}.", c.limit_samples);
         }
         if c.external_clock {
             if self.settings.clock_edge == Edge::Positive {
-                log::info!("External clock, rising edge.");
+                log::info!(target: LOG_TARGET, "External clock, rising edge.");
             } else {
-                log::info!("External clock, falling edge.");
+                log::info!(target: LOG_TARGET, "External clock, falling edge.");
             }
         } else {
-            log::info!("Internal clock, samplerate {}.", c.samplerate);
+            log::info!(target: LOG_TARGET, "Internal clock, samplerate {}.", c.samplerate);
             // The C takes any rate in range without a word, and its limits
             // and the output's header keep the rate asked for.
             if let Some(actual) = protocol::actual_rate(self.model, &c)
                 && actual != c.samplerate
             {
-                log::warn!("Samplerate {} Hz really runs at {actual} Hz.", c.samplerate);
+                log::warn!(
+                    target: LOG_TARGET,
+                    "Samplerate {} Hz really runs at {actual} Hz.",
+                    c.samplerate
+                );
             }
         }
         link.setup(&c).map_err(|e| {
-            log::debug!("Setup: {e}.");
-            log::error!("Failed to set up device for acquisition.");
+            log::debug!(target: LOG_TARGET, "Setup: {e}.");
+            log::error!(target: LOG_TARGET, "Failed to set up device for acquisition.");
             failed()
         })?;
         let start = protocol::start_regs(self.model, c.trigger_mask);
@@ -414,7 +426,7 @@ impl LwlaDevice {
         let first = link.send_async(&protocol::write_reg_command(first_reg, first_value));
         if matches!(first, Err(Error::Disconnected)) {
             // submit_request() fails, and so does the start (protocol.c:561).
-            log::error!("Submit transfer failed: LIBUSB_ERROR_NO_DEVICE.");
+            log::error!(target: LOG_TARGET, "Submit transfer failed: LIBUSB_ERROR_NO_DEVICE.");
             return Err(failed());
         }
         Ok(Acquisition {
@@ -568,7 +580,10 @@ impl Device for LwlaDevice {
             match self.try_open()? {
                 Ok(link) => {
                     if link.short_transfer_quirk {
-                        log::warn!("Short transfer quirk detected! Memory reads will be slow.");
+                        log::warn!(
+                            target: LOG_TARGET,
+                            "Short transfer quirk detected! Memory reads will be slow."
+                        );
                     }
                     *self.link.lock().expect("link lock") = Some(link);
                     return Ok(());
@@ -610,7 +625,11 @@ impl Device for LwlaDevice {
                 .flat_map(|s| &s.conditions)
                 .find(|c| !TRIGGER_MATCHES.contains(&c.matches));
             if let Some(c) = bad {
-                log::error!("Unsupported trigger match for CH{}.", c.channel + 1);
+                log::error!(
+                    target: LOG_TARGET,
+                    "Unsupported trigger match for CH{}.",
+                    c.channel + 1
+                );
                 return Err(Error::Arg(format!(
                     "Unsupported trigger match for CH{}.",
                     c.channel + 1
@@ -681,9 +700,10 @@ struct Acquisition {
 /// gone, else `transfer_out_completed()`.
 fn out_failed(state: u32, e: Error) -> Failed {
     if matches!(e, Error::Disconnected) {
-        log::error!("Submit transfer failed: LIBUSB_ERROR_NO_DEVICE.");
+        log::error!(target: LOG_TARGET, "Submit transfer failed: LIBUSB_ERROR_NO_DEVICE.");
     } else {
         log::error!(
+            target: LOG_TARGET,
             "Transfer to device failed (state {state}): {}.",
             protocol::transfer_status_name(&e)
         );
@@ -694,9 +714,10 @@ fn out_failed(state: u32, e: Error) -> Failed {
 /// A failed read of a capture: `transfer_in_completed()`.
 fn in_failed(state: u32, e: Error) -> Failed {
     if matches!(e, Error::Disconnected) {
-        log::error!("Submit transfer failed: LIBUSB_ERROR_NO_DEVICE.");
+        log::error!(target: LOG_TARGET, "Submit transfer failed: LIBUSB_ERROR_NO_DEVICE.");
     } else {
         log::error!(
+            target: LOG_TARGET,
             "Transfer from device failed (state {state}): {}.",
             protocol::transfer_status_name(&e)
         );
@@ -710,7 +731,7 @@ impl Acquisition {
         // The C ends such a capture as any other, and its exit status stays
         // 0 (protocol.c:299-309).
         let outcome = self.capture(link, sink).map_err(|Failed(e)| e);
-        log::info!("Acquisition stopped.");
+        log::info!(target: LOG_TARGET, "Acquisition stopped.");
         sink.end(outcome);
     }
 
@@ -741,7 +762,11 @@ impl Acquisition {
         link.send_async(&protocol::read_reg_command(reg)).map_err(|e| out_failed(state, e))?;
         let reply = link.receive_async().map_err(|e| in_failed(state, e))?;
         if reply.len() != 4 {
-            log::error!("Received size {} doesn't match expected size 4.", reply.len());
+            log::error!(
+                target: LOG_TARGET,
+                "Received size {} doesn't match expected size 4.",
+                reply.len()
+            );
             return Err(Failed(Error::device(format!(
                 "received size {} doesn't match expected size 4",
                 reply.len()
@@ -758,7 +783,11 @@ impl Acquisition {
                 link.send_async(&command).map_err(|e| out_failed(state, e))?;
                 let reply = link.receive_async().map_err(|e| in_failed(state, e))?;
                 if reply.len() != 40 {
-                    log::error!("Received size {} doesn't match expected size 40.", reply.len());
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Received size {} doesn't match expected size 40.",
+                        reply.len()
+                    );
                     return Err(Failed(Error::device(format!(
                         "received size {} doesn't match expected size 40",
                         reply.len()
@@ -793,7 +822,7 @@ impl Acquisition {
         std::mem::replace(&mut self.first, Ok(()))
             .map_err(|e| out_failed(STATE_START_CAPTURE, e))?;
         Self::write_seq(link, STATE_START_CAPTURE, &start[1..])?;
-        log::info!("Acquisition started.");
+        log::info!(target: LOG_TARGET, "Acquisition started.");
         let stop = protocol::stop_regs(self.model);
         let mut status = 0;
         loop {
@@ -805,29 +834,30 @@ impl Acquisition {
                 return Self::write_seq(link, STATE_STOP_CAPTURE, &stop);
             }
             log::trace!(
+                target: LOG_TARGET,
                 "Captured {} words, {} ms, status 0x{:02X}.",
                 s.mem_fill,
                 s.duration,
                 s.status
             );
             if !status & s.status & STATUS_TRIGGERED != 0 {
-                log::info!("Capture triggered.");
+                log::info!(target: LOG_TARGET, "Capture triggered.");
             }
             status = s.status;
             if s.duration >= self.duration_max {
-                log::debug!("Time limit reached, stopping capture.");
+                log::debug!(target: LOG_TARGET, "Time limit reached, stopping capture.");
                 Self::write_seq(link, STATE_STOP_CAPTURE, &stop)?;
                 if self.cancelled() {
                     return Ok(());
                 }
                 break;
             } else if s.status & STATUS_TRIGGERED == 0 {
-                log::trace!("Waiting for trigger.");
+                log::trace!(target: LOG_TARGET, "Waiting for trigger.");
             } else if s.status & STATUS_MEM_AVAIL == 0 {
-                log::debug!("Capture memory filled.");
+                log::debug!(target: LOG_TARGET, "Capture memory filled.");
                 break;
             } else if s.status & STATUS_CAPTURING != 0 {
-                log::trace!("Sampling in progress.");
+                log::trace!(target: LOG_TARGET, "Sampling in progress.");
             }
         }
         self.read_out(link, sink)
@@ -851,7 +881,7 @@ impl Acquisition {
         if readout.is_empty() {
             return Self::write_seq(link, STATE_READ_FINISH, &finish);
         }
-        log::debug!("{} words in capture buffer.", readout.words());
+        log::debug!(target: LOG_TARGET, "{} words in capture buffer.", readout.words());
         Self::write_seq(link, STATE_READ_PREPARE, &protocol::read_prepare_regs(self.model))?;
         if self.cancelled() {
             return Self::write_seq(link, STATE_READ_FINISH, &finish);
@@ -904,7 +934,12 @@ impl Acquisition {
         link.send_async(&command).map_err(|e| out_failed(state, e))?;
         let reply = link.receive_async().map_err(|e| in_failed(state, e))?;
         readout.take(&reply, cancelled, emit).map_err(|w| {
-            log::error!("Received size {} does not match expected size {}.", w.got, w.want);
+            log::error!(
+                target: LOG_TARGET,
+                "Received size {} does not match expected size {}.",
+                w.got,
+                w.want
+            );
             Failed(Error::device(format!(
                 "received size {} does not match expected size {}",
                 w.got, w.want

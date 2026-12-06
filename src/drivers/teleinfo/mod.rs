@@ -107,6 +107,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "teleinfo";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::EnergyMeter];
 const SET_ONLY: Access = Access { get: false, set: true, list: false };
@@ -180,29 +183,31 @@ impl Driver for TeleinfoDriver {
         let (params, mut port) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
-        log::info!("Probing serial port {conn}.");
+        log::info!(target: LOG_TARGET, "Probing serial port {conn}.");
         let optarif = match detect(port.as_mut(), &params, SCAN_TIME) {
             Probed::Found(optarif) => optarif,
             Probed::TooFew => return Ok(Vec::new()),
             Probed::Standard => {
                 log::warn!(
+                    target: LOG_TARGET,
                     "The meter sends in standard mode, which is not supported: set it to historic."
                 );
                 return Ok(Vec::new());
             }
             Probed::Unknown => {
                 log::warn!(
+                    target: LOG_TARGET,
                     "{SCAN_BYTES} bytes came with no known OPTARIF group in them: is the line \
                      {SERIALCOMM}, and the meter in historic mode?"
                 );
                 return Ok(Vec::new());
             }
         };
-        log::info!("Found device on port {conn}.");
+        log::info!(target: LOG_TARGET, "Found device on port {conn}.");
         // `serial_close`; `dev_open` opens the port again.
         drop(port);
         Ok(vec![Box::new(TeleinfoDevice::new(conn, params, optarif, None))])
@@ -234,7 +239,7 @@ fn detect(port: &mut dyn Port, params: &Params, timeout: Duration) -> Probed {
         match port.read(&mut buf[filled..], wait) {
             Ok(n) => filled += n,
             Err(e) => {
-                log::debug!("Read: {e}.");
+                log::debug!(target: LOG_TARGET, "Read: {e}.");
                 std::thread::sleep(wait);
             }
         }
@@ -243,7 +248,7 @@ fn detect(port: &mut dyn Port, params: &Params, timeout: Duration) -> Probed {
         }
     }
     if filled < SCAN_BYTES {
-        log::info!("Didn't find a valid packet (read {filled} bytes).");
+        log::info!(target: LOG_TARGET, "Didn't find a valid packet (read {filled} bytes).");
         return Probed::TooFew;
     }
     match protocol::optarif_of(&buf) {
@@ -625,7 +630,7 @@ impl Device for TeleinfoDevice {
         if self.read_before
             && let Err(e) = port.purge()
         {
-            log::debug!("Flush: {e}.");
+            log::debug!(target: LOG_TARGET, "Flush: {e}.");
         }
         self.read_before = true;
         let capture = Capture {
@@ -704,7 +709,7 @@ impl Capture {
             let mut seen = Instant::now();
             match read {
                 Err(e) => {
-                    log::error!("Serial port read error: {e}.");
+                    log::error!(target: LOG_TARGET, "Serial port read error: {e}.");
                     return Err(e);
                 }
                 Ok(0) => std::thread::sleep(self.empty_pause),
@@ -751,7 +756,7 @@ impl Capture {
                     held -= at;
                     if held >= BUF_SIZE {
                         let said = format!("{BUF_SIZE} bytes came with no group in them");
-                        log::error!("{said}.");
+                        log::error!(target: LOG_TARGET, "{said}.");
                         return Err(Error::device(said));
                     }
                 }
@@ -759,17 +764,21 @@ impl Capture {
             let msec = self.limits.msec.load(Ordering::SeqCst);
             if msec > 0 && started.elapsed() > Duration::from_millis(msec) {
                 if !any_group {
-                    log::warn!("No group came in the capture's time.");
+                    log::warn!(target: LOG_TARGET, "No group came in the capture's time.");
                 }
                 return Ok(());
             }
             let limited = self.limits.samples.load(Ordering::SeqCst) > 0 && msec == 0;
             match watch.verdict(limited, seen) {
                 Wait::Fine => {}
-                Wait::Warn(lack, time) => log::warn!("{}", said(lack, time, true)),
+                Wait::Warn(lack, time) => log::warn!(
+                    target: LOG_TARGET,
+                    "{}",
+                    said(lack, time, true)
+                ),
                 Wait::Fail(lack, time) => {
                     let said = said(lack, time, false);
-                    log::error!("{said}");
+                    log::error!(target: LOG_TARGET, "{said}");
                     return Err(Error::device(said));
                 }
             }
@@ -791,6 +800,7 @@ impl Capture {
                 }
                 let Some(value) = protocol::value(group.data, widths) else {
                     log::warn!(
+                        target: LOG_TARGET,
                         "Dropped a {} group with data {:?}: not a reading.",
                         String::from_utf8_lossy(group.label),
                         String::from_utf8_lossy(group.data)

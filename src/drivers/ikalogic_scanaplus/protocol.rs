@@ -52,6 +52,7 @@
 //! - the time limit in samples saturates rather than wrapping
 //!   (`(SR_MHZ(100) / 1000) * limit_msec`, `protocol.c` 356).
 
+use super::LOG_TARGET;
 use crate::core::{Error, Packet, PacketSink};
 use crate::ftdi::libftdi::{Context, FtdiError};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -129,9 +130,9 @@ pub fn write(ctx: &mut Context, data: &[u8]) -> std::result::Result<(), FtdiErro
     for b in data {
         let _ = write!(s, "0x{b:02x} ");
     }
-    log::trace!("{s}");
+    log::trace!(target: LOG_TARGET, "{s}");
     ctx.write_data(data).map(|_| ()).inspect_err(|e| {
-        log::error!("Failed to write FTDI data ({}): {}.", e.code, e.message);
+        log::error!(target: LOG_TARGET, "Failed to write FTDI data ({}): {}.", e.code, e.message);
     })
 }
 
@@ -156,7 +157,7 @@ impl Decoder {
     pub fn feed(&mut self, mut data: &[u8], out: &mut Vec<u8>) {
         if self.ignored < COMPRESSED_BUF_SIZE {
             let skip = (COMPRESSED_BUF_SIZE - self.ignored).min(data.len());
-            log::trace!("Ignoring {skip} bytes of the first 64kB of data.");
+            log::trace!(target: LOG_TARGET, "Ignoring {skip} bytes of the first 64kB of data.");
             self.ignored += skip;
             data = &data[skip..];
         }
@@ -261,17 +262,22 @@ fn receive(
     let mut sent = 0u64;
     while !stop.load(Ordering::SeqCst) {
         let n = ctx.read_data(&mut buf).inspect_err(|e| {
-            log::error!("Failed to read FTDI data ({}): {}.", e.code, e.message);
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to read FTDI data ({}): {}.",
+                e.code,
+                e.message
+            );
         })?;
         if n == 0 {
-            log::trace!("Received 0 bytes, nothing to do.");
+            log::trace!(target: LOG_TARGET, "Received 0 bytes, nothing to do.");
             continue;
         }
         samples.clear();
         decoder.feed(&buf[..n], &mut samples);
         let (count, reached) = to_send(sent, samples.len() as u64 / 2, limits.current());
         if count > 0 {
-            log::trace!("Sending {count} samples.");
+            log::trace!(target: LOG_TARGET, "Sending {count} samples.");
             let bytes = usize::try_from(count * 2).expect("at most one read's samples");
             if !sink.send(Packet::logic(2, samples[..bytes].to_vec())) {
                 return Ok(());
@@ -280,11 +286,11 @@ fn receive(
         }
         match reached {
             Some(Limit::Samples) => {
-                log::info!("Requested number of samples reached.");
+                log::info!(target: LOG_TARGET, "Requested number of samples reached.");
                 return Ok(());
             }
             Some(Limit::Time) => {
-                log::info!("Requested time limit reached.");
+                log::info!(target: LOG_TARGET, "Requested time limit reached.");
                 return Ok(());
             }
             None => {}

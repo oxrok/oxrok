@@ -19,6 +19,7 @@
 
 #![allow(clippy::unreadable_literal)]
 
+use super::LOG_TARGET;
 use super::protocol::{Cmd, number};
 use crate::core::{Access, Error, Key, OptionDesc, Result};
 use crate::scpi::{HwInfo, Scpi};
@@ -240,9 +241,9 @@ fn chroma_62000(model: &str) -> Result<(Vec<ChannelSpec>, Vec<GroupSpec>)> {
     let watts = watts.parse::<u32>().map_err(|_| bad())?.saturating_mul(100);
     let volts: u32 = volts.parse().map_err(|_| bad())?;
     let amps: u32 = amps.parse().map_err(|_| bad())?;
-    log::debug!("Found device rated for {volts} V, {amps} A and {watts} W");
+    log::debug!(target: LOG_TARGET, "Found device rated for {volts} V, {amps} A and {watts} W");
     let out_of_spec = |text: String| {
-        log::error!("{text}");
+        log::error!(target: LOG_TARGET, "{text}");
         Error::device(text)
     };
     if volts > 600 {
@@ -272,11 +273,14 @@ fn chroma_62000(model: &str) -> Result<(Vec<ChannelSpec>, Vec<GroupSpec>)> {
 /// with a warning, rather than losing the device.
 fn ea_nominal(scpi: &mut Scpi, query: &str, what: &str) -> Result<f64> {
     let response = scpi.get_string(query).inspect_err(|_| {
-        log::error!("Failed to get nominal {what}.");
+        log::error!(target: LOG_TARGET, "Failed to get nominal {what}.");
     })?;
     let value = response.split_whitespace().next().and_then(number).filter(|v| *v >= 0.0);
     Ok(value.unwrap_or_else(|| {
-        log::warn!("Failed to convert nominal {what} from: '{response}', taking 0.");
+        log::warn!(
+            target: LOG_TARGET,
+            "Failed to convert nominal {what} from: '{response}', taking 0."
+        );
         0.0
     }))
 }
@@ -304,22 +308,26 @@ const EEZ_NAMES: [&str; 6] = ["1", "2", "3", "4", "5", "6"];
 /// limit of 0 to `sr_atod_ascii`.
 fn eez(scpi: &mut Scpi) -> Result<(Vec<ChannelSpec>, Vec<GroupSpec>)> {
     let count = scpi.get_int(":SYST:CHAN:COUN?").inspect_err(|_| {
-        log::error!("Failed to probe EEZ PSU channel count.");
+        log::error!(target: LOG_TARGET, "Failed to probe EEZ PSU channel count.");
     })?;
     if count < 0 {
-        log::error!("Suspicious channel count {count}, ignoring.");
+        log::error!(target: LOG_TARGET, "Suspicious channel count {count}, ignoring.");
         return Err(Error::device("a negative channel count"));
     }
     let mut count = usize::try_from(count).unwrap_or(usize::MAX);
     if count > EEZ_NAMES.len() {
-        log::warn!("Only using first {} of {count} EEZ PSU channels.", EEZ_NAMES.len());
+        log::warn!(
+            target: LOG_TARGET,
+            "Only using first {} of {count} EEZ PSU channels.",
+            EEZ_NAMES.len()
+        );
         count = EEZ_NAMES.len();
     }
     let mut specs = Vec::with_capacity(count);
     let mut groups = Vec::with_capacity(count);
     for (i, name) in EEZ_NAMES.iter().copied().enumerate().take(count) {
         scpi.send(&format!(":INST:NSEL {name}")).inspect_err(|_| {
-            log::error!("Failed to select {name} to retrieve its limits.");
+            log::error!(target: LOG_TARGET, "Failed to select {name} to retrieve its limits.");
         })?;
         let mut limit = |query: &str, what: &str| -> Result<f64> {
             let text = scpi.get_string(query);
@@ -327,7 +335,7 @@ fn eez(scpi: &mut Scpi) -> Result<(Vec<ChannelSpec>, Vec<GroupSpec>)> {
                 number(&t).ok_or_else(|| Error::device(format!("SCPI: not a number: '{t}'")))
             })
             .inspect_err(|_| {
-                log::error!("Failed to read the {what} limit for {name}.");
+                log::error!(target: LOG_TARGET, "Failed to read the {what} limit for {name}.");
             })
         };
         let amps = limit(":SYST:CHAN:INFO:CURR?", "current")?;
@@ -394,11 +402,11 @@ fn pm2800(model: &str) -> Result<(Vec<ChannelSpec>, Vec<GroupSpec>)> {
     let (chassis, modules, set) = (digit(4), digit(5), digit(7));
     let Some(row) = PM2800_MATRIX.iter().find(|r| r.0 == chassis && r.1 == modules && r.2 == set)
     else {
-        log::debug!("Model {model} not found in matrix.");
+        log::debug!(target: LOG_TARGET, "Model {model} not found in matrix.");
         return Err(Error::device(format!("Model {model} not found in matrix.")));
     };
     let plural = if modules > 1 { "s" } else { "" };
-    log::debug!("Found {modules} output channel{plural}:");
+    log::debug!(target: LOG_TARGET, "Found {modules} output channel{plural}:");
     let mut specs = Vec::new();
     let mut groups = Vec::new();
     for (i, name) in PM2800_NAMES.into_iter().enumerate().take(usize::from(modules)) {

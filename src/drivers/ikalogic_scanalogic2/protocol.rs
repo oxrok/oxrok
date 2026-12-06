@@ -38,6 +38,7 @@
 //! C's `WAIT_DATA_READY_INTERVAL` ([`WAIT_DATA_READY`]): the device's pace
 //! is not known to allow less, and a stop cuts the wait short.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Packet, PacketSink, Result, Trigger, TriggerMatch};
 use crate::usb::{ControlRequest, Transport};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -145,10 +146,18 @@ pub struct DeviceInfo {
 /// plugged in again.
 fn claim(t: &mut dyn Transport) -> Result<()> {
     t.detach_kernel_driver(INTERFACE).inspect_err(|e| {
-        log::error!("Failed to detach kernel driver: {}.", crate::usb::libusb_error_name(e));
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to detach kernel driver: {}.",
+            crate::usb::libusb_error_name(e)
+        );
     })?;
     t.claim_interface(INTERFACE).inspect_err(|e| {
-        log::error!("Failed to claim interface: {}.", crate::usb::libusb_error_name(e));
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to claim interface: {}.",
+            crate::usb::libusb_error_name(e)
+        );
     })
 }
 
@@ -169,13 +178,17 @@ pub fn get_device_info(t: &mut dyn Transport) -> Result<DeviceInfo> {
     match device_info_claimed(t) {
         Ok(info) => {
             t.release_interface(INTERFACE).inspect_err(|e| {
-                log::error!("Failed to release interface: {}.", crate::usb::libusb_error_name(e));
+                log::error!(
+                    target: LOG_TARGET,
+                    "Failed to release interface: {}.",
+                    crate::usb::libusb_error_name(e)
+                );
             })?;
             Ok(info)
         }
         Err(e) => {
             if let Err(e) = t.release_interface(INTERFACE) {
-                log::debug!("Releasing the interface: {e}.");
+                log::debug!(target: LOG_TARGET, "Releasing the interface: {e}.");
             }
             Err(e)
         }
@@ -187,23 +200,27 @@ fn device_info_claimed(t: &mut dyn Transport) -> Result<DeviceInfo> {
     let mut buffer = [0u8; PACKET_LENGTH];
     buffer[0] = CMD_RESET;
     set_report(t, &buffer).inspect_err(|e| {
-        log::error!("Resetting of device failed: {}.", name(e));
+        log::error!(target: LOG_TARGET, "Resetting of device failed: {}.", name(e));
     })?;
     buffer[0] = CMD_INFO;
     set_report(t, &buffer).inspect_err(|e| {
-        log::error!("Requesting of device information failed: {}.", name(e));
+        log::error!(target: LOG_TARGET, "Requesting of device information failed: {}.", name(e));
     })?;
     let answer = get_report(t).inspect_err(|e| {
-        log::error!("Receiving of device information failed: {}.", name(e));
+        log::error!(target: LOG_TARGET, "Receiving of device information failed: {}.", name(e));
     })?;
     if answer.len() != PACKET_LENGTH {
         let n = answer.len();
-        log::error!("Receiving of device information failed: {n} bytes of {PACKET_LENGTH}.");
+        log::error!(
+            target: LOG_TARGET,
+            "Receiving of device information failed: {n} bytes of {PACKET_LENGTH}."
+        );
         return Err(Error::device("short answer"));
     }
     buffer.copy_from_slice(&answer);
     if buffer[0] != CMD_INFO {
         log::warn!(
+            target: LOG_TARGET,
             "The device information may be stale: its first byte is {:#04x}, not {CMD_INFO:#04x}.",
             buffer[0]
         );
@@ -215,11 +232,11 @@ fn device_info_claimed(t: &mut dyn Transport) -> Result<DeviceInfo> {
     };
     buffer[0] = CMD_RESET;
     set_report(t, &buffer).inspect_err(|e| {
-        log::error!("Device reset failed: {}.", name(e));
+        log::error!(target: LOG_TARGET, "Device reset failed: {}.", name(e));
     })?;
     buffer[0] = CMD_IDLE;
     set_report(t, &buffer).inspect_err(|e| {
-        log::error!("Failed to set device in idle state: {}.", name(e));
+        log::error!(target: LOG_TARGET, "Failed to set device in idle state: {}.", name(e));
     })?;
     Ok(info)
 }
@@ -236,11 +253,11 @@ pub fn open(t: &mut dyn Transport) -> Result<()> {
     let mut buffer = [0u8; PACKET_LENGTH];
     buffer[0] = CMD_RESET;
     set_report(t, &buffer).inspect_err(|e| {
-        log::error!("Device reset failed: {}.", name(e));
+        log::error!(target: LOG_TARGET, "Device reset failed: {}.", name(e));
     })?;
     buffer[0] = CMD_IDLE;
     set_report(t, &buffer).inspect_err(|e| {
-        log::error!("Failed to set device in idle state: {}.", name(e));
+        log::error!(target: LOG_TARGET, "Failed to set device in idle state: {}.", name(e));
     })
 }
 
@@ -464,7 +481,7 @@ impl Samples {
             if self.processed == 0 {
                 let skip = u64::from(self.plan.pre_bytes) * 8 - self.plan.pre_samples;
                 first_bit = 7 - skip as i32;
-                log::debug!("Start processing at sample: {skip}.");
+                log::debug!(target: LOG_TARGET, "Start processing at sample: {skip}.");
                 if triggered && self.plan.pre_samples == 0 {
                     emit(Packet::Trigger);
                 }
@@ -636,9 +653,9 @@ impl Machine {
                 let [valid, code] = status(data);
                 if valid == STATUS_VALID {
                     if code == STATUS_WAITING_FOR_TRIGGER {
-                        log::debug!("Waiting for trigger.");
+                        log::debug!(target: LOG_TARGET, "Waiting for trigger.");
                     } else if code == STATUS_SAMPLING {
-                        log::debug!("Sampling in progress.");
+                        log::debug!(target: LOG_TARGET, "Sampling in progress.");
                     }
                 }
                 if valid == STATUS_VALID && code == STATUS_DATA_READY {
@@ -742,7 +759,11 @@ pub fn run(
         next = match next {
             Next::Out => {
                 if let Err(e) = set_report(t, machine.out()) {
-                    log::error!("Transfer to device failed: {}.", transfer_status_name(&e));
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Transfer to device failed: {}.",
+                        transfer_status_name(&e)
+                    );
                     return machine.outcome(e);
                 }
                 machine.after_out(stop.load(Ordering::SeqCst))
@@ -753,11 +774,18 @@ pub fn run(
                     // A device that left during the wait: libusb refuses
                     // the C's submit, where this finds out at completion.
                     Err(Error::Disconnected) if waited => {
-                        log::error!("Submit transfer failed: LIBUSB_ERROR_NO_DEVICE.");
+                        log::error!(
+                            target: LOG_TARGET,
+                            "Submit transfer failed: LIBUSB_ERROR_NO_DEVICE."
+                        );
                         return machine.outcome(Error::Disconnected);
                     }
                     Err(e) => {
-                        log::error!("Transfer to device failed: {}.", transfer_status_name(&e));
+                        log::error!(
+                            target: LOG_TARGET,
+                            "Transfer to device failed: {}.",
+                            transfer_status_name(&e)
+                        );
                         return machine.outcome(e);
                     }
                 };
@@ -765,7 +793,7 @@ pub fn run(
                 match machine.after_in(&data, stop.load(Ordering::SeqCst), &mut emit) {
                     Ok(next) => next,
                     Err(message) => {
-                        log::error!("{message}");
+                        log::error!(target: LOG_TARGET, "{message}");
                         return machine.outcome(Error::Device(message));
                     }
                 }

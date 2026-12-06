@@ -21,6 +21,7 @@
 //! - `14` holds a piece of the log's memory, which is records of 20 bytes: the
 //!   time at 2-4, each probe at 12 and 14 in tenths, `0x7fff` for none.
 
+use super::LOG_TARGET;
 use crate::core::MqFlags;
 
 /// The most a frame takes: `APPA_55II_BUF_SIZE`.
@@ -190,12 +191,16 @@ impl Parser {
             LOG_END => {
                 if memory {
                     if self.records_due > 0 {
-                        log::warn!("The log ended {} records short.", self.records_due);
+                        log::warn!(
+                            target: LOG_TARGET,
+                            "The log ended {} records short.",
+                            self.records_due
+                        );
                     }
                     out.push(Event::LogEnd);
                 }
             }
-            other => log::warn!("Invalid packet type: 0x{other:02x}."),
+            other => log::warn!(target: LOG_TARGET, "Invalid packet type: 0x{other:02x}."),
         }
         Some(next)
     }
@@ -207,6 +212,7 @@ impl Parser {
     fn out_of_step(&mut self, memory: bool) {
         if memory && self.records_due > 0 {
             log::warn!(
+                target: LOG_TARGET,
                 "A log frame came broken: the {} records left are dropped.",
                 self.records_due
             );
@@ -222,7 +228,11 @@ impl Parser {
         // C reads on into what the buffer held before: the last frame's readings
         // or the next one's bytes, as a sample.
         if content.len() < LIVE_CONTENT {
-            log::warn!("A live packet of {} bytes has no readings.", content.len());
+            log::warn!(
+                target: LOG_TARGET,
+                "A live packet of {} bytes has no readings.",
+                content.len()
+            );
             return;
         }
         out.push(Event::Live {
@@ -237,7 +247,11 @@ impl Parser {
             self.metadata_seen = true;
         } else {
             // C reads the sum and the next byte as the count.
-            log::warn!("A log metadata packet of {} bytes has no count.", content.len());
+            log::warn!(
+                target: LOG_TARGET,
+                "A log metadata packet of {} bytes has no count.",
+                content.len()
+            );
         }
     }
 
@@ -248,10 +262,17 @@ impl Parser {
         while !content.is_empty() {
             if self.records_due == 0 {
                 if !self.metadata_seen && !self.told_no_metadata {
-                    log::warn!("A log with no metadata ahead of it is dropped.");
+                    log::warn!(
+                        target: LOG_TARGET,
+                        "A log with no metadata ahead of it is dropped."
+                    );
                     self.told_no_metadata = true;
                 }
-                log::debug!("{} bytes of log with no record due.", content.len());
+                log::debug!(
+                    target: LOG_TARGET,
+                    "{} bytes of log with no record due.",
+                    content.len()
+                );
                 self.log_buf.clear();
                 return;
             }

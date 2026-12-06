@@ -64,6 +64,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "hantek-dso";
+
 /// The driver.
 pub struct HantekDsoDriver;
 
@@ -133,13 +136,13 @@ fn same_device(d: &UsbDeviceInfo, usb: &UsbDeviceInfo, renumerated: bool) -> boo
 
 /// `ezusb_upload_firmware()`.
 fn upload(info: &UsbDeviceInfo, profile: &Profile) -> Result<()> {
-    log::info!("uploading firmware to device on {}.{}", info.bus, info.address);
+    log::info!(target: LOG_TARGET, "uploading firmware to device on {}.{}", info.bus, info.address);
     let image = crate::core::firmware::read(profile.firmware, "see docs/DEVICES.md")?;
     let mut t = crate::usb::open(info).inspect_err(|e| {
-        log::error!("failed to open device: {}.", libusb_error_name(e));
+        log::error!(target: LOG_TARGET, "failed to open device: {}.", libusb_error_name(e));
     })?;
     t.force_configuration(protocol::CONFIGURATION).inspect_err(|e| {
-        log::error!("Unable to set configuration: {}", libusb_error_name(e));
+        log::error!(target: LOG_TARGET, "Unable to set configuration: {}", libusb_error_name(e));
     })?;
     crate::ezusb::upload_firmware_logged(t.as_mut(), profile.firmware, &image)
 }
@@ -192,7 +195,7 @@ impl Driver for HantekDsoDriver {
             Ok(c) => c,
             Err(msg) => {
                 // sr_usb_find() finds nothing, and the scan no device.
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Ok(Vec::new());
             }
         };
@@ -207,15 +210,19 @@ impl Driver for HantekDsoDriver {
             else {
                 continue;
             };
-            log::debug!("Found a {} {}.", profile.vendor, profile.model);
+            log::debug!(target: LOG_TARGET, "Found a {} {}.", profile.vendor, profile.model);
             let cold = info.id() == profile.orig;
             let mut dev = HantekDsoDevice::new(info, profile);
             if cold {
                 match upload(&dev.usb, profile) {
                     Ok(()) => dev.fw_updated = Some(Instant::now()),
                     Err(e) => {
-                        log::debug!("Firmware upload: {e}.");
-                        log::error!("Firmware upload failed, name {}", profile.firmware);
+                        log::debug!(target: LOG_TARGET, "Firmware upload: {e}.");
+                        log::error!(
+                            target: LOG_TARGET,
+                            "Firmware upload failed, name {}",
+                            profile.firmware
+                        );
                     }
                 }
                 // The address after the renumeration is not known yet
@@ -270,14 +277,15 @@ fn dso_open(
         }
         // Whatever comes of it, this was the device.
         let mut t = crate::usb::open(&d).inspect_err(|e| {
-            log::error!("Failed to open device: {}.", libusb_error_name(e));
+            log::error!(target: LOG_TARGET, "Failed to open device: {}.", libusb_error_name(e));
         })?;
         let mps = t.interfaces().map_or(0, |i| protocol::endpoint_packet_size(&i));
         if mps == 0 {
-            log::error!("Wrong endpoint profile.");
+            log::error!(target: LOG_TARGET, "Wrong endpoint profile.");
             return Err(Error::device("wrong endpoint profile"));
         }
         log::info!(
+            target: LOG_TARGET,
             "Opened device on {} (logical) / {} (physical) interface {}.",
             d.conn(),
             port_path(&d),
@@ -373,7 +381,7 @@ impl HantekDsoDevice {
         let Some(uploaded) = self.fw_updated else {
             return dso_open(&self.usb, self.profile, false);
         };
-        log::info!("Waiting for device to reset.");
+        log::info!(target: LOG_TARGET, "Waiting for device to reset.");
         std::thread::sleep(RENUM_GONE_DELAY);
         let mut waited = Duration::ZERO;
         let found = loop {
@@ -382,13 +390,13 @@ impl HantekDsoDevice {
             }
             match dso_open(&self.usb, self.profile, true) {
                 Ok(f) => break Ok(f),
-                Err(e) => log::trace!("Not yet: {e}."),
+                Err(e) => log::trace!(target: LOG_TARGET, "Not yet: {e}."),
             }
             std::thread::sleep(RENUM_POLL_INTERVAL);
             waited = uploaded.elapsed();
-            log::trace!("Waited {} ms.", waited.as_millis());
+            log::trace!(target: LOG_TARGET, "Waited {} ms.", waited.as_millis());
         };
-        log::info!("Device came back after {} ms.", waited.as_millis());
+        log::info!(target: LOG_TARGET, "Device came back after {} ms.", waited.as_millis());
         found
     }
 }
@@ -491,7 +499,7 @@ impl Device for HantekDsoDevice {
                 #[allow(clippy::cast_possible_truncation)]
                 let level = value.as_f64().ok_or_else(bad)? as f32;
                 if !(0.0..=1.0).contains(&level) {
-                    log::error!("Trigger level must be in [0.0,1.0].");
+                    log::error!(target: LOG_TARGET, "Trigger level must be in [0.0,1.0].");
                     return Err(bad());
                 }
                 self.refuse_while_capturing()?;
@@ -570,9 +578,14 @@ impl Device for HantekDsoDevice {
         } else {
             self.find()
         };
-        let (usb, mut t, mps) = found.inspect_err(|_| log::error!("Unable to open device."))?;
+        let (usb, mut t, mps) = found.inspect_err(|_| {
+            log::error!(
+                target: LOG_TARGET,
+                "Unable to open device."
+            );
+        })?;
         t.claim_interface(protocol::INTERFACE).inspect_err(|e| {
-            log::error!("Unable to claim interface: {}.", libusb_error_name(e));
+            log::error!(target: LOG_TARGET, "Unable to claim interface: {}.", libusb_error_name(e));
         })?;
         self.fw_updated = None;
         self.info.conn = Some(usb.conn());
@@ -590,6 +603,7 @@ impl Device for HantekDsoDevice {
         }
         if let Some(link) = self.link.lock().expect("link lock").take() {
             log::info!(
+                target: LOG_TARGET,
                 "Closing device on {} (logical) / {} (physical) interface {}.",
                 self.usb.conn(),
                 port_path(&self.usb),
@@ -661,12 +675,15 @@ impl Failures {
     /// One more failure: whether that is too many, or the device gone.
     fn failed(&mut self, e: &Error) -> bool {
         if matches!(e, Error::Disconnected) {
-            log::error!("Lost communication to USB device.");
+            log::error!(target: LOG_TARGET, "Lost communication to USB device.");
             return true;
         }
         self.0 += 1;
         if self.0 >= MAX_FAILURES {
-            log::error!("{MAX_FAILURES} USB requests in a row failed, giving up.");
+            log::error!(
+                target: LOG_TARGET,
+                "{MAX_FAILURES} USB requests in a row failed, giving up."
+            );
             return true;
         }
         false
@@ -740,7 +757,7 @@ impl Acquisition {
                 std::thread::sleep(TICK);
             }
         }
-        log::debug!("Stopping acquisition.");
+        log::debug!(target: LOG_TARGET, "Stopping acquisition.");
         self.failure.map_or(Ok(()), Err)
     }
 
@@ -752,7 +769,7 @@ impl Acquisition {
         if self.settings.trigger_source.is_none() {
             link.force_trigger()?;
         }
-        log::debug!("Successfully requested next chunk.");
+        log::debug!(target: LOG_TARGET, "Successfully requested next chunk.");
         Ok(())
     }
 
@@ -775,12 +792,12 @@ impl Acquisition {
             Err(e) if self.polls.failed(&e) => return self.give_up(e),
             Err(_) => return Next::Poll,
         };
-        log::debug!("Capturestate {state}.");
-        log::debug!("Trigger offset 0x{offset:06x}.");
+        log::debug!(target: LOG_TARGET, "Capturestate {state}.");
+        log::debug!(target: LOG_TARGET, "Trigger offset 0x{offset:06x}.");
         match state {
             protocol::CAPTURE_READY_9BIT => {
                 if !self.told_9bit {
-                    log::error!("Not yet supported.");
+                    log::error!(target: LOG_TARGET, "Not yet supported.");
                     self.told_9bit = true;
                 }
                 self.unknown_states = 0;
@@ -793,7 +810,7 @@ impl Acquisition {
             | protocol::CAPTURE_READY_2250
             | protocol::CAPTURE_TIMEOUT => {}
             other => {
-                log::debug!("Unknown capture state: {other}.");
+                log::debug!(target: LOG_TARGET, "Unknown capture state: {other}.");
                 self.timeout_states = 0;
                 return self.unknown_state();
             }
@@ -843,6 +860,7 @@ impl Acquisition {
         self.polls.0 += 1;
         if self.polls.0 >= MAX_FAILURES {
             log::error!(
+                target: LOG_TARGET,
                 "{MAX_FAILURES} polls in a row answered the device's 9 bit samples, giving up."
             );
             return self.give_up(Error::device(format!(
@@ -856,7 +874,10 @@ impl Acquisition {
     fn unknown_state(&mut self) -> Next {
         self.unknown_states += 1;
         if self.unknown_states >= MAX_UNKNOWN_STATES {
-            log::error!("{MAX_UNKNOWN_STATES} polls in a row answered unknown states, giving up.");
+            log::error!(
+                target: LOG_TARGET,
+                "{MAX_UNKNOWN_STATES} polls in a row answered unknown states, giving up."
+            );
             return self.give_up(Error::device(format!(
                 "{MAX_UNKNOWN_STATES} polls in a row answered unknown states"
             )));
@@ -870,7 +891,10 @@ impl Acquisition {
         self.timeout_states += 1;
         let warn = self.timeout_states == MAX_FAILURES;
         if warn {
-            log::warn!("{MAX_FAILURES} polls in a row answered the device's timeout state.");
+            log::warn!(
+                target: LOG_TARGET,
+                "{MAX_FAILURES} polls in a row answered the device's timeout state."
+            );
         }
         warn
     }
@@ -901,7 +925,10 @@ impl Acquisition {
             }
             let lost = match link.read_channel_data() {
                 Ok(data) if data.is_empty() => {
-                    log::debug!("receive_transfer(): status LIBUSB_SUCCESS received 0 bytes.");
+                    log::debug!(
+                        target: LOG_TARGET,
+                        "receive_transfer(): status LIBUSB_SUCCESS received 0 bytes."
+                    );
                     failures.failed(&Error::Timeout)
                 }
                 Ok(data) => {
@@ -912,18 +939,26 @@ impl Acquisition {
                     false
                 }
                 Err(e) => {
-                    log::debug!("receive_transfer(): status {}.", libusb_error_name(&e));
+                    log::debug!(
+                        target: LOG_TARGET,
+                        "receive_transfer(): status {}.",
+                        libusb_error_name(&e)
+                    );
                     failures.failed(&e)
                 }
             };
             if lost {
-                log::error!("The frame is incomplete, its pre-trigger samples are dropped.");
+                log::error!(
+                    target: LOG_TARGET,
+                    "The frame is incomplete, its pre-trigger samples are dropped."
+                );
                 sink.send(Packet::FrameEnd);
                 return self
                     .give_up(Error::device("the frame's transfers failed: it is incomplete"));
             }
         }
         log::debug!(
+            target: LOG_TARGET,
             "End of frame, sending {} pre-trigger buffered samples.",
             frame.buffered().len() / 2
         );

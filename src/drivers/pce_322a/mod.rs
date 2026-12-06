@@ -99,6 +99,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "pce-322a";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::SoundLevelMeter];
 static DEV_OPTIONS: [OptionDesc; 7] = [
@@ -170,7 +173,7 @@ impl Driver for Pce322aDriver {
         match crate::serial::open(&conn, params) {
             Ok(port) => drop(port),
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         }
@@ -678,7 +681,7 @@ impl<'a> Capture<'a> {
             match s.port().and_then(|port| port.read(&mut buf, READ_WAIT)) {
                 Ok(got) => got,
                 Err(e) => {
-                    log::error!("Reading the port failed: {e}.");
+                    log::error!(target: LOG_TARGET, "Reading the port failed: {e}.");
                     self.failure = Some(e);
                     return None;
                 }
@@ -729,7 +732,11 @@ impl<'a> Capture<'a> {
                 return Some(byte);
             }
             if bounded(self) && self.now().saturating_sub(self.heard) >= self.waits.silence {
-                log::error!("Nothing has come of the meter for {:?}.", self.waits.silence);
+                log::error!(
+                    target: LOG_TARGET,
+                    "Nothing has come of the meter for {:?}.",
+                    self.waits.silence
+                );
                 self.failure = Some(Error::device(format!(
                     "nothing has come of the meter for {:?}",
                     self.waits.silence
@@ -785,12 +792,12 @@ impl<'a> Capture<'a> {
             if s.disconnected {
                 s.disconnected = false;
                 if let Err(e) = s.send(&protocol::CONNECT) {
-                    log::warn!("Could not connect again: {e}.");
+                    log::warn!(target: LOG_TARGET, "Could not connect again: {e}.");
                 }
             } else if s.stream_read
                 && let Err(e) = s.port().and_then(Port::purge)
             {
-                log::warn!("Could not drop what had queued up: {e}.");
+                log::warn!(target: LOG_TARGET, "Could not drop what had queued up: {e}.");
             }
             s.stream_read = true;
         }
@@ -802,7 +809,7 @@ impl<'a> Capture<'a> {
                 {
                     let mut s = self.state();
                     for words in s.asked.contradictions(mode) {
-                        log::warn!("{words}");
+                        log::warn!(target: LOG_TARGET, "{words}");
                     }
                     s.asked = Asked::default();
                     s.mode = mode;
@@ -820,7 +827,7 @@ impl<'a> Capture<'a> {
     /// through a turn at a time.
     fn read_memory(&mut self) -> Option<()> {
         self.pause_before_request()?;
-        log::warn!("Requesting memory usage.");
+        log::warn!(target: LOG_TARGET, "Requesting memory usage.");
         {
             let mut s = self.state();
             s.disconnected = true;
@@ -840,11 +847,13 @@ impl<'a> Capture<'a> {
         self.state().unanswered = false;
         if status.end == 0x10 {
             log::warn!(
+                target: LOG_TARGET,
                 "The memory's status ends in 10, which no source explains and libsigrok does not \
                  take. Reading on: what follows may not be samples."
             );
         }
         log::warn!(
+            target: LOG_TARGET,
             "Memory usage: {} blocks of 256 bytes, 1 block of {} bytes",
             i32::from(status.used) - 1,
             status.last
@@ -852,7 +861,7 @@ impl<'a> Capture<'a> {
         let mut memory = Memory::default();
         loop {
             self.pause_before_request()?;
-            log::warn!("Requesting memory block {}.", memory.block());
+            log::warn!(target: LOG_TARGET, "Requesting memory block {}.", memory.block());
             {
                 let mut s = self.state();
                 s.unanswered = true;
@@ -862,7 +871,11 @@ impl<'a> Capture<'a> {
             let mut answered = false;
             loop {
                 if memory.done(status) {
-                    log::warn!("Done reading memory ({} bytes).", memory.logged_size());
+                    log::warn!(
+                        target: LOG_TARGET,
+                        "Done reading memory ({} bytes).",
+                        memory.logged_size()
+                    );
                     return Some(());
                 }
                 let byte = self.next_byte(|_| true)?;
@@ -873,7 +886,7 @@ impl<'a> Capture<'a> {
                 match memory.feed(byte) {
                     Item::Nothing => {}
                     Item::Recording(recording) => {
-                        log::error!("{}", recording.describe());
+                        log::error!(target: LOG_TARGET, "{}", recording.describe());
                         self.state().mode.c_weight = recording.c_weight();
                         self.send_memory_reading(-1.0)?;
                     }

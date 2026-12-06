@@ -55,6 +55,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "rdtech-um";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::EnergyMeter];
 /// `RDTECH_UM_SERIALCOMM`.
@@ -148,12 +151,12 @@ impl Driver for RdtechUmDriver {
         let (mut port, params) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
         let Some(profile) = probe(port.as_mut()) else {
-            log::error!("Failed to find a supported RDTech UM device.");
+            log::error!(target: LOG_TARGET, "Failed to find a supported RDTech UM device.");
             return Ok(Vec::new());
         };
         // The scan's close: `dev_open` opens it again.
@@ -165,26 +168,26 @@ impl Driver for RdtechUmDriver {
 /// `rdtech_um_probe`: one poll, and the model its answer says.
 fn probe(port: &mut dyn Port) -> Option<&'static Profile> {
     if let Err(e) = port.write_timeout(&[POLL], WRITE_TIMEOUT) {
-        log::debug!("{e}");
-        log::error!("Failed to send probe request.");
+        log::debug!(target: LOG_TARGET, "{e}");
+        log::error!(target: LOG_TARGET, "Failed to send probe request.");
         return None;
     }
     let mut dump = [0u8; DUMP];
     let got = serial::read_blocking(port, &mut dump, PROBE_TIMEOUT).unwrap_or_else(|e| {
-        log::debug!("{e}");
+        log::debug!(target: LOG_TARGET, "{e}");
         0
     });
     if got != DUMP {
-        log::error!("Failed to read probe response.");
+        log::error!(target: LOG_TARGET, "Failed to read probe response.");
         return None;
     }
     let id = u16::from_be_bytes([dump[0], dump[1]]);
     let Some(profile) = protocol::find_profile(id) else {
-        log::error!("Unrecognized UM device (0x{id:04x}).");
+        log::error!(target: LOG_TARGET, "Unrecognized UM device (0x{id:04x}).");
         return None;
     };
     if !profile.check_ok(&dump) {
-        log::error!("Probe response fails checksum verification.");
+        log::error!(target: LOG_TARGET, "Probe response fails checksum verification.");
         return None;
     }
     Some(profile)
@@ -423,7 +426,7 @@ impl Capture {
             let got = match port.read(&mut buffer[..room], self.pace.wait) {
                 Ok(got) => got,
                 Err(e) => {
-                    log::error!("Reading the port failed: {e}.");
+                    log::error!(target: LOG_TARGET, "Reading the port failed: {e}.");
                     return Err(e);
                 }
             };
@@ -434,14 +437,21 @@ impl Capture {
             while let Some(dump) = assembly.next_dump() {
                 if !self.profile.check_ok(&dump) && resyncs_left > 0 {
                     resyncs_left -= 1;
-                    log::warn!("A false id after a dropped reply, trying to synchronize.");
+                    log::warn!(
+                        target: LOG_TARGET,
+                        "A false id after a dropped reply, trying to synchronize."
+                    );
                     let synced = assembly.resync(&dump);
-                    log::debug!("Skipping {} bytes in attempt to sync.", synced.skipped);
+                    log::debug!(
+                        target: LOG_TARGET,
+                        "Skipping {} bytes in attempt to sync.",
+                        synced.skipped
+                    );
                     continue;
                 }
                 if !self.profile.check_ok(&dump) {
-                    log::error!("Packet checksum verification failed.");
-                    log::error!("Processing response packet failed.");
+                    log::error!(target: LOG_TARGET, "Packet checksum verification failed.");
+                    log::error!(target: LOG_TARGET, "Processing response packet failed.");
                     return Err(Error::device("packet checksum verification failed"));
                 }
                 resyncs_left = 0;
@@ -460,13 +470,21 @@ impl Capture {
                 return Ok(());
             }
             if assembly.accumulating() && last_byte.elapsed() >= self.pace.stall {
-                log::warn!("Dropping {} bytes of a reply that stopped.", assembly.held());
+                log::warn!(
+                    target: LOG_TARGET,
+                    "Dropping {} bytes of a reply that stopped.",
+                    assembly.held()
+                );
                 assembly.drop_partial();
                 resyncs_left = MAX_RESYNCS;
             }
             let empty = last_dump.elapsed();
             if self.limit_frames > 0 && self.limit_msec == 0 && empty >= self.pace.silence {
-                log::error!("No answer from the device for {} s.", empty.as_secs());
+                log::error!(
+                    target: LOG_TARGET,
+                    "No answer from the device for {} s.",
+                    empty.as_secs()
+                );
                 return Err(Error::device(format!(
                     "no answer from the device for {} s",
                     empty.as_secs()
@@ -505,10 +523,10 @@ impl Capture {
 /// What the search for an id did, as `accum_data` says it.
 fn log_sync(synced: protocol::Synced) {
     if synced.warn {
-        log::warn!("Unexpected response data, trying to synchronize.");
+        log::warn!(target: LOG_TARGET, "Unexpected response data, trying to synchronize.");
     }
     if synced.skipped > 0 {
-        log::debug!("Skipping {} bytes in attempt to sync.", synced.skipped);
+        log::debug!(target: LOG_TARGET, "Skipping {} bytes in attempt to sync.", synced.skipped);
     }
 }
 
@@ -520,8 +538,8 @@ fn poll(port: &mut dyn Port) -> Result<()> {
     match port.write_timeout(&[POLL], WRITE_TIMEOUT) {
         Ok(_) => Ok(()),
         Err(e) => {
-            log::debug!("{e}");
-            log::error!("Unable to send poll request.");
+            log::debug!(target: LOG_TARGET, "{e}");
+            log::error!(target: LOG_TARGET, "Unable to send poll request.");
             Err(e)
         }
     }

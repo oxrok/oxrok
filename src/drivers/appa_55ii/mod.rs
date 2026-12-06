@@ -69,6 +69,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "appa-55ii";
+
 const SERIALCOMM: &str = "9600/8n1";
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Thermometer];
@@ -138,15 +141,15 @@ impl Driver for Appa55iiDriver {
         let (mut port, params) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
-        log::info!("Probing serial port {conn}.");
+        log::info!(target: LOG_TARGET, "Probing serial port {conn}.");
         if !detect(port.as_mut(), &params, DETECT_TIMEOUT) {
             return Ok(Vec::new());
         }
-        log::info!("Found device on port {conn}.");
+        log::info!(target: LOG_TARGET, "Found device on port {conn}.");
         drop(port);
         Ok(vec![Box::new(Appa55iiDevice::new(conn, params, None))])
     }
@@ -167,7 +170,7 @@ fn detect(port: &mut dyn Port, params: &Params, timeout: Duration) -> bool {
             Ok(0) => {}
             Ok(_) => buf.push(byte[0]),
             Err(e) => {
-                log::debug!("Reading failed: {e}.");
+                log::debug!(target: LOG_TARGET, "Reading failed: {e}.");
                 return false;
             }
         }
@@ -181,7 +184,7 @@ fn detect(port: &mut dyn Port, params: &Params, timeout: Duration) -> bool {
             break;
         }
     }
-    log::info!("Didn't find a valid packet (read {} bytes).", buf.len());
+    log::info!(target: LOG_TARGET, "Didn't find a valid packet (read {} bytes).", buf.len());
     false
 }
 
@@ -480,13 +483,17 @@ impl Capture<'_> {
             let n = match port.read(&mut chunk[..room], READ_WAIT) {
                 Ok(n) => n,
                 Err(e) => {
-                    log::error!("Serial port read error: {e}.");
+                    log::error!(target: LOG_TARGET, "Serial port read error: {e}.");
                     return Err(e);
                 }
             };
             if n == 0 {
                 if self.silence_is_final(last_byte) {
-                    log::error!("No byte from the device for {:?}.", self.silence_bound);
+                    log::error!(
+                        target: LOG_TARGET,
+                        "No byte from the device for {:?}.",
+                        self.silence_bound
+                    );
                     return Err(Error::device(format!(
                         "no byte from the device for {:?}",
                         self.silence_bound
@@ -506,7 +513,13 @@ impl Capture<'_> {
                         samples += 1;
                     }
                     Event::Record { probes, time } => {
-                        log::debug!("Timestamp: {:02}:{:02}:{:02}", time[0], time[1], time[2]);
+                        log::debug!(
+                            target: LOG_TARGET,
+                            "Timestamp: {:02}:{:02}:{:02}",
+                            time[0],
+                            time[1],
+                            time[2]
+                        );
                         if !self.send_record(probes) {
                             return Ok(());
                         }
@@ -516,7 +529,7 @@ impl Capture<'_> {
                 }
             }
             if full {
-                log::warn!("A frame's size is out of range: the capture ends.");
+                log::warn!(target: LOG_TARGET, "A frame's size is out of range: the capture ends.");
                 return Err(Error::device("a frame's size is out of range"));
             }
             // As C: after all a read has brought, so a piece of a log that finishes

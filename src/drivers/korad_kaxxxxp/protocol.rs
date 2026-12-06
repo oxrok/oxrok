@@ -25,6 +25,7 @@
 //! `STATUS?`. A request that comes too early is said to be lost, and then
 //! each reply answers another request. All of it is as in `protocol.c`.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::serial::{Params, Port, read_blocking, serial_timeout};
 use std::time::{Duration, Instant};
@@ -188,7 +189,7 @@ pub fn lookup(id: &[u8]) -> Option<&'static Model> {
     }
     let found = MODELS.iter().find(|m| matches(m, id));
     if let Some(m) = found {
-        log::debug!("Found: [{}] [{}]", m.vendor, m.name);
+        log::debug!(target: LOG_TARGET, "Found: [{}] [{}]", m.vendor, m.name);
     }
     found
 }
@@ -399,9 +400,9 @@ impl Link {
 
     /// `korad_kaxxxxp_send_cmd`.
     fn send(&mut self, command: &str) -> Result<()> {
-        log::debug!("Sending '{command}'.");
+        log::debug!(target: LOG_TARGET, "Sending '{command}'.");
         self.port()?.write(command.as_bytes()).inspect_err(|e| {
-            log::error!("Error sending command: {e}.");
+            log::error!(target: LOG_TARGET, "Error sending command: {e}.");
         })
     }
 
@@ -428,7 +429,7 @@ impl Link {
         while received < count && retries > 0 {
             retries -= 1;
             let n = self.read_blocking(&mut buf[received..], timeout).inspect_err(|e| {
-                log::error!("Error reading {count} bytes from device: {e}.");
+                log::error!(target: LOG_TARGET, "Error reading {count} bytes from device: {e}.");
             })?;
             if n == 0 {
                 if received > 0 {
@@ -444,7 +445,11 @@ impl Link {
             retries = 1;
         }
         buf.truncate(received);
-        log::debug!("got {received} bytes, received: '{}'.", String::from_utf8_lossy(&buf));
+        log::debug!(
+            target: LOG_TARGET,
+            "got {received} bytes, received: '{}'.",
+            String::from_utf8_lossy(&buf)
+        );
         Ok(buf)
     }
 
@@ -482,7 +487,7 @@ impl Link {
         let reply = self.read_chars(count)?;
         let answered = !c_string(&reply).is_empty();
         if !answered {
-            log::warn!("No answer to {command}.");
+            log::warn!(target: LOG_TARGET, "No answer to {command}.");
         }
         let slot = match target {
             Target::Current => Some(&mut self.current),
@@ -494,7 +499,7 @@ impl Link {
         if let Some(slot) = slot {
             if let Some(v) = parse_reply(&reply) {
                 *slot = v;
-                log::debug!("value: {v}");
+                log::debug!(target: LOG_TARGET, "value: {v}");
             }
         } else {
             self.take_status(reply.first().copied().unwrap_or(0));
@@ -509,7 +514,7 @@ impl Link {
     }
 
     fn take_status(&mut self, status: u8) {
-        log::debug!("Status: {status:#04x}");
+        log::debug!(target: LOG_TARGET, "Status: {status:#04x}");
         let cc = [status & 1 == 0, status & 2 == 0];
         self.cc_mode_1_changed = cc[0] != self.cc_mode[0];
         self.cc_mode_2_changed = cc[1] != self.cc_mode[1];

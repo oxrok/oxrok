@@ -16,7 +16,7 @@ emu_cases() {
     PAD=pad=1500
     # oxrok's log prefix, on its side only. The rest are sigrok-cli's words made
     # oxrok's, whose own stay as they are.
-    F='s/^oxrok: [a-z]+: oxrok::drivers::uni_t_ut181a(::protocol)?: /sr: uni-t-ut181a: /
+    F='s/^oxrok: [a-z]+: uni-t-ut181a: /sr: uni-t-ut181a: /
 s/^(Failed to (get|set device option) .([a-z_]+).: )not applicable/\1not supported: \3/
 s/^(Failed to set device option .limit_samples.: invalid argument)\.$/\1: it cannot be 0./
 s/^(Failed to set device option .([a-z_]+).: invalid argument)\.$/\1: invalid value for \2./

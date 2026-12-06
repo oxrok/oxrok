@@ -19,6 +19,7 @@
 //! changed digit in a number is a good reading: [`tests`]' sweep of a frame counts
 //! what that lets through.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::scpi::{self, CmdArg, HwInfo, Scpi};
 use std::time::{Duration, Instant};
@@ -381,7 +382,7 @@ pub fn parse_apply(spec: &DeviceSpec, answer: &str) -> Result<ChannelState> {
         return Err(Error::device(format!("No usable answer about a channel: '{answer}'")));
     }
     let Some(waveform) = spec.waveform(first) else {
-        log::warn!("Unknown waveform: {first}");
+        log::warn!(target: LOG_TARGET, "Unknown waveform: {first}");
         return Err(Error::device(format!("Unknown waveform: {first}")));
     };
     Ok(ChannelState {
@@ -468,7 +469,7 @@ impl Link {
         match self.scpi.get_opc_while(go_on) {
             Ok(()) => self.scpi.opc_silence = self.opc_silence,
             Err(e) => {
-                log::debug!("*OPC?: {e}.");
+                log::debug!(target: LOG_TARGET, "*OPC?: {e}.");
                 self.scpi.opc_silence = self.opc_silence.min(DOUBTFUL_OPC);
             }
         }
@@ -496,7 +497,7 @@ impl Link {
         }
         self.opc();
         if let Err(e) = self.scpi.cmd(self.spec.cmdset, None, &Cmd::SetupLocal, &[]) {
-            log::debug!("Back to local: {e}.");
+            log::debug!(target: LOG_TARGET, "Back to local: {e}.");
         }
     }
 
@@ -517,7 +518,7 @@ impl Link {
             match self.scpi.get_string(&format!("{query} {which}")) {
                 Ok(answer) => *slot = parse_number(&clean(&answer))?,
                 Err(e) => {
-                    log::debug!("{query} {which}: {e}.");
+                    log::debug!(target: LOG_TARGET, "{query} {which}: {e}.");
                     return None;
                 }
             }
@@ -540,7 +541,7 @@ impl Link {
             let answer = self.ask(Cmd::GetSourceNoParam, group)?;
             let text = clean(&answer);
             let Some(waveform) = self.spec.waveform(&text) else {
-                log::warn!("Unknown waveform: {text}");
+                log::warn!(target: LOG_TARGET, "Unknown waveform: {text}");
                 return Err(Error::device(format!("Unknown waveform: {text}")));
             };
             return Ok(ChannelState {
@@ -563,7 +564,7 @@ impl Link {
         match self.ask(command, group) {
             Ok(answer) => parse_number(&clean(&answer)),
             Err(e) => {
-                log::debug!("{command:?}: {e}.");
+                log::debug!(target: LOG_TARGET, "{command:?}: {e}.");
                 None
             }
         }
@@ -584,17 +585,21 @@ impl Link {
                 // It may be another query's, late: get back in step.
                 let quiet = self.scpi.read_timeout;
                 if let Err(e) = self.scpi.discard(quiet) {
-                    log::debug!("Looking at the line: {e}.");
+                    log::debug!(target: LOG_TARGET, "Looking at the line: {e}.");
                 }
                 Round::Junk(answer)
             }
             Err(Error::Timeout) => {
-                log::info!("Error getting measurement from counter: {}.", Error::Timeout);
+                log::info!(
+                    target: LOG_TARGET,
+                    "Error getting measurement from counter: {}.",
+                    Error::Timeout
+                );
                 self.doubtful();
                 Round::Silent
             }
             Err(e) => {
-                log::info!("Error getting measurement from counter: {e}.");
+                log::info!(target: LOG_TARGET, "Error getting measurement from counter: {e}.");
                 Round::Failed(e)
             }
         }

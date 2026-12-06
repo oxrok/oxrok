@@ -61,6 +61,9 @@ use protocol::{
     TEMP_PRB_START_INDEX, Timer, ValueSource,
 };
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "baylibre-acme";
+
 const CLASSES: [DeviceClass; 2] = [DeviceClass::Thermometer, DeviceClass::PowerMeter];
 static DEV_OPTIONS: [OptionDesc; 4] = [
     OptionDesc::new(Key::Continuous, Access::NONE),
@@ -122,14 +125,17 @@ impl Driver for BaylibreAcmeDriver {
             if sysfs.detect_probe(enrg, num, protocol::ENRG_PROBE_NAME) {
                 match sysfs.register_probe(ProbeType::Energy, enrg, num) {
                     Some(p) => probes.push(p),
-                    None => log::error!("Error registering power probe {num}"),
+                    None => log::error!(target: LOG_TARGET, "Error registering power probe {num}"),
                 }
             } else if i >= TEMP_PRB_START_INDEX {
                 let temp = protocol::temp_addr(i);
                 if sysfs.detect_probe(temp, num, protocol::TEMP_PROBE_NAME) {
                     match sysfs.register_probe(ProbeType::Temperature, temp, num) {
                         Some(p) => probes.push(p),
-                        None => log::error!("Error registering temp probe {num}"),
+                        None => log::error!(
+                            target: LOG_TARGET,
+                            "Error registering temp probe {num}"
+                        ),
                     }
                 }
             }
@@ -223,7 +229,7 @@ impl AcmeDevice {
         if let Some(worker) = self.worker.take() {
             worker.stop.store(true, Ordering::SeqCst);
             if worker.handle.join().is_err() {
-                log::error!("The capture thread died.");
+                log::error!(target: LOG_TARGET, "The capture thread died.");
             }
         }
     }
@@ -304,7 +310,7 @@ impl Device for AcmeDevice {
             Key::Samplerate => {
                 let samplerate = number()?;
                 if samplerate > MAX_SAMPLE_RATE {
-                    log::error!("Maximum sample rate is {MAX_SAMPLE_RATE}");
+                    log::error!(target: LOG_TARGET, "Maximum sample rate is {MAX_SAMPLE_RATE}");
                     return Err(protocol::sr_error("invalid samplerate"));
                 }
                 if samplerate == 0 {
@@ -357,7 +363,7 @@ impl Device for AcmeDevice {
             match self.sysfs.open_channel(self.probes[info.probe].hwmon, info.kind) {
                 Ok(file) => files.push(file),
                 Err(e) => {
-                    log::error!("Error opening channel {}", ch.name);
+                    log::error!(target: LOG_TARGET, "Error opening channel {}", ch.name);
                     return Err(Error::device(format!(
                         "Error opening channel {}: {}",
                         ch.name,
@@ -459,6 +465,7 @@ impl Read {
             Ok(raw) => self.value = protocol::scale(raw, self.kind.digits()),
             Err(e) => {
                 log::error!(
+                    target: LOG_TARGET,
                     "Error reading from channel {} (hwmon: {}): {e}",
                     self.name,
                     self.hwmon
@@ -537,7 +544,7 @@ impl Capture {
             }
         };
         if missed > 0 {
-            log::warn!("{missed} samples missed");
+            log::warn!(target: LOG_TARGET, "{missed} samples missed");
         }
         outcome
     }
