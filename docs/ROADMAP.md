@@ -828,10 +828,9 @@ The models are plain Rust with no I/O for this reason; see
   and checked as `MCP.md`'s tool list is. `tools/site-data`'s check of
   the libsigrok names runs nowhere in this repository, and nothing
   checks that a `drivers.toml` entry names every directory of
-  `tests/emu` (it holds today). The README's Status paragraph says 88
-  driver modules and 193 ids, dated 2026-11-09; there are 89 modules
-  and `drivers.toml` lists 195 ids: generate the numbers, test them or
-  drop them.
+  `tests/emu` (it holds today). The README's Status paragraph counts
+  the driver modules and ids by hand (91 and 197 on 2026-12-06), and
+  nothing checks them: generate the numbers, test them or drop them.
 - The software cases in `diffcli.sh` (`case_`, about 70 lines: the demo
   driver, input and output modules, the `.sr`/`.vcd` round trips, the
   decoders, 9 of them only with the python feature) compare oxrok with
