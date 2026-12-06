@@ -139,7 +139,17 @@ jobs:
             libxcb-xfixes0-dev mesa-vulkan-drivers
       # A test that fails here fails the job, and the report below is
       # still written from the tests that ran.
-      - run: cargo llvm-cov --no-report nextest --workspace --all-features --no-fail-fast
+      # Two runs into one report: oxrok-ui is left out of --all-features,
+      # whose `mock` swaps its backend for the mock one and so changes what
+      # its snapshot tests draw; it runs with its default features, as
+      # ui.yml tests it.
+      - run: cargo llvm-cov --no-report nextest --workspace --exclude oxrok-ui --all-features --no-fail-fast
+        env:
+          CARGO_INCREMENTAL: 0
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_PROFILE_TEST_DEBUG: 0
+      - if: ${{ !cancelled() }}
+        run: cargo llvm-cov --no-report nextest -p oxrok-ui --no-fail-fast
         env:
           CARGO_INCREMENTAL: 0
           CARGO_PROFILE_DEV_DEBUG: 0
