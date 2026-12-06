@@ -157,13 +157,17 @@ impl IrRc6 {
         self.putb(ctx, self.bits[5], ANN_TOGGLE, vec![format!("Toggle: {}", self.bits[5].3)]);
     }
 
-    fn handle_package(&mut self, ctx: &mut dyn Context) {
-        // Sync and start bits have to be 1.
-        if self.bits[0].3 == 0 || self.bits[1].3 == 0 {
-            return;
+    fn handle_package(&mut self, ctx: &mut dyn Context) -> Result<()> {
+        // Sync and start bits have to be 1. A lone sync bit of 1 is an
+        // IndexError in Python, on `self.bits[1]`.
+        if self.bits[0].3 == 0 {
+            return Ok(());
         }
-        if self.bits.len() <= 6 {
-            return;
+        let Some(start) = self.bits.get(1) else {
+            return Err(Error::arg("ir_rc6: list index out of range"));
+        };
+        if start.3 == 0 || self.bits.len() <= 6 {
+            return Ok(());
         }
 
         if self.mode == 0 && self.bits.len() == 22 {
@@ -240,6 +244,7 @@ impl IrRc6 {
                 self.bits.clear();
             }
         }
+        Ok(())
     }
 }
 
@@ -369,7 +374,7 @@ impl Decoder for IrRc6 {
             if !self.bits.is_empty() {
                 self.handle_bit(ctx);
                 if self.state == State::Idle {
-                    self.handle_package(ctx);
+                    self.handle_package(ctx)?;
                 }
             }
 
@@ -383,5 +388,48 @@ impl Decoder for IrRc6 {
 
             num_edges += 1;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decode::{Output, Stack, parse_spec};
+
+    /// A package of one bit, a sync bit of 1: Python's `handle_package`
+    /// reads `self.bits[1]` and raises `IndexError`. The samples are the
+    /// input `decoder_any` found, at 20 kHz, fed in two parts as it feeds
+    /// them; the index panicked here.
+    #[test]
+    fn a_package_of_one_bit_is_an_error() {
+        let samples: &[u8] = &[
+            0x61, 0xb8, 0xb8, 0xf4, 0x06, 0x06, 0x65, 0x61, 0x65, 0x61, 0xb8, 0xb8, 0x70, 0xb8,
+            0x32, 0x9f, 0x9f, 0x9e, 0x31, 0x04, 0x0c, 0xcf, 0x7a, 0xc9, 0x76, 0x00, 0x73, 0x73,
+            0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73,
+            0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73,
+            0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73,
+            0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73,
+            0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73,
+            0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73,
+            0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0x73, 0xb8, 0xb8, 0x31,
+            0xee, 0xee,
+        ];
+        let config = parse_spec(&INFO, &[], &["D0".to_owned()]).unwrap();
+        let mut stack = Stack::new();
+        stack.add("ir_rc6-1".to_owned(), boxed(), &config, 1, 20_000).unwrap();
+        let rx = stack.outputs().unwrap();
+        let cut = samples.len() / 2;
+        stack.feed(&samples[..cut]);
+        stack.feed(&samples[cut..]);
+        stack.end();
+        let error = rx.into_iter().find_map(|o| match o {
+            Output::End { error, .. } => Some(error),
+            _ => None,
+        });
+        stack.join();
+        assert_eq!(
+            error,
+            Some(Some("invalid argument: ir_rc6: list index out of range".to_owned()))
+        );
     }
 }

@@ -445,7 +445,9 @@ impl UsbPacket {
             self.packet_summary.push_str(" [");
             let mut i = 0;
             while i < data.len() {
-                let db = bitstr_to_num(&data[i..i + 8]);
+                // Python's `data[i:i + 8]`: the last byte is short when the
+                // data is not a multiple of 8 bits.
+                let db = bitstr_to_num(&data[i..(i + 8).min(data.len())]);
                 self.ss = self.bits[16 + i].ss;
                 self.es = self.bits[23 + i].es;
                 self.putpb(ctx, Item::List(vec![Item::Str("DATABYTE".into()), Item::Int(db)]));
@@ -578,5 +580,63 @@ impl Decoder for UsbPacket {
             _ => {}
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::decode::{Output, Stack, parse_spec};
+    use crate::decoders::{usb_packet, usb_signalling};
+
+    /// A DATA packet whose data is not a multiple of 8 bits: Python's
+    /// `data[i:i + 8]` gives a short last byte, where the slice here ran
+    /// past the end. The samples are the input `decoder_any` found, at
+    /// 1 kHz on D+ and D-, fed in two parts as it feeds them.
+    #[test]
+    fn data_not_a_multiple_of_8_bits() {
+        let samples: &[u8] = &[
+            0xa9, 0x02, 0x41, 0xa9, 0xa9, 0xd6, 0x61, 0xa9, 0xd6, 0x61, 0x99, 0xd6, 0x02, 0x41,
+            0xa9, 0xa9, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0xa9, 0x02,
+            0x41, 0xa9, 0xa9, 0xd6, 0x61, 0xa9, 0xd6, 0x61, 0x99, 0xd6, 0x02, 0x41, 0xa9, 0x1f,
+            0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0xd6, 0x61, 0xa9,
+            0xd6, 0x61, 0x99, 0xd6, 0x78, 0x61, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0xd6, 0x61, 0xa9,
+            0xd6, 0x61, 0x99, 0xd6, 0x61, 0xa9, 0xd6, 0x61, 0x99, 0x99, 0x02, 0x99, 0xdd, 0xdd,
+            0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd,
+            0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd,
+            0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd,
+            0xdd, 0xdd, 0xdd, 0xdd, 0x99,
+        ];
+        let names = ["D0".to_owned(), "D1".to_owned()];
+        let chain = vec![
+            (
+                "usb_signalling-1".to_owned(),
+                (usb_signalling::DEF.new)(),
+                parse_spec(usb_signalling::DEF.info, &[], &names).unwrap(),
+            ),
+            (
+                "usb_packet-1".to_owned(),
+                (usb_packet::DEF.new)(),
+                parse_spec(usb_packet::DEF.info, &[], &[]).unwrap(),
+            ),
+        ];
+        let mut stack = Stack::new();
+        stack.add_chain(chain, 1, 1000).unwrap();
+        let outputs = stack.outputs();
+        let cut = samples.len() / 2;
+        stack.feed(&samples[..cut]);
+        stack.feed(&samples[cut..]);
+        stack.end();
+        let mut data = 0;
+        for o in outputs.into_iter().flatten() {
+            match o {
+                Output::End { error, .. } => assert_eq!(error, None),
+                Output::Annotation { instance, class: 8, .. } if instance == "usb_packet-1" => {
+                    data += 1;
+                }
+                _ => {}
+            }
+        }
+        stack.join();
+        assert!(data > 0);
     }
 }

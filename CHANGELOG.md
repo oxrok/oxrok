@@ -6,6 +6,25 @@ release may change the library API.
 
 ## [Unreleased]
 
+### Fixed
+
+- `-P uart` clears the data bits of a frame that a break ended part way
+  through at the next start bit, as libsigrokdecode does. They were kept,
+  so the next word had more bits than `data_bits`: a value over 0xff, and
+  over 32 bits a panic on the shift.
+- `-P uart,midi` reports an error for a word over 0xff taken as the
+  status byte (a UART of 9 data bits), where libsigrokdecode raises
+  RecursionError; the decoder thread recursed without end, a hang. As
+  for any error of a stacked decoder, it is logged and decoding goes on.
+- `-P arm_etmv3` takes a branch address of ten and more bytes as
+  libsigrokdecode does, keeping the low bits; the shifts overflowed, a
+  panic with overflow checks.
+- `-P usb_signalling,usb_packet` takes a DATA packet whose data is not a
+  multiple of 8 bits with a short last byte, as libsigrokdecode does; it
+  panicked on the slice.
+- `-P ir_rc6` ends with an error on a package of a single bit of 1,
+  where libsigrokdecode raises IndexError; it panicked on the index.
+
 ## [0.3.0-alpha.8] - 2026-12-05
 
 The eighth pre-release of 0.3.0, on the same day as the seventh. It

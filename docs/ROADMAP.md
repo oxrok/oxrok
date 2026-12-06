@@ -938,17 +938,14 @@ oxrok/management.
   with `strtof` (`manson-hcs-3xxx`, `conrad-digi-35-cpu`, and more
   among the serial drivers). The narrowing belongs in the CLI's option
   parsing, not in the drivers.
-- `-P uart,midi` overflows the stack of the uart decoder's thread on a
-  capture whose bit is shorter than a sample (found by the
-  `decoder_any` fuzz target, which fails on it within a minute, so its
-  nightly job is red until this is fixed). With the last 34 bytes of
-  the input `AfAqeF0megoBBQAAAAAAAACqKnhdJnoKAQUAAAAAAAAAqgAK5Q==`
-  (base64) as FILE, `oxrok -I binary:numchannels=2:samplerate=20000
-  -i FILE -P uart:rx=0:tx=1,midi` aborts with "thread decoder uart-1
-  has overflowed its stack"; uart alone does not. At 20 kHz and 115200
-  baud uart's output also differs from sigrok-cli's (data `02` against
-  `FC`), which may be the cause: a data value over 0xff would send
-  midi's `get_next_state` round for ever.
+- `-P uart` on a capture whose bit is shorter than a sample: with the
+  last 34 bytes of the input
+  `AfAqeF0megoBBQAAAAAAAACqKnhdJnoKAQUAAAAAAAAAqgAK5Q==` (base64) as
+  FILE, `oxrok -I binary:numchannels=2:samplerate=20000 -i FILE
+  -P uart:rx=0:tx=1` prints the data `80 00 80 00`, and sigrok-cli was
+  seen to print `FC` for it. Compare the two with the oracle and make a
+  case of it. (The overflow and the endless midi that the same input
+  gave, from data bits kept across a break, are fixed.)
 - The `vcd` input holds every sample up to a far timestamp in memory:
   a line `#18888888886` asks for gigabytes, where sigrok streams them.
   The fuzz target goes around it with `compress` and `numchannels`.

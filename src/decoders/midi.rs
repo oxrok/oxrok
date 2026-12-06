@@ -1321,28 +1321,37 @@ impl Midi {
         }
     }
 
-    fn get_next_state(&self, newbyte: i64) -> State {
-        if (0x80..=0xef).contains(&newbyte) {
-            return State::HandleChannelMsg;
-        }
-        if newbyte == 0xf0 {
-            return State::HandleSysexMsg;
-        }
-        if (0xf1..=0xf6).contains(&newbyte) {
-            return State::HandleSyscommonMsg;
-        }
-        if (0xf8..=0xff).contains(&newbyte) {
-            return State::HandleSysrealtimeMsg;
-        }
-        // Passing 0xf7 is an error; messages don't start with 0xf7.
-        if newbyte == 0xf7 {
-            return State::BufferGarbageMsg;
+    /// The state a status byte starts, `None` for a data byte or one
+    /// over 0xff.
+    fn state_of(newbyte: i64) -> Option<State> {
+        Some(match newbyte {
+            0x80..=0xef => State::HandleChannelMsg,
+            0xf0 => State::HandleSysexMsg,
+            0xf1..=0xf6 => State::HandleSyscommonMsg,
+            0xf8..=0xff => State::HandleSysrealtimeMsg,
+            // Passing 0xf7 is an error; messages don't start with 0xf7.
+            0xf7 => State::BufferGarbageMsg,
+            _ => return None,
+        })
+    }
+
+    fn get_next_state(&self, newbyte: i64) -> Result<State> {
+        if let Some(state) = Self::state_of(newbyte) {
+            return Ok(state);
         }
         // Next, base the state off of self.status_byte.
         if self.status_byte < 0x80 {
-            return State::BufferGarbageMsg;
+            return Ok(State::BufferGarbageMsg);
         }
-        self.get_next_state(self.status_byte)
+        // Python calls itself with the status byte. A value over 0xff,
+        // from a UART word of more than 8 data bits, is a status byte with
+        // no state, and that recursion ends in RecursionError.
+        Self::state_of(self.status_byte).ok_or_else(|| {
+            Error::arg(format!(
+                "midi: status byte 0x{:x} is not a byte: maximum recursion depth exceeded",
+                self.status_byte
+            ))
+        })
     }
 
     fn decode_byte(&mut self, ctx: &mut dyn Context, ss: u64, es: u64, pdata: i64) -> Result<()> {
@@ -1350,7 +1359,7 @@ impl Midi {
 
         // State machine.
         if pdata >= 0x80 && pdata != 0xf7 {
-            state = self.get_next_state(pdata);
+            state = self.get_next_state(pdata)?;
             let current = self.state();
             if state != State::HandleSysrealtimeMsg && current != State::Idle {
                 // Flush the previous data since a new message is starting.
@@ -1370,7 +1379,7 @@ impl Midi {
             if self.state() == State::Idle {
                 self.ss_block = ss;
             }
-            state = self.get_next_state(pdata);
+            state = self.get_next_state(pdata)?;
         } else {
             self.ss = ss;
             self.es = es;
@@ -1482,5 +1491,61 @@ impl Decoder for Midi {
     fn decode_item(&mut self, ss: u64, es: u64, item: &Item, ctx: &mut dyn Context) -> Result<()> {
         let Some(value) = data_byte(item)? else { return Ok(()) };
         self.decode_byte(ctx, ss, es, value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decode::{Output, Stack, parse_spec};
+
+    /// One UART frame at two samples a bit: start, data LSB first, stop.
+    fn frame(value: u16, data_bits: u32) -> Vec<u8> {
+        let mut bits = vec![0];
+        bits.extend((0..data_bits).map(|i| u8::from(value >> i & 1 != 0)));
+        bits.push(1);
+        bits.iter().flat_map(|&b| [b, b]).collect()
+    }
+
+    /// A word over 0xff, from a UART of 9 data bits, taken as the status
+    /// byte: Python's get_next_state calls itself on it until
+    /// RecursionError. It is an error here too, not a recursion without
+    /// end (a hang in a release build, which decoder_any found).
+    #[test]
+    fn a_status_byte_over_0xff_is_an_error() {
+        let mut midi = Midi::default();
+        midi.set_status_byte(0x1ff);
+        let e = midi.get_next_state(0x1ff).unwrap_err().to_string();
+        assert!(e.contains("0x1ff is not a byte"), "{e}");
+        // Over 0xff with a status byte, it is that byte's state.
+        midi.set_status_byte(0x90);
+        assert_eq!(midi.get_next_state(0x1ff).unwrap(), State::HandleChannelMsg);
+    }
+
+    /// The same words from a UART below: the stack logs the error of a
+    /// stacked decoder and goes on, so what is checked is that it ends.
+    #[test]
+    fn nine_bit_uart_words_under_midi_end() {
+        let uart_opts =
+            [("baudrate", "1000"), ("data_bits", "9")].map(|(k, v)| (k.to_owned(), v.to_owned()));
+        let uart = parse_spec(crate::decoders::uart::DEF.info, &uart_opts, &["D0".to_owned()]);
+        let chain = vec![
+            ("uart-1".to_owned(), (crate::decoders::uart::DEF.new)(), uart.unwrap()),
+            ("midi-1".to_owned(), boxed(), parse_spec(&INFO, &[], &[]).unwrap()),
+        ];
+        let mut stack = Stack::new();
+        stack.add_chain(chain, 1, 2000).unwrap();
+        let outputs = stack.outputs();
+        let mut samples = vec![1, 1];
+        for value in [0x90, 0x1ff, 0x1ff, 0x1ff] {
+            samples.extend(frame(value, 9));
+        }
+        samples.extend([1, 1]);
+        stack.feed(&samples);
+        stack.end();
+        let ends =
+            outputs.into_iter().flatten().filter(|o| matches!(o, Output::End { .. })).count();
+        stack.join();
+        assert_eq!(ends, 2);
     }
 }
