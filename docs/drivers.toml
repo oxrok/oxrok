@@ -122,9 +122,10 @@ connection = "serial"
 vendor = "oxrok"
 models = ["Sipeed Tang Nano 20K"]
 status = ["hardware"]
-emu = []
+emu = ["oxla"]
 evidence = [
   "One Tang Nano 20K with the la8-rle, la14-ddr, la8-ddr and la16 bitstreams, 2026-11-14: 75 checks of scan, show and captures of the device's counter pattern against the gateware's own Python tool, sample for sample with the trigger position; eight recorded replay fixtures.",
+  "Emulated: 138 cases on a model of the gateware (no C driver to compare with, so the goldens are oxrok's own, each read): the bitstream variants, rates on each of the three clocks, triggers, RLE, a ring written around, overflow, a lost byte, a stop and an unplug during the wait.",
 ]
 behaviour = [
   "8, 14 or 16 channels by the bitstream, up to 135 MHz, or 270 MHz at two samples per clock; everything comes from the device's ID, the capture clocks too, which the driver asks for and changes as the rate needs.",
@@ -133,7 +134,7 @@ behaviour = [
 ]
 limits = [
   "Only idle inputs and the device's counter pattern have been captured, no real signal; a 16 channel bitstream with RLE and the ADC variant have not been run.",
-  "The emulator model and its scenario are written and its cases never run: tests/emu/oxla has no goldens.",
+  "The emulator model is a bitstream that does not describe itself (as before release 0.2.0), on a CDC-ACM stand-in for the board's FTDI bridge.",
   "The readout is about 80 kB/s: the whole memory takes 105 s.",
 ]
 

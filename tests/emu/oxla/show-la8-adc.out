@@ -1,0 +1,13 @@
+Driver functions:
+    Logic analyzer
+Scan options:
+    conn
+    serialcomm
+oxla:conn=/dev/ttyACMN - oxrok oxla la8-adc with 8 channels: D0 D1 D2 D3 D4 D5 D6 D7
+Supported configuration options:
+    conn: /dev/ttyACMN (current)
+    Maximum number of samples: 8388608
+    samplerate (5 Hz - 67.5 MHz in steps of 1 Hz)
+    Supported triggers: 0 1 r f e 
+    captureratio: 0 (current)
+    pattern: None (current), Internal

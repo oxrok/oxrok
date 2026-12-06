@@ -52,9 +52,6 @@ the `0.3.0` milestone. Everything else on this page can follow it.
 - Items 1 and 4 of [Next](#next) (#134, #139): a capture whose close can
   hang is not stable, and the release workflow should have run on a
   pre-release tag before it carries a stable one.
-- `oxla`'s emulator cases have run on Linux and its goldens are read
-  (#137; [Models and coverage](#models-and-coverage)): 0.3.0 is the
-  release that brings the driver.
 - Item 2 of [Next](#next) (#136), at least for the demo driver and the
   outputs: the part of the command line every user meets.
 - `Serial::read_data` drops a CR from a binary block
@@ -478,17 +475,15 @@ The models are plain Rust with no I/O for this reason; see
   serial models. Manson, GPD and Atten currently run on a CDC-ACM
   stand-in, so `cp210x`, `ftdi_sio` and `/dev/ttyUSBn` are not
   exercised.
-- `oxla`'s cases have never run: the model (`emu/src/models/oxla.rs`) and
-  the scenario (`tools/emu/oxla.sh`, 138 cases, all `--no-oracle-only`)
-  were written on macOS, where the harness does not run. Until
-  `tests/emu/oxla` exists the scenario skips itself by name, so that the
-  emulator tier does not fail for goldens there are none of. Run
-  `EMU_BLESS=missing sh tools/diffcli.sh --emu-model oxla` on Linux, read
-  each golden and fix the cases that guessed wrong (the stderr texts, the
-  cases with `--timeout`), then name the model in `docs/drivers.toml`
-  (`emu = ["oxla"]`) and say so in `docs/DEVICES.md` and the README. Its
-  board's bridge shows as an FTDI `0403:6010`, so it too is on a CDC-ACM
-  stand-in until there is an FTDI shell for serial models.
+- The `oxla` model (`emu/src/models/oxla.rs`) is a bitstream from
+  before release 0.2.0 of the gateware: its ID does not say it describes
+  itself and it has no registers from `90`, so the driver asks each
+  `CLOCK` setting for its clock. The path every release bitstream takes (the clocks and the
+  lowest divider read from the registers, the device left at its clock)
+  has only the unit tests (`a_board_that_describes_itself_is_asked_and_not_retuned`). Add a
+  `desc=1` option to the model and cases for it. The board's bridge
+  shows as an FTDI `0403:6010`, so the model is on a CDC-ACM stand-in
+  too until there is an FTDI shell for serial models.
 - `--oracle-bug` accepts any non-zero exit; dslogic's two trigger-fault
   cases still have an empty `.oracle` and pin nothing.
 - `tools/attribution.py --check` would rewrite the headers of
