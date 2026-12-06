@@ -22,6 +22,7 @@
 //! A register holds a value times a power of ten that the model's range says.
 //! Only the RD6012P has two ranges, and register 20 says which is on.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::modbus::Modbus;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -207,14 +208,20 @@ pub fn read_identity(modbus: &mut Modbus, family: Family) -> Result<Identity> {
         Family::Dps => {
             let mut r = [0; 2];
             read_registers(modbus, DPS_MODEL, &mut r)?;
-            log::info!("RDTech DPS/DPH model: {} version: {}", r[0], r[1]);
+            log::info!(target: LOG_TARGET, "RDTech DPS/DPH model: {} version: {}", r[0], r[1]);
             Ok(Identity { id: r[0], version: r[1], serial: 0 })
         }
         Family::Rd => {
             let mut r = [0; 4];
             read_registers(modbus, RD_MODEL, &mut r)?;
             let serial = u32::from(r[1]) << 16 | u32::from(r[2]);
-            log::info!("RDTech RD model: {} version: {}, serno {}", r[0], r[3], serial);
+            log::info!(
+                target: LOG_TARGET,
+                "RDTech RD model: {} version: {}, serno {}",
+                r[0],
+                r[3],
+                serial
+            );
             Ok(Identity { id: r[0], version: r[3], serial })
         }
     }

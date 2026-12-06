@@ -43,6 +43,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "zeroplus-logic-cube";
+
 const USB_CONFIGURATION: u8 = 1;
 const USB_INTERFACE: u8 = 0;
 /// The serial number's buffer holds 63 characters.
@@ -122,7 +125,7 @@ impl Driver for ZeroplusDriver {
         let conn = match conn.as_deref().map(split_conn).transpose() {
             Ok(c) => c,
             Err(msg) => {
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Ok(Vec::new());
             }
         };
@@ -139,12 +142,16 @@ impl Driver for ZeroplusDriver {
             let serial = match read_serial(t.as_mut()) {
                 Ok(s) => s,
                 Err(e) => {
-                    log::warn!("Cannot get USB serial number: {}.", libusb_error_name(&e));
+                    log::warn!(
+                        target: LOG_TARGET,
+                        "Cannot get USB serial number: {}.",
+                        libusb_error_name(&e)
+                    );
                     continue;
                 }
             };
             drop(t);
-            log::info!("Found ZEROPLUS {}.", prof.name);
+            log::info!(target: LOG_TARGET, "Found ZEROPLUS {}.", prof.name);
             devices.push(ZeroplusDevice::new(info, prof, serial, None));
         }
         name_conn(&mut devices, conn.is_some());
@@ -266,10 +273,10 @@ impl ZeroplusDevice {
     /// `zp_set_samplerate()`, with the list really searched.
     fn set_samplerate(&mut self, rate: u64) -> Result<()> {
         if !protocol::SAMPLERATES.contains(&rate) || rate > self.prof.max_samplerate() {
-            log::error!("Unsupported samplerate: {rate}Hz.");
+            log::error!(target: LOG_TARGET, "Unsupported samplerate: {rate}Hz.");
             return Err(Error::arg("unsupported samplerate"));
         }
-        log::info!("Setting samplerate to {rate}Hz.");
+        log::info!(target: LOG_TARGET, "Setting samplerate to {rate}Hz.");
         (self.regs.freq, self.regs.scale) = protocol::split_rate(rate);
         self.samplerate = rate;
         Ok(())
@@ -286,6 +293,7 @@ impl ZeroplusDevice {
         self.limit_samples = samples;
         self.regs.memory_size = protocol::memory_code(samples);
         log::info!(
+            target: LOG_TARGET,
             "Setting memory size to {}K.",
             protocol::memory_bytes(self.regs.memory_size) / 1024
         );
@@ -297,7 +305,7 @@ impl ZeroplusDevice {
         let volts = protocol::clamp_threshold(volts);
         self.threshold = Some(volts);
         self.regs.thresh = protocol::threshold_reg(volts);
-        log::info!("Setting voltage threshold to {volts:.6}V.");
+        log::info!(target: LOG_TARGET, "Setting voltage threshold to {volts:.6}V.");
     }
 
     /// The end of `dev_open()` once the device is claimed.
@@ -432,12 +440,13 @@ impl Device for ZeroplusDevice {
         };
         t.force_configuration(USB_CONFIGURATION).inspect_err(|e| {
             log::error!(
+                target: LOG_TARGET,
                 "Unable to set USB configuration {USB_CONFIGURATION}: {}.",
                 libusb_error_name(e)
             );
         })?;
         t.claim_interface(USB_INTERFACE).inspect_err(|e| {
-            log::error!("Unable to claim interface: {}.", libusb_error_name(e));
+            log::error!(target: LOG_TARGET, "Unable to claim interface: {}.", libusb_error_name(e));
         })?;
         let link = self.set_up(Link::new(t));
         *self.lock() = Some(link);
@@ -451,6 +460,7 @@ impl Device for ZeroplusDevice {
         }
         let Some(link) = self.lock().take() else { return Ok(()) };
         log::info!(
+            target: LOG_TARGET,
             "Closing device on {}.{} (logical) / {} (physical) interface {USB_INTERFACE}.",
             self.usb.bus,
             self.usb.address,
@@ -483,7 +493,7 @@ impl Device for ZeroplusDevice {
         let enabled: Vec<bool> = self.channels.iter().map(|c| c.enabled).collect();
         let trigger =
             protocol::trigger_regs(self.trigger.as_ref(), &enabled).inspect_err(|_| {
-                log::error!("Failed to configure triggers.");
+                log::error!(target: LOG_TARGET, "Failed to configure triggers.");
             })?;
         let Some(link) = self.lock().take() else {
             return Err(Error::device("device is not open"));
@@ -499,8 +509,12 @@ impl Device for ZeroplusDevice {
         self.regs.triggerbar = bar;
         self.regs.ramsize_trigger = ramsize;
         // %d and %x of the C's unsigned ints: a wrapped count prints -1.
-        log::debug!("triggerbar_address = {}(0x{bar:x})", bar.cast_signed());
-        log::debug!("ramsize_triggerbar_address = {}(0x{ramsize:x})", ramsize.cast_signed());
+        log::debug!(target: LOG_TARGET, "triggerbar_address = {}(0x{bar:x})", bar.cast_signed());
+        log::debug!(
+            target: LOG_TARGET,
+            "ramsize_triggerbar_address = {}(0x{ramsize:x})",
+            ramsize.cast_signed()
+        );
         let regs = self.regs.clone();
         let pause = self.failed_poll_pause;
         let slot = Arc::clone(&self.link);

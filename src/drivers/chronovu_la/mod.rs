@@ -51,6 +51,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "chronovu-la";
+
 /// `SCAN_EXPECTED_VENDOR`.
 const VENDOR: u16 = 0x0403;
 /// The product id of the boards (`api.c`, `0403:8867`), for the udev
@@ -147,7 +150,7 @@ impl Driver for ChronovuLaDriver {
             Ok(c) => c,
             Err(msg) => {
                 // sr_usb_find() finds nothing, and the scan no device.
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Ok(Vec::new());
             }
         };
@@ -160,13 +163,14 @@ impl Driver for ChronovuLaDriver {
             let (product, serial) = match product_and_serial(t.as_mut()) {
                 Ok(s) => s,
                 Err(warning) => {
-                    log::warn!("{warning}");
+                    log::warn!(target: LOG_TARGET, "{warning}");
                     continue;
                 }
             };
             drop(t);
             let Some(prof) = Profile::of_product(&product) else { continue };
             log::debug!(
+                target: LOG_TARGET,
                 "Found {product} ({:04x}:{:04x}, {}.{}, {}).",
                 info.vendor_id,
                 info.product_id,
@@ -260,7 +264,7 @@ fn open_desc(mut t: Box<dyn Transport>, product: &str) -> std::result::Result<Co
         Ok(s) if s == product => Context::open(t),
         Ok(_) => Err(FtdiError { code: -3, message: "device not found" }),
         Err(e) => {
-            log::debug!("product string: {e}");
+            log::debug!(target: LOG_TARGET, "product string: {e}");
             Err(FtdiError { code: -8, message: "unable to fetch product description" })
         }
     }
@@ -269,16 +273,26 @@ fn open_desc(mut t: Box<dyn Transport>, product: &str) -> std::result::Result<Co
 /// `dev_open` after `ftdi_new`.
 fn set_up(t: Box<dyn Transport>, prof: &Profile) -> Result<Ftdi> {
     let ctx = open_desc(t, prof.iproduct).map_err(|e| {
-        log::error!("Failed to open FTDI device ({}): {}.", e.code, e.message);
+        log::error!(target: LOG_TARGET, "Failed to open FTDI device ({}): {}.", e.code, e.message);
         Error::from(e)
     })?;
     let mut ftdi = Ftdi::new(ctx);
     if let Err(e) = ftdi.ctx.tcioflush() {
-        log::error!("Failed to purge FTDI buffers ({}): {}.", e.code, e.message);
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to purge FTDI buffers ({}): {}.",
+            e.code,
+            e.message
+        );
         return Err(e.into());
     }
     if let Err(e) = ftdi.ctx.set_flow_ctrl(protocol::SIO_RTS_CTS_HS) {
-        log::error!("Failed to enable FTDI flow control ({}): {}.", e.code, e.message);
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to enable FTDI flow control ({}): {}.",
+            e.code,
+            e.message
+        );
         return Err(e.into());
     }
     std::thread::sleep(Duration::from_millis(100));
@@ -336,14 +350,14 @@ impl Device for ChronovuLaDevice {
         match key {
             Key::Samplerate => {
                 let rate = value.as_u64().ok_or_else(bad)?;
-                log::trace!("Trying to set samplerate to {rate}Hz.");
+                log::trace!(target: LOG_TARGET, "Trying to set samplerate to {rate}Hz.");
                 if self.prof.divcount(rate).is_none() {
-                    log::error!("Invalid samplerate ({rate}Hz).");
-                    log::debug!("Failed to set invalid samplerate ({rate}Hz).");
+                    log::error!(target: LOG_TARGET, "Invalid samplerate ({rate}Hz).");
+                    log::debug!(target: LOG_TARGET, "Failed to set invalid samplerate ({rate}Hz).");
                     return Err(Error::device("invalid samplerate"));
                 }
                 self.samplerate = rate;
-                log::debug!("Samplerate set to {rate}Hz.");
+                log::debug!(target: LOG_TARGET, "Samplerate set to {rate}Hz.");
             }
             Key::LimitMsec => self.limit_msec = value.as_u64().ok_or_else(bad)?,
             Key::LimitSamples => self.limit_samples = value.as_u64().ok_or_else(bad)?,
@@ -369,6 +383,7 @@ impl Device for ChronovuLaDevice {
             return Ok(());
         }
         log::debug!(
+            target: LOG_TARGET,
             "Opening {} device ({:04x}:{:04x}).",
             self.prof.name,
             self.usb.vendor_id,
@@ -377,7 +392,10 @@ impl Device for ChronovuLaDevice {
         let t = match self.pending.take() {
             Some(t) => t,
             None => crate::usb::open(&self.usb).inspect_err(|_| {
-                log::error!("Failed to open FTDI device (-4): usb_open() failed.");
+                log::error!(
+                    target: LOG_TARGET,
+                    "Failed to open FTDI device (-4): usb_open() failed."
+                );
             })?,
         };
         let ftdi = set_up(t, self.prof)?;
@@ -408,12 +426,12 @@ impl Device for ChronovuLaDevice {
             return Err(Error::Busy);
         }
         let Some(mut ftdi) = self.lock().take() else {
-            log::error!("devc->ftdic was NULL.");
+            log::error!(target: LOG_TARGET, "devc->ftdic was NULL.");
             return Err(Error::device("device is not open"));
         };
         let Some(divcount) = self.prof.divcount(self.samplerate) else {
             *self.lock() = Some(ftdi);
-            log::error!("Invalid divcount/samplerate.");
+            log::error!(target: LOG_TARGET, "Invalid divcount/samplerate.");
             return Err(Error::device("invalid samplerate"));
         };
         let enabled: Vec<bool> = self.channels.iter().map(|c| c.enabled).collect();
@@ -421,12 +439,13 @@ impl Device for ChronovuLaDevice {
             Ok(t) => t,
             Err(msg) => {
                 *self.lock() = Some(ftdi);
-                log::error!("{msg}");
-                log::error!("Failed to configure trigger.");
+                log::error!(target: LOG_TARGET, "{msg}");
+                log::error!(target: LOG_TARGET, "Failed to configure trigger.");
                 return Err(Error::NotSupported(msg.into()));
             }
         };
         log::debug!(
+            target: LOG_TARGET,
             "Trigger pattern/mask/edgemask = 0x{:04x} / 0x{:04x} / 0x{:04x}.",
             trigger.pattern,
             trigger.mask,
@@ -435,7 +454,7 @@ impl Device for ChronovuLaDevice {
         let command = protocol::command(self.prof.model, divcount, trigger);
         if ftdi.write(&command) != Some(command.len()) {
             protocol::close_usb_reset_sequencer(ftdi);
-            log::error!("Acquisition failed to start.");
+            log::error!(target: LOG_TARGET, "Acquisition failed to start.");
             return Err(Error::device("acquisition failed to start"));
         }
         let cap = Capture {

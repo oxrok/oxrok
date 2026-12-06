@@ -56,6 +56,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "ikalogic-scanaplus";
+
 /// `USB_VENDOR_ID`.
 pub const VENDOR_ID: u16 = 0x0403;
 /// `USB_DEVICE_ID`: the FT232H's own id.
@@ -105,7 +108,12 @@ impl Driver for ScanaPlusDriver {
             // libftdi's "device not found" is not logged.
             Err(e) if e.code == -3 => return Ok(Vec::new()),
             Err(e) => {
-                log::error!("Failed to open device ({}): {}", e.code, e.message);
+                log::error!(
+                    target: LOG_TARGET,
+                    "Failed to open device ({}): {}",
+                    e.code,
+                    e.message
+                );
                 return Ok(Vec::new());
             }
         };
@@ -132,7 +140,7 @@ fn open_desc(pending: Option<Box<dyn Transport>>) -> std::result::Result<Context
         candidates.push(Box::new(move || Ok(t)));
     } else {
         let devices = crate::usb::list_devices().map_err(|e| {
-            log::debug!("listing USB devices: {e}");
+            log::debug!(target: LOG_TARGET, "listing USB devices: {e}");
             fail(-12, "libusb_get_device_list() failed")
         })?;
         for info in devices {
@@ -143,18 +151,21 @@ fn open_desc(pending: Option<Box<dyn Transport>>) -> std::result::Result<Context
     }
     for open in candidates {
         let mut t = open().map_err(|e| {
-            log::debug!("opening the device: {e}");
+            log::debug!(target: LOG_TARGET, "opening the device: {e}");
             fail(-4, "usb_open() failed")
         })?;
         let index = t.string_indexes().map_or(0, |i| i[1]);
         let product = crate::usb::read_string_ascii(t.as_mut(), index).map_err(|e| {
-            log::debug!("product string: {e}");
+            log::debug!(target: LOG_TARGET, "product string: {e}");
             fail(-8, "unable to fetch product description")
         })?;
         if product == PRODUCT {
             return Context::open(t);
         }
-        log::trace!("Skipping a 0403:6014 with the product string {product:?}.");
+        log::trace!(
+            target: LOG_TARGET,
+            "Skipping a 0403:6014 with the product string {product:?}."
+        );
     }
     Err(fail(-3, "device not found"))
 }
@@ -187,8 +198,8 @@ impl Link {
 fn close(link: Link) {
     let stale = link.last_error;
     if let Err(e) = link.ctx.close() {
-        log::debug!("releasing port A: {e}");
-        log::error!("Failed to close FTDI device (-1): {stale}.");
+        log::debug!(target: LOG_TARGET, "releasing port A: {e}");
+        log::error!(target: LOG_TARGET, "Failed to close FTDI device (-1): {stale}.");
     }
 }
 
@@ -209,22 +220,42 @@ fn set_up(ctx: Context) -> Result<Link> {
 fn configure(link: &mut Link) -> Result<()> {
     let r = link.ctx.tcioflush();
     r.map_err(|e| {
-        log::error!("Failed to purge FTDI RX/TX buffers ({}): {}.", e.code, e.message);
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to purge FTDI RX/TX buffers ({}): {}.",
+            e.code,
+            e.message
+        );
         link.failed(e)
     })?;
     let r = link.ctx.set_bitmode(0xff, BitMode::Reset as u8);
     r.map_err(|e| {
-        log::error!("Failed to reset the FTDI chip bitmode ({}): {}.", e.code, e.message);
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to reset the FTDI chip bitmode ({}): {}.",
+            e.code,
+            e.message
+        );
         link.failed(e)
     })?;
     let r = link.ctx.set_bitmode(0xff, BitMode::SyncFifo as u8);
     r.map_err(|e| {
-        log::error!("Failed to put FTDI chip into sync FIFO mode ({}): {}.", e.code, e.message);
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to put FTDI chip into sync FIFO mode ({}): {}.",
+            e.code,
+            e.message
+        );
         link.failed(e)
     })?;
     let r = link.ctx.set_latency_timer(2);
     r.map_err(|e| {
-        log::error!("Failed to set FTDI latency timer ({}): {}.", e.code, e.message);
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to set FTDI latency timer ({}): {}.",
+            e.code,
+            e.message
+        );
         link.failed(e)
     })?;
     link.ctx.read_data_set_chunksize(protocol::COMPRESSED_BUF_SIZE);
@@ -233,14 +264,22 @@ fn configure(link: &mut Link) -> Result<()> {
     for (i, addr) in [16u16, 17].into_iter().enumerate() {
         let r = link.ctx.read_eeprom_location(addr);
         words[i] = r.map_err(|e| {
-            log::error!("Failed to read EEPROM index {addr} ({}): {}.", e.code, e.message);
-            log::error!("Failed to get ScanaPLUS device ID: -1.");
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to read EEPROM index {addr} ({}): {}.",
+                e.code,
+                e.message
+            );
+            log::error!(target: LOG_TARGET, "Failed to get ScanaPLUS device ID: -1.");
             link.failed(e)
         })?;
     }
     link.devid = protocol::device_id(words[0], words[1]);
     let [a, b, c] = link.devid;
-    log::debug!("Received ScanaPLUS device ID successfully: {a:02x} {b:02x} {c:02x}.");
+    log::debug!(
+        target: LOG_TARGET,
+        "Received ScanaPLUS device ID successfully: {a:02x} {b:02x} {c:02x}."
+    );
     Ok(())
 }
 
@@ -341,7 +380,7 @@ impl Device for ScanaPlusDevice {
         match key {
             Key::Samplerate => {
                 if value.as_u64().ok_or_else(bad)? != protocol::SAMPLERATE {
-                    log::error!("ScanaPLUS only supports samplerate = 100MHz.");
+                    log::error!(target: LOG_TARGET, "ScanaPLUS only supports samplerate = 100MHz.");
                     return Err(Error::arg("ScanaPLUS only supports samplerate = 100MHz"));
                 }
             }
@@ -371,7 +410,7 @@ impl Device for ScanaPlusDevice {
             return Ok(());
         }
         let ctx = open_desc(self.pending.take()).map_err(|e| {
-            log::error!("Failed to open device ({}): {}", e.code, e.message);
+            log::error!(target: LOG_TARGET, "Failed to open device ({}): {}", e.code, e.message);
             Error::from(e)
         })?;
         let link = set_up(ctx)?;

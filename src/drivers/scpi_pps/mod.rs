@@ -113,6 +113,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "scpi-pps";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::PowerSupply];
 /// `sr_scpi_source_add`'s 10 ms: a pass of the capture at most so often.
@@ -144,8 +147,8 @@ fn probe_open_with(scpi: &mut Scpi, hpib: bool) -> Option<Probed> {
     let id = match id {
         Ok(id) => id,
         Err(e) => {
-            log::info!("Couldn't get IDN response.");
-            log::debug!("{e}");
+            log::info!(target: LOG_TARGET, "Couldn't get IDN response.");
+            log::debug!(target: LOG_TARGET, "{e}");
             return None;
         }
     };
@@ -154,15 +157,15 @@ fn probe_open_with(scpi: &mut Scpi, hpib: bool) -> Option<Probed> {
     let (specs, groups) = match profiles::outputs(profile, &id, scpi) {
         Ok(outputs) => outputs,
         Err(e) => {
-            log::debug!("{e}");
-            log::error!("Failed to probe for channels.");
+            log::debug!(target: LOG_TARGET, "{e}");
+            log::error!(target: LOG_TARGET, "Failed to probe for channels.");
             return None;
         }
     };
     if let Some(local) = scpi::cmd_get(profile.commands, &Cmd::Local)
         && let Err(e) = scpi.send(local)
     {
-        log::debug!("{local}: {e}.");
+        log::debug!(target: LOG_TARGET, "{local}: {e}.");
     }
     Some((profile, id, specs, groups))
 }
@@ -190,7 +193,7 @@ fn scan(options: &[(Key, Value)], hpib: bool) -> Result<Vec<Box<dyn Device>>> {
         }))
     });
     let found = found.unwrap_or_else(|e| {
-        log::info!("{e}");
+        log::info!(target: LOG_TARGET, "{e}");
         Vec::new()
     });
     Ok(found.into_iter().map(|d| Box::new(d) as Box<dyn Device>).collect())
@@ -276,7 +279,7 @@ impl Worker {
     fn finish(self) {
         self.stop.store(true, Ordering::SeqCst);
         if self.handle.join().is_err() {
-            log::warn!("The capture thread panicked.");
+            log::warn!(target: LOG_TARGET, "The capture thread panicked.");
         }
     }
 }
@@ -446,6 +449,7 @@ impl PpsDevice {
             Range::Unknown | Range::Over if !warn => Ok(()),
             Range::Unknown => {
                 log::warn!(
+                    target: LOG_TARGET,
                     "{} {value}: output {output} lists no range, so it goes as it is.",
                     key.id()
                 );
@@ -453,6 +457,7 @@ impl PpsDevice {
             }
             Range::Over => {
                 log::warn!(
+                    target: LOG_TARGET,
                     "{} {value} is past the {} to {} output {output} lists: the instrument \
                      may refuse it, and no answer would say so.",
                     key.id(),
@@ -650,7 +655,10 @@ impl Device for PpsDevice {
         let mut link = self.link();
         let answer = if in_query {
             let Some(name) = group else {
-                log::error!("Need a channel group for regulation or OTP-active query.");
+                log::error!(
+                    target: LOG_TARGET,
+                    "Need a channel group for regulation or OTP-active query."
+                );
                 return Err(Error::UnknownKey(key.id().to_owned()));
             };
             link.query(None, command, &[CmdArg::Str(name)])?
@@ -765,7 +773,7 @@ impl Device for PpsDevice {
         let mut link = self.link.lock().expect("link lock");
         link.scpi = Some(scpi);
         if let Err(e) = link.cmd(None, Cmd::Remote, &[]) {
-            log::debug!("Remote: {e}.");
+            log::debug!(target: LOG_TARGET, "Remote: {e}.");
         }
         self.beeper_was_set = false;
         // A profile with no beeper has no such command, and sends nothing.
@@ -774,7 +782,7 @@ impl Device for PpsDevice {
         {
             self.beeper_was_set = true;
             if let Err(e) = link.cmd(None, Cmd::BeeperDisable, &[]) {
-                log::debug!("Beeper off: {e}.");
+                log::debug!(target: LOG_TARGET, "Beeper off: {e}.");
             }
         }
         Ok(())
@@ -790,10 +798,10 @@ impl Device for PpsDevice {
         if self.beeper_was_set
             && let Err(e) = link.cmd(None, Cmd::BeeperEnable, &[])
         {
-            log::debug!("Beeper on: {e}.");
+            log::debug!(target: LOG_TARGET, "Beeper on: {e}.");
         }
         if let Err(e) = link.cmd(None, Cmd::Local, &[]) {
-            log::debug!("Local: {e}.");
+            log::debug!(target: LOG_TARGET, "Local: {e}.");
         }
         if let Some(mut scpi) = link.scpi.take() {
             scpi.forget_channel();
@@ -843,7 +851,7 @@ impl Device for PpsDevice {
             .spawn(move || {
                 let outcome = capture.run(&sink);
                 if let Err(e) = &outcome {
-                    log::error!("{e}");
+                    log::error!(target: LOG_TARGET, "{e}");
                 }
                 running2.store(false, Ordering::SeqCst);
                 sink.end_while(outcome, || !stop2.load(Ordering::SeqCst));
@@ -887,6 +895,7 @@ fn sweep(link: &mut Link) -> Option<Duration> {
     let tint = read(link, "SENS:SWE:TINT?")?;
     let bound = protocol::sweep_bound(points, tint)?;
     log::warn!(
+        target: LOG_TARGET,
         "A reading takes up to {:.0} s here ({points} points {tint} s apart), so a capture \
          waits up to {:.0} s for one.",
         bound.as_secs_f64() / 2.0,
@@ -956,7 +965,7 @@ impl Capture {
             let verdict = match reading? {
                 Reading::Value(value) => {
                     if let Some(line) = watch.sample() {
-                        log::warn!("{line}");
+                        log::warn!(target: LOG_TARGET, "{line}");
                     }
                     let packet = Packet::Analog(AnalogData {
                         channels: vec![plan.index],
@@ -984,13 +993,13 @@ impl Capture {
                 }
                 Reading::Silent => watch.nothing(took, asked),
                 Reading::Junk(text) => {
-                    log::debug!("No reading in '{text}'.");
+                    log::debug!(target: LOG_TARGET, "No reading in '{text}'.");
                     watch.no_reading(took, asked)
                 }
             };
             match verdict {
                 Verdict::Go => {}
-                Verdict::Warn(text) => log::warn!("{text}"),
+                Verdict::Warn(text) => log::warn!(target: LOG_TARGET, "{text}"),
                 Verdict::Fail(text) => return Err(Error::device(text)),
             }
             // A question that's out may have its answer a moment past the limit.
@@ -1001,7 +1010,7 @@ impl Capture {
                             + LIMIT_GRACE);
             if past {
                 if let Some(line) = watch.at_time_limit() {
-                    log::warn!("{line}");
+                    log::warn!(target: LOG_TARGET, "{line}");
                 }
                 return Ok(());
             }

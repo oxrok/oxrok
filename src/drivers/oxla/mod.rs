@@ -61,6 +61,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "oxla";
+
 /// The time the device gets to act on the bytes that put it in step, and
 /// what it was still sending to arrive, before the input is dropped.
 const SETTLE: Duration = Duration::from_millis(50);
@@ -202,7 +205,7 @@ fn read_description(port: &mut dyn Port, pace: Pace) -> Result<Option<Descriptio
         return Ok(None);
     }
     // A later format adds to these and leaves them as they are.
-    log::debug!("Description format {format}.");
+    log::debug!(target: LOG_TARGET, "Description format {format}.");
     let mut regs = [0; 5];
     for (value, addr) in regs.iter_mut().zip(protocol::DESCRIPTION_REGS) {
         *value = rreg(port, addr, pace.answer)?;
@@ -251,16 +254,16 @@ fn probe_logging(
     let id = match ask_id(port, pace)? {
         (Ok(id), _) => id,
         (Err(m), 0) => {
-            log::debug!("No answer to the ID command ({m}).");
+            log::debug!(target: LOG_TARGET, "No answer to the ID command ({m}).");
             return Ok(None);
         }
         (Err(m), _) => {
-            log::log!(level, "{m}.");
+            log::log!(target: LOG_TARGET, level, "{m}.");
             return Ok(None);
         }
     };
     if expect.is_some_and(|variant| id.variant() != variant) {
-        log::log!(level, "An ID of a {}.", id.variant());
+        log::log!(target: LOG_TARGET, level, "An ID of a {}.", id.variant());
         return Ok(None);
     }
     // A device that describes itself says what its clocks are, and is
@@ -279,7 +282,7 @@ fn probe_logging(
             if !at.same_board(&id) {
                 return Err(Error::device("the device is another after a change of clock"));
             }
-            log::debug!("Clock setting {select} is {} Hz.", at.clock_hz);
+            log::debug!(target: LOG_TARGET, "Clock setting {select} is {} Hz.", at.clock_hz);
             settings.push(ClockSetting { select: Some(select), hz: at.clock_hz });
         }
     }
@@ -335,7 +338,7 @@ impl Driver for OxlaDriver {
             return Ok(Vec::new());
         };
         let params = Params::parse(&serialcomm)?;
-        log::info!("Opening {conn}.");
+        log::info!(target: LOG_TARGET, "Opening {conn}.");
         let mut port = crate::serial::open(&conn, params)?;
         let Some(found) = probe(port.as_mut())? else {
             return Ok(Vec::new());
@@ -344,6 +347,7 @@ impl Driver for OxlaDriver {
         let clocks: Vec<String> =
             found.clocks.settings().iter().map(|c| c.hz.to_string()).collect();
         log::info!(
+            target: LOG_TARGET,
             "Found {}: {} channels, clocks of {} Hz, {} words of memory.",
             id.variant(),
             id.channels,
@@ -532,7 +536,7 @@ fn arm(port: &mut dyn Port, id: &Id, plan: &Plan, pace: Pace) -> Result<()> {
                 now.clock_hz, clock.hz
             )));
         };
-        log::debug!("Clock setting {select}, for {} Hz.", clock.hz);
+        log::debug!(target: LOG_TARGET, "Clock setting {select}, for {} Hz.", clock.hz);
         let at = retune(port, select, pace)?.clock_hz;
         if at != clock.hz {
             return Err(Error::device(format!(
@@ -542,7 +546,7 @@ fn arm(port: &mut dyn Port, id: &Id, plan: &Plan, pace: Pace) -> Result<()> {
         }
     }
     for (addr, value) in &plan.registers {
-        log::debug!("Register {addr:#04x} = {value:#x}.");
+        log::debug!(target: LOG_TARGET, "Register {addr:#04x} = {value:#x}.");
         port.write(&protocol::wreg(*addr, *value))?;
     }
     port.write(&[protocol::OP_ARM])
@@ -625,7 +629,7 @@ impl Device for OxlaDevice {
                 };
                 let real = rate.hz();
                 if real != hz {
-                    log::info!("Can't match samplerate {hz}, using {real}.");
+                    log::info!(target: LOG_TARGET, "Can't match samplerate {hz}, using {real}.");
                 }
                 self.rate = rate;
             }
@@ -703,7 +707,7 @@ impl Device for OxlaDevice {
         let port = if let Some(port) = self.pending.take() {
             port
         } else if let Some(load) = self.load.as_mut() {
-            log::info!("Loading the {} bitstream.", self.id.variant());
+            log::info!(target: LOG_TARGET, "Loading the {} bitstream.", self.id.variant());
             let mut port = load()?;
             // What the board's bridge still held of the design that ran
             // before can come in place of the first answers.
@@ -798,7 +802,7 @@ impl Device for OxlaDevice {
                 let sink = Patient { sink: &sink, stop: &stop2, stopped_at: Cell::new(None) };
                 let outcome = capture.run(port.as_mut(), &sink, &stop2);
                 if let Err(e) = &outcome {
-                    log::error!("The capture failed: {e}.");
+                    log::error!(target: LOG_TARGET, "The capture failed: {e}.");
                 }
                 *slot.lock().expect("oxla lock") = Some(port);
                 sink.end(outcome);
@@ -870,6 +874,7 @@ impl Capture {
             count: read(protocol::REG_COUNT)?,
         };
         log::debug!(
+            target: LOG_TARGET,
             "Ended: status {:#x}, trigger {:#x}, stop {:#x}, {} words.",
             ended.status,
             ended.trig,
@@ -912,7 +917,7 @@ impl Capture {
                     return Err(Error::device("the capture did not end at the device's STOP"));
                 }
             } else if stop.load(Ordering::SeqCst) {
-                log::debug!("Stopping the capture.");
+                log::debug!(target: LOG_TARGET, "Stopping the capture.");
                 port.write(&[protocol::OP_STOP])?;
                 stopped = true;
             }

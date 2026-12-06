@@ -41,6 +41,7 @@
 //! `AC,DC,RMS`, which only modes 0xa and 0xb can produce, and C's digit conversion
 //! can never give those.
 
+use super::LOG_TARGET;
 use crate::core::{Mq, MqFlags, Unit};
 
 /// `SERIALCOMM`.
@@ -211,16 +212,28 @@ fn mode(mode: u32, meter_type: u32) -> Option<(Unit, MqFlags, Option<Mq>)> {
 fn well_formed(line: &[u8]) -> bool {
     let text = c_string(line);
     if text.get(LINE_LENGTH).is_some_and(u8::is_ascii_hexdigit) {
-        log::error!("line: Invalid status '{}', must be 20 hex digits.", show(line));
+        log::error!(
+            target: LOG_TARGET,
+            "line: Invalid status '{}', must be 20 hex digits.",
+            show(line)
+        );
         return false;
     }
     let digits = &text[..text.len().min(LINE_LENGTH)];
     if digits.len() != LINE_LENGTH {
-        log::error!("line: Invalid status '{}', must be 20 hex digits.", show(digits));
+        log::error!(
+            target: LOG_TARGET,
+            "line: Invalid status '{}', must be 20 hex digits.",
+            show(digits)
+        );
         return false;
     }
     if let Some(pos) = digits.iter().position(|c| !c.is_ascii_hexdigit()) {
-        log::error!("line: Expected hex digit in '{}' at pos {pos}!", show(digits));
+        log::error!(
+            target: LOG_TARGET,
+            "line: Expected hex digit in '{}' at pos {pos}!",
+            show(digits)
+        );
         return false;
     }
     true
@@ -234,7 +247,7 @@ fn well_formed(line: &[u8]) -> bool {
 /// the unit at 0, which `Mq` and `Unit` have no name for: here it is gain and
 /// unitless. No C run has either: its digit conversion stops at 9.
 pub fn process_line(line: &[u8], meter_type: u32) -> Option<Reading> {
-    log::trace!("Received line '{}'.", show(line));
+    log::trace!(target: LOG_TARGET, "Received line '{}'.", show(line));
     if !well_formed(line) {
         return None;
     }
@@ -245,7 +258,7 @@ pub fn process_line(line: &[u8], meter_type: u32) -> Option<Reading> {
     let mut scale = 1.0f32;
     let mq = value_type(vt);
     if mq.is_none() {
-        log::error!("Unknown value type: 0x{vt:02x}.");
+        log::error!(target: LOG_TARGET, "Unknown value type: 0x{vt:02x}.");
     }
     if vt == 8 || vt == 9 {
         scale = (f64::from(scale) / 100.0) as f32;
@@ -268,16 +281,16 @@ pub fn process_line(line: &[u8], meter_type: u32) -> Option<Reading> {
     let mmode = digit(10);
     let meaning = mode(mmode, meter_type);
     if meaning.is_none() {
-        log::error!("Unknown mmode: 0x{mmode:02x}.");
+        log::error!(target: LOG_TARGET, "Unknown mmode: 0x{mmode:02x}.");
     }
     let devstat = digit(11);
     match devstat {
         1..=3 => {}
         4 => {
-            log::error!("Device error. Fuse?");
+            log::error!(target: LOG_TARGET, "Device error. Fuse?");
             return None;
         }
-        other => log::error!("Unknown device status: 0x{other:02x}"),
+        other => log::error!(target: LOG_TARGET, "Unknown device status: 0x{other:02x}"),
     }
     let (mut unit, mut flags, new_mq) = meaning.unwrap_or((Unit::Unitless, MqFlags::empty(), None));
     let mq = new_mq.or(mq).unwrap_or(Mq::Gain);
@@ -309,7 +322,7 @@ pub fn process_line(line: &[u8], meter_type: u32) -> Option<Reading> {
 
     let extras = pair(line, 16);
     if extras & 0x10 != 0 {
-        log::warn!("Low battery, measurement quality degraded!");
+        log::warn!(target: LOG_TARGET, "Low battery, measurement quality degraded!");
     }
     if extras & 0x01 != 0 {
         unit = if unit == Unit::Volt { Unit::DecibelVolt } else { Unit::Unitless };
@@ -322,10 +335,10 @@ pub fn process_line(line: &[u8], meter_type: u32) -> Option<Reading> {
         value = f32::INFINITY;
     }
     if marks & 0x02 != 0 {
-        log::trace!("Duplicate value, dismissing!");
+        log::trace!(target: LOG_TARGET, "Duplicate value, dismissing!");
         return None;
     }
-    log::trace!("range={range}/scale={scale}/value={value}");
+    log::trace!(target: LOG_TARGET, "range={range}/scale={scale}/value={value}");
     Some(Reading { value, mq, flags, unit })
 }
 

@@ -74,6 +74,7 @@
 //! key ended the capture: the host tells the two apart by the key
 //! counter.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::usb::Transport;
 use std::time::Duration;
@@ -380,13 +381,17 @@ impl Link {
         for tries in 0.. {
             match self.t.bulk_in(EP_ANSWER, ANSWER_SIZE, FLUSH_TIMEOUT) {
                 Ok(d) if !d.is_empty() => {
-                    log::warn!("Device has data not read, ignore it. Data: {:02x}", d[0]);
+                    log::warn!(
+                        target: LOG_TARGET,
+                        "Device has data not read, ignore it. Data: {:02x}",
+                        d[0]
+                    );
                 }
                 // Nothing there, or a read that failed.
                 _ => break,
             }
             if tries >= 10 {
-                log::error!("Timeout while flushing command endpoint");
+                log::error!(target: LOG_TARGET, "Timeout while flushing command endpoint");
                 break;
             }
             std::thread::sleep(Duration::from_millis(1));
@@ -401,8 +406,8 @@ impl Link {
         packet[1] = data.len() as u8;
         packet[2..2 + data.len()].copy_from_slice(data);
         self.t.bulk_out(EP_COMMAND, &packet, self.timeout).map(|_| ()).inspect_err(|e| {
-            log::debug!("Bulk write to pipe 1 failed: {e}");
-            log::error!("Endpoint write failed for command 0x{command:02x}");
+            log::debug!(target: LOG_TARGET, "Bulk write to pipe 1 failed: {e}");
+            log::error!(target: LOG_TARGET, "Endpoint write failed for command 0x{command:02x}");
         })
     }
 
@@ -415,21 +420,25 @@ impl Link {
             // No data is no error to the C read, and a short answer next.
             Err(Error::Timeout) => Vec::new(),
             Err(e) => {
-                log::debug!("Bulk read from pipe 1 failed: {e}");
-                log::error!("Endpoint read failed for response");
+                log::debug!(target: LOG_TARGET, "Bulk read from pipe 1 failed: {e}");
+                log::error!(target: LOG_TARGET, "Endpoint read failed for response");
                 return Err(e);
             }
         };
         d.truncate(ANSWER_SIZE);
         if d.len() < 2 {
-            log::error!("Response too short: {} bytes", d.len());
+            log::error!(target: LOG_TARGET, "Response too short: {} bytes", d.len());
             return Err(Error::device(format!(
                 "no answer to command 0x{command:02x} ({} bytes)",
                 d.len()
             )));
         }
         if d[0] != expected {
-            log::error!("Unexpected response: 0x{:02x} (expected 0x{expected:02x})", d[0]);
+            log::error!(
+                target: LOG_TARGET,
+                "Unexpected response: 0x{:02x} (expected 0x{expected:02x})",
+                d[0]
+            );
             return Err(Error::device(format!(
                 "answer 0x{:02x} to command 0x{command:02x}, expected 0x{expected:02x}",
                 d[0]
@@ -438,11 +447,15 @@ impl Link {
         let declared = usize::from(d[1]);
         if declared > 0 {
             if d.len() < 3 {
-                log::error!("Response 0x{expected:02x} has no status byte ({} bytes)", d.len());
+                log::error!(
+                    target: LOG_TARGET,
+                    "Response 0x{expected:02x} has no status byte ({} bytes)",
+                    d.len()
+                );
                 return Err(Error::device(format!("answer 0x{expected:02x} without its status")));
             }
             if d[2] != 0 {
-                log::error!("Command failed with status 0x{:02x}", d[2]);
+                log::error!(target: LOG_TARGET, "Command failed with status 0x{:02x}", d[2]);
                 return Err(Error::device(format!(
                     "the device refused command 0x{command:02x} with status 0x{:02x}",
                     d[2]
@@ -453,6 +466,7 @@ impl Link {
         let available = d.len().saturating_sub(3);
         if payload > available {
             log::warn!(
+                target: LOG_TARGET,
                 "Response 0x{expected:02x} declares {payload} data bytes, only {available} received"
             );
             payload = available;
@@ -461,6 +475,7 @@ impl Link {
             // C says so only when the caller gave a buffer.
             if capacity > 0 {
                 log::warn!(
+                    target: LOG_TARGET,
                     "Response 0x{expected:02x} truncated: {payload} data bytes > buffer {capacity}"
                 );
             }
@@ -479,6 +494,7 @@ impl Link {
     pub fn set_logic_params(&mut self, two_bytes: bool, index: u8, key_stop: bool) -> Result<()> {
         let width = if two_bytes { 0x10 } else { 0x08 };
         log::info!(
+            target: LOG_TARGET,
             "Setting logic params: width=0x{width:02x}, div={index}, key_stop={}",
             u8::from(key_stop)
         );
@@ -524,13 +540,13 @@ impl Link {
 
     /// `ch32h417_libusb_set_threshold_value()`.
     pub fn set_threshold(&mut self, code: u16) -> Result<()> {
-        log::info!("Setting DAC threshold: 0x{code:04x} ({code})");
+        log::info!(target: LOG_TARGET, "Setting DAC threshold: 0x{code:04x} ({code})");
         self.set(CMD_SET_LOGIC_LEVEL, &code.to_be_bytes())
     }
 
     /// `ch32h417_libusb_set_led_brightness()`, in percent.
     pub fn set_led_brightness(&mut self, percent: u8) -> Result<()> {
-        log::info!("Setting indicator brightness: {percent}%");
+        log::info!(target: LOG_TARGET, "Setting indicator brightness: {percent}%");
         self.set(CMD_SET_LED_BRIGHT, &[percent.min(100)])
     }
 
@@ -539,17 +555,20 @@ impl Link {
     /// with no data.
     pub fn version(&mut self) -> Result<u16> {
         self.command(CMD_GET_VERSION, &[]).inspect_err(|_| {
-            log::error!("Failed to send get version command");
+            log::error!(target: LOG_TARGET, "Failed to send get version command");
         })?;
         let d = self.answer(CMD_GET_VERSION, 2).inspect_err(|_| {
-            log::error!("Failed to receive version response");
+            log::error!(target: LOG_TARGET, "Failed to receive version response");
         })?;
         let Some(&firmware) = d.first() else {
-            log::warn!("Version response too short: 0");
+            log::warn!(target: LOG_TARGET, "Version response too short: 0");
             return Ok(0);
         };
         let hardware = d.get(1).copied().unwrap_or(0);
-        log::info!("Firmware version: {firmware}, Hardware version: {hardware}");
+        log::info!(
+            target: LOG_TARGET,
+            "Firmware version: {firmware}, Hardware version: {hardware}"
+        );
         Ok(u16::from(firmware) << 8 | u16::from(hardware))
     }
 
@@ -557,13 +576,13 @@ impl Link {
     pub fn set_adc_params(&mut self, ten_bit: bool, index: u8) -> Result<()> {
         let width = if ten_bit { 0x0a } else { 0x08 };
         let index = index + ADC_INDEX_OFFSET;
-        log::info!("Setting ADC params: width=0x{width:02x}, div={index}");
+        log::info!(target: LOG_TARGET, "Setting ADC params: width=0x{width:02x}, div={index}");
         self.set(CMD_SET_ADC_PARAMS, &[width, index])
     }
 
     /// `ch32h417_libusb_set_adc_channel()`.
     pub fn set_adc_channel(&mut self, channel: u8) -> Result<()> {
-        log::info!("Setting ADC channel: {channel}");
+        log::info!(target: LOG_TARGET, "Setting ADC channel: {channel}");
         self.set(CMD_SET_ADC_CHANNEL, &[channel])
     }
 
@@ -571,11 +590,11 @@ impl Link {
     pub fn start(&mut self, mode: Mode) -> Result<()> {
         match mode {
             Mode::Logic => {
-                log::info!("Starting logic acquisition");
+                log::info!(target: LOG_TARGET, "Starting logic acquisition");
                 self.command(CMD_START_LOGIC, &[])
             }
             Mode::Adc => {
-                log::info!("Starting ADC acquisition");
+                log::info!(target: LOG_TARGET, "Starting ADC acquisition");
                 self.command(CMD_START_ADC, &[])
             }
         }
@@ -585,11 +604,11 @@ impl Link {
     pub fn stop(&mut self, mode: Mode) -> Result<()> {
         match mode {
             Mode::Logic => {
-                log::info!("Stopping logic acquisition");
+                log::info!(target: LOG_TARGET, "Stopping logic acquisition");
                 self.command(CMD_STOP_LOGIC, &[])
             }
             Mode::Adc => {
-                log::info!("Stopping ADC acquisition");
+                log::info!(target: LOG_TARGET, "Stopping ADC acquisition");
                 self.command(CMD_STOP_ADC, &[])
             }
         }

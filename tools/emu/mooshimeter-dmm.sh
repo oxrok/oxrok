@@ -20,7 +20,7 @@ emu_cases() {
     A=D0-5F-B8-4D-00-01
     T=$D:conn=$A
     # oxrok's log lines under libsigrok's names: the driver's, and its bt layer's.
-    L='s/^oxrok: (err|warn|info): oxrok::drivers::mooshimeter_dmm(::protocol)?: /sr: mooshimeter-dmm: /; s/^oxrok: (err|warn|info): oxrok::bt: /sr: bt-bluez: /'
+    L='s/^oxrok: (err|warn|info): mooshimeter-dmm: /sr: mooshimeter-dmm: /; s/^oxrok: (err|warn|info): oxrok::bt: /sr: bt-bluez: /'
     TIME_DIFF="C looks at the time limit only when a value comes (protocol.c:643-645), so it sends the next reading's CH1, from after the limit; oxrok ends when the time is up"
     TIME_BUG="C looks at the time limit only when a value comes (protocol.c:643-645), so with no reading it never ends; oxrok ends when the time is up"
     LSB_DIFF="C takes BUF_LSB2NATIVE only from a node of the binary type (protocol.c:798, 808), and it is a float, so every buffered sample is 0 and the range autoranges on 0 (protocol.c:738-739); oxrok reads the scale at the start and scales each sample"

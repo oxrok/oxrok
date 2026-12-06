@@ -58,6 +58,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "uni-t-ut32x";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Thermometer];
 static DEV_OPTIONS: [OptionDesc; 4] = [
@@ -133,7 +136,7 @@ impl Driver for Ut32xDriver {
                 Ok(vec![Box::new(Ut32xDevice::new(conn, params))])
             }
             Err(e) => {
-                log::info!("Cannot open {conn}: {e}.");
+                log::info!(target: LOG_TARGET, "Cannot open {conn}: {e}.");
                 Ok(Vec::new())
             }
         }
@@ -380,12 +383,12 @@ impl Capture {
         if sink.send_while(Packet::header(), going_on) {
             // C takes no notice of a failed write, and neither does the meter's silence.
             if let Err(e) = port.write(&[self.command]) {
-                log::warn!("Cannot send the start command: {e}.");
+                log::warn!(target: LOG_TARGET, "Cannot send the start command: {e}.");
             }
             outcome = self.receive(port, sink, stop);
         }
         if let Err(e) = port.write(&[CMD_STOP]) {
-            log::warn!("Cannot send the stop command: {e}.");
+            log::warn!(target: LOG_TARGET, "Cannot send the stop command: {e}.");
         }
         outcome
     }
@@ -399,7 +402,7 @@ impl Capture {
             let n = match port.read(rx.room(), READ_TIMEOUT) {
                 Ok(n) => n,
                 Err(e) => {
-                    log::error!("Acquisition failed: {e}.");
+                    log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                     return Err(e);
                 }
             };
@@ -463,7 +466,7 @@ impl Capture {
             samples > 0 && last_record.elapsed() >= self.bounds.silence
         };
         if late {
-            log::warn!("No record from the device; ending the capture.");
+            log::warn!(target: LOG_TARGET, "No record from the device; ending the capture.");
         }
         late
     }

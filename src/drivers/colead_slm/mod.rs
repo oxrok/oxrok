@@ -57,6 +57,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "colead-slm";
+
 /// api.c's `SERIALCOMM`.
 const SERIALCOMM: &str = "2400/8n1";
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
@@ -378,10 +381,10 @@ impl Capture {
                     Step::Wait => {}
                     Step::Ask => self.ask(port, &mut machine)?,
                     Step::Record(record) => {
-                        log::trace!("received packet:{}", spew(&record));
+                        log::trace!(target: LOG_TARGET, "received packet:{}", spew(&record));
                         match protocol::decode(&record) {
                             Err(why) => {
-                                log::debug!("{why}");
+                                log::debug!(target: LOG_TARGET, "{why}");
                                 if protocol::says_not_valid(&record) {
                                     no_level.not_valid();
                                 }
@@ -389,7 +392,7 @@ impl Capture {
                             Ok(level) => {
                                 if level.no_digits && !said_no_digits {
                                     said_no_digits = true;
-                                    log::warn!("{NO_DIGITS}");
+                                    log::warn!(target: LOG_TARGET, "{NO_DIGITS}");
                                 }
                                 if !send(Packet::Analog(AnalogData {
                                     channels: vec![0],
@@ -417,7 +420,7 @@ impl Capture {
             // bytes in them, so bytes that flow can't hold this off.
             if !(n > 0 && machine.waiting()) && over(TIME_GRACE) {
                 if samples == 0 {
-                    log::warn!("{}", time_up_with_no_level(any_bytes));
+                    log::warn!(target: LOG_TARGET, "{}", time_up_with_no_level(any_bytes));
                 }
                 return Ok(());
             }
@@ -429,7 +432,7 @@ impl Capture {
             only_samples = now_only_samples;
             match no_level.look(Instant::now()) {
                 Some(Silence::NotValid) if only_samples => {
-                    log::warn!("{}", not_valid_warning(self.no_level_bound));
+                    log::warn!(target: LOG_TARGET, "{}", not_valid_warning(self.no_level_bound));
                 }
                 Some(Silence::NoBytes | Silence::NoLevel) if only_samples => {
                     let silence = no_level.silence();
@@ -452,9 +455,9 @@ impl Capture {
     fn ask(&self, port: &mut dyn Port, machine: &mut Machine) -> Result<()> {
         match port.write_timeout(&[SEND], self.write_timeout) {
             Ok(1) => machine.asked(),
-            Ok(_) => log::error!("unable to send command"),
+            Ok(_) => log::error!(target: LOG_TARGET, "unable to send command"),
             Err(e) => {
-                log::error!("unable to send command");
+                log::error!(target: LOG_TARGET, "unable to send command");
                 return Err(e);
             }
         }

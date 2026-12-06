@@ -33,6 +33,7 @@
 //! before `OK` rejected. So after a request was left unanswered nothing goes out
 //! until [`Settle`] says the line is free.
 
+use super::LOG_TARGET;
 use crate::core::{Error, Result};
 use crate::serial::{Params, Port, read_blocking, serial_timeout};
 use std::time::{Duration, Instant};
@@ -313,7 +314,7 @@ impl Link {
     /// `lps_send_va`: the line with its CR LF. A write that times out is no
     /// error, as `serial_write_blocking` says 0 there; what follows it fails.
     pub fn send(&mut self, command: &str) -> Result<()> {
-        log::debug!("Sending '{command}'.");
+        log::debug!(target: LOG_TARGET, "Sending '{command}'.");
         let line = format!("{command}\r\n");
         let timeout = serial_timeout(&self.params, u32::try_from(line.len()).unwrap_or(u32::MAX));
         self.port()?.write_timeout(line.as_bytes(), timeout)?;
@@ -406,13 +407,14 @@ impl Link {
             Ok(None) => Ok(()),
             Ok(Some(reply)) => {
                 log::debug!(
+                    target: LOG_TARGET,
                     "Data in the answer to {command}: '{}'.",
                     String::from_utf8_lossy(&reply)
                 );
                 Err(Error::device(GENERIC_ERROR))
             }
             Err(Error::Device(why)) => {
-                log::debug!("{command}: {why}.");
+                log::debug!(target: LOG_TARGET, "{command}: {why}.");
                 Err(Error::device(GENERIC_ERROR))
             }
             Err(other) => Err(other),
@@ -429,8 +431,11 @@ impl Link {
     /// `lps_query_status`, so far as an LPS-301 needs it.
     pub fn query_status(&mut self) -> Result<()> {
         let reply = self.query("STATUS").inspect_err(|e| {
-            log::debug!("STATUS: {e}.");
-            log::error!("lps_query_status: Failed to read status: {GENERIC_ERROR}.");
+            log::debug!(target: LOG_TARGET, "STATUS: {e}.");
+            log::error!(
+                target: LOG_TARGET,
+                "lps_query_status: Failed to read status: {GENERIC_ERROR}."
+            );
         })?;
         let status = atoi(&reply).ok_or_else(|| Error::device("a status that is no number"))?;
         self.output_enabled = output_of(status);

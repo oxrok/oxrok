@@ -46,6 +46,9 @@ use crate::serial::{Params, Port};
 use protocol::{CHANNELS, Link};
 use std::sync::Mutex;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "juntek-jds6600";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::SignalGenerator];
 const SERIALCOMM: &str = "115200/8n1";
@@ -104,13 +107,13 @@ impl Driver for JdsDriver {
         let port = match crate::serial::open(&conn, params) {
             Ok(port) => port,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
         let mut link = Link::new(Some(port));
         if let Err(e) = link.probe() {
-            log::debug!("Scan failed: {e}.");
+            log::debug!(target: LOG_TARGET, "Scan failed: {e}.");
             return Ok(Vec::new());
         }
         // The scan's `serial_close`; `dev_open` opens it again.

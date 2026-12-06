@@ -143,16 +143,8 @@ the process ends. These are one piece of work:
 
 ### Structure
 
-How the library is put together. None of it is a bug a user meets; the
-first entry comes before the others.
+How the library is put together. None of it is a bug a user meets.
 
-- Rust module paths are part of the goldens: 69 files under `tests/emu`
-  hold log targets, as in `oxrok: err: oxrok::drivers::bkprecision_1856d:
-  unable to send gate time command`, so a `log::` call that moves to
-  another module changes stderr a golden pins. Give the drivers an
-  explicit `target:` equal to the driver id, which is also nearer
-  libsigrok's `LOG_PREFIX`, and re-record those goldens once, before
-  any entry below moves code.
 - The acquisition thread is copied per driver: `struct Worker { stop,
   handle }` in 79 driver files, `fn send_end` in 35, `END_AFTER_STOP`
   33 times (500 ms; 1 s in `atorch`, `pce_322a` and `zketech_ebd_usb`),
@@ -718,8 +710,9 @@ The models are plain Rust with no I/O for this reason; see
   merge the `*_replay.rs` and `*_cli.rs` groups into a few binaries.
   The `decoder_*.rs` files keep their names: `tools/ci/changes.py` and
   the nextest filter of the Python slices go by them. A split into
-  crates would change the log targets the goldens pin
-  ([Structure](#structure)).
+  crates would change the log targets of the code outside the drivers
+  (`oxrok::cli::pipeline`, `oxrok::setup::configs`), which some goldens
+  pin.
 - The emulator cases run on Linux only. A third carrier beside USB/IP
   and replay, a `usb::Transport` and a `serial::Port` that call the
   `DeviceModel` directly, would run them in `cargo test` on every OS.

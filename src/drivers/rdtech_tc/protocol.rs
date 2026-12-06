@@ -15,6 +15,7 @@
 //! `pac3` and ending in a CRC-16/MODBUS over the other 60, extended to 32
 //! bits. Integers are little endian. [`CHANNELS`] says which are read.
 
+use super::LOG_TARGET;
 use crate::core::{Mq, Unit};
 use aes::Aes256Dec;
 use aes::cipher::{Array, BlockCipherDecrypt, KeyInit};
@@ -159,19 +160,19 @@ pub fn process_poll(data: &[u8; POLL_LEN]) -> Option<[u8; POLL_LEN]> {
     let plain = decrypt(data);
     let blocks = plain.as_chunks::<PAC_LEN>().0;
     if !blocks.iter().zip(MAGICS).all(|(block, magic)| block.starts_with(magic)) {
-        log::error!("Invalid poll response packet (magic values).");
+        log::error!(target: LOG_TARGET, "Invalid poll response packet (magic values).");
         return None;
     }
     let crc_good =
         |block: &[u8; PAC_LEN]| u32::from(crc16(&block[..CRC_POS])) == read_u32le(block, CRC_POS);
     if !blocks.iter().all(crc_good) {
-        log::error!("Invalid poll response packet (checksum).");
+        log::error!(target: LOG_TARGET, "Invalid poll response packet (checksum).");
         return None;
     }
-    if log::log_enabled!(log::Level::Trace) {
-        log::trace!("check passed on decrypted receive data");
+    if log::log_enabled!(target: LOG_TARGET, log::Level::Trace) {
+        log::trace!(target: LOG_TARGET, "check passed on decrypted receive data");
         for (i, chunk) in plain.chunks(32).enumerate() {
-            log::trace!("{:04x}  {}", i * 32, hexdump(chunk));
+            log::trace!(target: LOG_TARGET, "{:04x}  {}", i * 32, hexdump(chunk));
         }
     }
     Some(plain)

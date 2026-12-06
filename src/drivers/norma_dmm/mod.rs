@@ -61,6 +61,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "norma-dmm";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Multimeter];
 const SET: Access = Access { get: false, set: true, list: false };
@@ -135,14 +138,19 @@ fn scan(
     let (mut port, params) = match opened {
         Ok(opened) => opened,
         Err(e) => {
-            log::error!("{e}");
+            log::error!(target: LOG_TARGET, "{e}");
             return Ok(Vec::new());
         }
     };
     let Some((meter_type, version)) = probe(port.as_mut(), params, SCAN_WAITS) else {
         return Ok(Vec::new());
     };
-    log::trace!("{} {} DMM {version} detected!", brand.name(), brand.model(meter_type));
+    log::trace!(
+        target: LOG_TARGET,
+        "{} {} DMM {version} detected!",
+        brand.name(),
+        brand.model(meter_type)
+    );
     let device = NormaDevice::new(driver, brand, meter_type, version, conn, params);
     Ok(vec![Box::new(device)])
 }
@@ -178,19 +186,24 @@ fn probe(port: &mut dyn Port, params: Params, waits: ScanWaits) -> Option<(u32, 
     std::thread::sleep(waits.settle);
     for attempt in 0..ID_TRIES {
         if port.write_timeout(IDN, timeout).is_err() {
-            log::error!("Unable to send identification request.");
+            log::error!(target: LOG_TARGET, "Unable to send identification request.");
             return None;
         }
         let line = read_line(port, waits.read);
         if line.is_empty() {
             continue;
         }
-        log::debug!("Received {}: '{}'.", line.len(), String::from_utf8_lossy(&line));
+        log::debug!(
+            target: LOG_TARGET,
+            "Received {}: '{}'.",
+            line.len(),
+            String::from_utf8_lossy(&line)
+        );
         if let Some(found) = protocol::parse_id(&line) {
             return Some(found);
         }
         if attempt == CHARGE_TRY {
-            log::info!("Waiting 5s to allow interface to settle.");
+            log::info!(target: LOG_TARGET, "Waiting 5s to allow interface to settle.");
             std::thread::sleep(waits.charge);
         }
     }
@@ -620,7 +633,7 @@ impl Capture {
             Err(e) => {
                 // A port that has gone: revents is no G_IO_IN, so C reads nothing
                 // and its next request is what fails.
-                log::debug!("Read failed: {e}.");
+                log::debug!(target: LOG_TARGET, "Read failed: {e}.");
                 drop(link);
                 std::thread::sleep(STOP_CHECK);
                 return due_now();
@@ -646,7 +659,7 @@ impl Capture {
     /// What a finished line says: a sample to send, if it holds one.
     fn take_line(&self, line: &[u8], requests: &mut Requests) -> Option<Reading> {
         if requests.line(Instant::now()) {
-            log::debug!("Dropping a reply from the capture before.");
+            log::debug!(target: LOG_TARGET, "Dropping a reply from the capture before.");
             return None;
         }
         protocol::process_line(line, self.meter_type)
@@ -658,9 +671,9 @@ impl Capture {
         let Some(port) = link.port.as_mut() else {
             return false;
         };
-        log::trace!("Sending request: 'STATUS?'.");
+        log::trace!(target: LOG_TARGET, "Sending request: 'STATUS?'.");
         if port.write_timeout(STATUS, timeout).is_err() {
-            log::error!("Unable to send request.");
+            log::error!(target: LOG_TARGET, "Unable to send request.");
             return false;
         }
         requests.asked(Instant::now());
@@ -702,15 +715,19 @@ impl Capture {
                 && requests.silence_to_tell(self.silence_warning, now)
             {
                 log::warn!(
+                    target: LOG_TARGET,
                     "No reply from the meter for {} s; still asking.",
                     self.silence_warning.as_secs()
                 );
             }
             let turn = requests.turn(now);
             if turn == Turn::Expired {
-                log::trace!("Request timeout!");
+                log::trace!(target: LOG_TARGET, "Request timeout!");
                 if requests.cr_alone_to_tell(&buffer.bytes) {
-                    log::warn!("The meter ends its replies in CR with no LF, so none is read.");
+                    log::warn!(
+                        target: LOG_TARGET,
+                        "The meter ends its replies in CR with no LF, so none is read."
+                    );
                 }
                 requests.expire();
                 // Its tail may yet come, and ends its own line; the next reply

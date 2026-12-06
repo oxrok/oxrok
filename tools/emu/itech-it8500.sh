@@ -36,7 +36,7 @@ emu_cases() {
     emu_conns
     G="channel_group=1"
     # The driver's own lines at -l 4, no other module's.
-    N='s/^oxrok: [a-z]+: oxrok::drivers::itech_it8500[a-z_:]*: /sr: itech-it8500: /'
+    N='s/^oxrok: [a-z]+: itech-it8500: /sr: itech-it8500: /'
     D="$N; "'s/^sr: \[[^]]*\] /sr: /; /^sr: itech-it8500: /!d; s/^sr: //'
     # What oxrok adds to the error sigrok-cli names.
     F="$N; "'s/: unknown option: uvc_threshold\.$/: not applicable./; s/^(Failed to [a-z ]+ .[a-z_]+.: )device error: generic/\1generic/; s/^(Failed to set device option .[a-z_]+.: )invalid argument: invalid samplerate\.$/\1invalid samplerate./; s/^(Failed to set device option .[a-z_]+.: invalid argument): [^.]*\.$/\1./'

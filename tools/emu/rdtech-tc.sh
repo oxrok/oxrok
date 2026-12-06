@@ -11,7 +11,7 @@ EMU_GCOV_SHARED="src/serial.c src/serial_libsp.c"
 emu_cases() {
     emu_conns
     # oxrok's log prefix, on its side only.
-    L='s/^oxrok: err: oxrok::drivers::rdtech_tc(::protocol)?: /sr: rdtech-tc: /'
+    L='s/^oxrok: err: rdtech-tc: /sr: rdtech-tc: /'
     HANG_BUG="C asks nothing with no answer to its last request (protocol.c:213-214) or part of one in hand (protocol.c:211-212), and waits for ever; oxrok ends the capture after 5 s with no reply"
     HUP_BUG="receive_data reads only on exactly G_IO_IN (protocol.c:339), so a hung up port is never read, and it drops poll's result (protocol.c:352) and waits for ever; oxrok ends the capture on the read's error"
     CHANNEL_BUG="handle_poll_data sends every channel whatever -C said (protocol.c:266-274 has no ch->enabled); oxrok sends those asked for"
@@ -38,7 +38,7 @@ emu_cases() {
     emu_case "show without a device" --keep-header --stderr --expect-fail -- -d rdtech-tc --show
 
     # The log's dump of what the reply decrypts to, at spew only.
-    emu_case "spew dumps the reply" --stderr --filter 's/^oxrok: spew: oxrok::drivers::rdtech_tc::protocol: /sr: rdtech-tc: /
+    emu_case "spew dumps the reply" --stderr --filter 's/^oxrok: spew: rdtech-tc: /sr: rdtech-tc: /
 /rdtech-tc: (check passed|[0-9a-f]{4}  )/!d
 s/^sr: \[[^]]*\] /sr: /' --keep-header -- -l 5 -d $K --scan
 

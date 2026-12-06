@@ -51,7 +51,7 @@ emu_cases() {
     # A reply's frame with the sequence for 0.
     OK=1234010d
     # oxrok's log prefix, on its side only, and its own wording for a 0.
-    L='s/^oxrok: (err|warn): oxrok::drivers::tondaj_sl_814(::protocol)?: /sr: tondaj-sl-814: /'
+    L='s/^oxrok: (err|warn): tondaj-sl-814: /sr: tondaj-sl-814: /'
     A='s/^(Failed to set device option .limit_samples.: invalid argument): it cannot be 0\.$/\1./'
     # What a failed write says, past its words: C's return value, oxrok's OS error,
     # and libserialport's line, which oxrok's port does not log.

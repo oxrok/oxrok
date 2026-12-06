@@ -27,6 +27,7 @@
 //! than that wait still misleads. Readings cannot shift for good, as each
 //! command starts from an empty queue.
 
+use super::LOG_TARGET;
 use crate::core::Error;
 use crate::serial::{Params, Port, read_blocking, serial_timeout};
 use std::time::Duration;
@@ -220,26 +221,29 @@ pub fn parse_reply(
     p: &[u8; PACKET_LEN],
 ) -> std::result::Result<Reply, Failed> {
     if p[0] != PREAMBLE {
-        log::debug!("Invalid packet received (first byte: {:02x})", p[0]);
+        log::debug!(target: LOG_TARGET, "Invalid packet received (first byte: {:02x})", p[0]);
         return Err(Failed::Answer);
     }
     if p[PACKET_LEN - 1] != checksum(p) {
-        log::debug!("Invalid packet received: checksum mismatch");
+        log::debug!(target: LOG_TARGET, "Invalid packet received: checksum mismatch");
         return Err(Failed::Answer);
     }
     let answered = p[2];
-    log::trace!("Response packet received: cmd={answered:02x}");
+    log::trace!(target: LOG_TARGET, "Response packet received: cmd={answered:02x}");
     if answered == command::RESPONSE {
         if p[3] != STATUS_OK {
-            log::debug!("Command ({command:02x}) failed: status={:02x}", p[3]);
+            log::debug!(target: LOG_TARGET, "Command ({command:02x}) failed: status={:02x}", p[3]);
             return Err(Failed::Answer);
         }
         if wants_data {
-            log::debug!("Command ({command:02x}) returned no data");
+            log::debug!(target: LOG_TARGET, "Command ({command:02x}) returned no data");
             return Err(Failed::Answer);
         }
     } else if answered != command {
-        log::debug!("Invalid response received: {answered:02x} (expected: {command:02x})");
+        log::debug!(
+            target: LOG_TARGET,
+            "Invalid response received: {answered:02x} (expected: {command:02x})"
+        );
         return Err(Failed::Answer);
     }
     let mut data = [0; DATA_LEN];
@@ -265,17 +269,17 @@ pub fn exchange(
     let wants_data = data.is_empty();
     let out = packet(address, command, data);
     port.purge().map_err(Failed::Port)?;
-    log::trace!("Sending command: {command:02x}");
+    log::trace!(target: LOG_TARGET, "Sending command: {command:02x}");
     let line = serial_timeout(params, PACKET_LEN as u32);
     let wrote = port.write_timeout(&out, line).map_err(Failed::Port)?;
     if wrote < PACKET_LEN {
-        log::debug!("Error sending command 0x{command:02x}: {wrote}");
+        log::debug!(target: LOG_TARGET, "Error sending command 0x{command:02x}: {wrote}");
         return Err(Failed::Answer);
     }
     let mut buf = [0; PACKET_LEN];
     let got = read_blocking(port, &mut buf, REPLY_TIMEOUT).map_err(Failed::Port)?;
     if got < PACKET_LEN {
-        log::debug!("Timeout waiting response to command: {got}");
+        log::debug!(target: LOG_TARGET, "Timeout waiting response to command: {got}");
         return Err(Failed::Late);
     }
     parse_reply(command, wants_data, &buf)
@@ -396,6 +400,7 @@ impl Status {
             demand: u16::from_le_bytes([data[13], data[14]]),
         };
         log::debug!(
+            target: LOG_TARGET,
             "Load status: V={:.4}, I={:.4}, P={:.3}, State={}, Mode={} (op=0x{:02x}, \
              demand=0x{:04x})",
             status.voltage,

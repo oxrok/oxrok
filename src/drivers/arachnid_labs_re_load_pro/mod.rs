@@ -54,6 +54,9 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "arachnid-labs-re-load-pro";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::ElectronicLoad];
 static DEV_OPTIONS: [OptionDesc; 3] = [
@@ -149,14 +152,14 @@ impl Driver for ReloadProDriver {
         let (mut port, params) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
         let version = match probe(port.as_mut(), params) {
             Ok(version) => version,
             Err(e) => {
-                log::debug!("Scan failed: {e}.");
+                log::debug!(target: LOG_TARGET, "Scan failed: {e}.");
                 None
             }
         };
@@ -183,7 +186,7 @@ fn write_all(port: &mut dyn Port, params: Params, data: &[u8]) -> Result<()> {
 /// here has the write that follows to say so, with C's words.
 fn drop_input(port: &mut dyn Port) {
     if let Err(e) = port.purge() {
-        log::debug!("Could not drop the input: {e}.");
+        log::debug!(target: LOG_TARGET, "Could not drop the input: {e}.");
     }
 }
 
@@ -192,23 +195,23 @@ fn drop_input(port: &mut dyn Port) {
 /// read meets it.
 fn probe(port: &mut dyn Port, params: Params) -> Result<Option<String>> {
     if let Err(e) = write_all(port, params, protocol::MONITOR_STOP) {
-        log::debug!("Unable to write while probing for hardware.");
+        log::debug!(target: LOG_TARGET, "Unable to write while probing for hardware.");
         return Err(e);
     }
     std::thread::sleep(AFTER_MONITOR_STOP);
     drop_input(port);
     if let Err(e) = write_all(port, params, protocol::VERSION) {
-        log::debug!("Unable to write while probing for hardware.");
+        log::debug!(target: LOG_TARGET, "Unable to write while probing for hardware.");
         return Err(e);
     }
     let line = protocol::read_line(port, protocol::VERSION_TIMEOUT)?;
     let Some(version) = protocol::version_of(&line) else {
-        log::debug!("Unable to probe version number.");
+        log::debug!(target: LOG_TARGET, "Unable to probe version number.");
         return Ok(None);
     };
     let number = protocol::number(version);
     if number < MIN_VERSION {
-        log::info!("Firmware >= 1.10 required (got {number:.2}).");
+        log::info!(target: LOG_TARGET, "Firmware >= 1.10 required (got {number:.2}).");
         return Ok(None);
     }
     Ok(Some(String::from_utf8_lossy(version).into_owned()))
@@ -259,11 +262,11 @@ impl Link {
     fn note(&mut self, line: &Line) {
         match line {
             Line::OverTemperature => {
-                log::warn!("Overtemperature condition!");
+                log::warn!(target: LOG_TARGET, "Overtemperature condition!");
                 self.otp_active = true;
             }
             Line::UnderVoltage => {
-                log::warn!("Undervoltage condition!");
+                log::warn!(target: LOG_TARGET, "Undervoltage condition!");
                 self.uvc_active = true;
             }
             _ => {}
@@ -292,7 +295,7 @@ impl Link {
         let started = std::mem::take(&mut self.started);
         let port = self.port.as_deref_mut().ok_or_else(|| Error::device("device is not open"))?;
         if let Err(e) = write_all(port, params, command) {
-            log::error!("Unable to send command.");
+            log::error!(target: LOG_TARGET, "Unable to send command.");
             return Err(e);
         }
         if running {
@@ -401,11 +404,11 @@ impl ReloadProDevice {
             Ok(Answer::None) if running => Ok(()),
             Ok(Answer::None) => Err(no_answer(command)),
             Ok(Answer::Refused(text)) => {
-                log::error!("Device replied with an error: '{text}'.");
+                log::error!(target: LOG_TARGET, "Device replied with an error: '{text}'.");
                 Err(Error::device(text))
             }
             Err(e) => {
-                log::error!("{complaint}: {e}.");
+                log::error!(target: LOG_TARGET, "{complaint}: {e}.");
                 Err(e)
             }
         }
@@ -418,7 +421,7 @@ impl ReloadProDevice {
         let running = link.running;
         let seen = link.lines_seen(awaited);
         let answer = link.request(command, awaited).inspect_err(|e| {
-            log::error!("{complaint}: {e}.");
+            log::error!(target: LOG_TARGET, "{complaint}: {e}.");
         })?;
         if running {
             let (link, _) = self
@@ -445,7 +448,7 @@ impl ReloadProDevice {
                 Ok(())
             }
             Answer::Refused(text) => {
-                log::error!("Device replied with an error: '{text}'.");
+                log::error!(target: LOG_TARGET, "Device replied with an error: '{text}'.");
                 Err(Error::device(text))
             }
             Answer::Line(_) => Err(Error::device("a reading with too few numbers")),
@@ -504,7 +507,10 @@ impl ReloadProDevice {
             Key::CurrentLimit => {
                 let amps = float()?;
                 if !(0.0..=CURRENT_MAX).contains(&amps) {
-                    log::error!("The current limit must be 0-6 A (was {amps:.6} A).");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "The current limit must be 0-6 A (was {amps:.6} A)."
+                    );
                     return Err(Error::Arg("the current limit must be 0-6 A".to_owned()));
                 }
                 let command = format!("set {}\n", protocol::to_milli(amps));
@@ -517,13 +523,19 @@ impl ReloadProDevice {
             Key::UnderVoltageConditionThreshold => {
                 let volts = float()?;
                 if !(0.0..=THRESHOLD_MAX).contains(&volts) {
-                    log::error!("The under voltage threshold must be 0-60 V (was {volts:.6} V).");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "The under voltage threshold must be 0-60 V (was {volts:.6} V)."
+                    );
                     return Err(Error::Arg(
                         "the under voltage threshold must be 0-60 V".to_owned(),
                     ));
                 }
                 let millivolts = protocol::to_milli(volts);
-                log::trace!("Setting under voltage threshold to {volts:.6} V ({millivolts} mV).");
+                log::trace!(
+                    target: LOG_TARGET,
+                    "Setting under voltage threshold to {volts:.6} V ({millivolts} mV)."
+                );
                 self.apply(
                     format!("uvlo {millivolts}\n").as_bytes(),
                     Awaited::Threshold,
@@ -560,7 +572,7 @@ impl ReloadProDevice {
                 }
             });
             if let Err(e) = write_all(port, params, protocol::MONITOR_START) {
-                log::error!("Unable to send 'monitor' command: {e}.");
+                log::error!(target: LOG_TARGET, "Unable to send 'monitor' command: {e}.");
                 return Err(e);
             }
             link.running = true;
@@ -713,7 +725,7 @@ impl Device for ReloadProDevice {
         if let Some(port) = link.port.as_deref_mut()
             && let Err(e) = write_all(port, params, protocol::MONITOR_STOP)
         {
-            log::debug!("Unable to stop monitoring: {e}.");
+            log::debug!(target: LOG_TARGET, "Unable to stop monitoring: {e}.");
         }
         link.port = None;
         Ok(())
@@ -737,7 +749,7 @@ impl Device for ReloadProDevice {
 impl Drop for ReloadProDevice {
     fn drop(&mut self) {
         if let Err(e) = self.stop() {
-            log::debug!("Could not stop the device: {e}.");
+            log::debug!(target: LOG_TARGET, "Could not stop the device: {e}.");
         }
     }
 }
@@ -791,7 +803,7 @@ impl Capture {
             let n = match read {
                 Ok(n) => n,
                 Err(e) => {
-                    log::error!("Serial port read error: {e}.");
+                    log::error!(target: LOG_TARGET, "Serial port read error: {e}.");
                     return Err(e);
                 }
             };
@@ -815,7 +827,11 @@ impl Capture {
             }
             // After the read: a machine that stalled has lines to look at first.
             if only_samples_can_end && last_reading.elapsed() >= self.no_reading {
-                log::error!("Acquisition failed: no reading for {:?}.", self.no_reading);
+                log::error!(
+                    target: LOG_TARGET,
+                    "Acquisition failed: no reading for {:?}.",
+                    self.no_reading
+                );
                 return Err(Error::device(format!("no reading for {:?}", self.no_reading)));
             }
             if n == 0 {
@@ -852,7 +868,7 @@ impl Capture {
                 vec![Packet::meta(Key::UnderVoltageConditionActive, true)]
             }
             Line::Refused => {
-                log::error!("Device replied with an error: '{text}'.");
+                log::error!(target: LOG_TARGET, "Device replied with an error: '{text}'.");
                 Vec::new()
             }
             Line::CurrentLimit(limit) => {
@@ -885,11 +901,11 @@ impl Capture {
                 ]
             }
             Line::ShortReading => {
-                log::warn!("A reading with too few numbers: '{text}'.");
+                log::warn!(target: LOG_TARGET, "A reading with too few numbers: '{text}'.");
                 Vec::new()
             }
             Line::Done | Line::Unknown => {
-                log::debug!("Unknown packet: '{text}'.");
+                log::debug!(target: LOG_TARGET, "Unknown packet: '{text}'.");
                 Vec::new()
             }
         };

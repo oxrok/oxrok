@@ -69,6 +69,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "rdtech-dps";
+
 const SCAN_OPTIONS: [Key; 3] = [Key::Conn, Key::Serialcomm, Key::Modbusaddr];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::PowerSupply];
 
@@ -127,14 +130,14 @@ fn scan(
     let params = match Params::parse(&options.serialcomm) {
         Ok(params) => params,
         Err(e) => {
-            log::error!("{e}");
+            log::error!(target: LOG_TARGET, "{e}");
             return Ok(Vec::new());
         }
     };
     let bus = match modbus::open(&conn, params, options.slave) {
         Ok(bus) => bus,
         Err(e) => {
-            log::info!("Couldn't open Modbus device: {e}.");
+            log::info!(target: LOG_TARGET, "Couldn't open Modbus device: {e}.");
             return Ok(Vec::new());
         }
     };
@@ -144,7 +147,7 @@ fn scan(
         }
         Ok(None) => Ok(Vec::new()),
         Err(e) => {
-            log::debug!("Probe failed: {e}.");
+            log::debug!(target: LOG_TARGET, "Probe failed: {e}.");
             Ok(Vec::new())
         }
     }
@@ -156,7 +159,7 @@ fn scan(
 fn probe(mut bus: Modbus, family: Family) -> Result<Option<(Link, Identity)>> {
     let identity = protocol::read_identity(&mut bus, family)?;
     let Some(model) = protocol::lookup(family, identity.id) else {
-        log::error!("Unknown model: {}{}.", family.prefix(), identity.id);
+        log::error!(target: LOG_TARGET, "Unknown model: {}{}.", family.prefix(), identity.id);
         return Ok(None);
     };
     let mut link = Link::new(Some(bus), model);
@@ -426,7 +429,7 @@ impl Device for RdtechDevice {
             Key::VoltageTarget | Key::CurrentLimit => {
                 // As `config_list`, which drops how this went.
                 if let Err(e) = link.update_range() {
-                    log::debug!("Could not read the range: {e}.");
+                    log::debug!(target: LOG_TARGET, "Could not read the range: {e}.");
                 }
                 let range = link.current_range();
                 let (max, step) = if *key == Key::VoltageTarget {
@@ -462,7 +465,7 @@ impl Device for RdtechDevice {
         link.modbus = Some(bus);
         if let Err(e) = link.set(Setting::Lock(true)) {
             if let Err(unlock) = link.set(Setting::Lock(false)) {
-                log::debug!("Could not unlock the panel: {unlock}.");
+                log::debug!(target: LOG_TARGET, "Could not unlock the panel: {unlock}.");
             }
             link.modbus = None;
             return Err(e);
@@ -479,7 +482,7 @@ impl Device for RdtechDevice {
         let mut link = self.link();
         if link.modbus.is_some() {
             if let Err(e) = link.set(Setting::Lock(false)) {
-                log::debug!("Could not unlock the panel: {e}.");
+                log::debug!(target: LOG_TARGET, "Could not unlock the panel: {e}.");
             }
             link.modbus = None;
         }
@@ -554,7 +557,7 @@ impl Device for RdtechDevice {
 impl Drop for RdtechDevice {
     fn drop(&mut self) {
         if let Err(e) = self.close() {
-            log::debug!("Could not close the device: {e}.");
+            log::debug!(target: LOG_TARGET, "Could not close the device: {e}.");
         }
     }
 }
@@ -605,13 +608,20 @@ impl Capture {
                     samples += 1;
                 }
                 Err(e) => {
-                    log::debug!("A read failed: {e}.");
+                    log::debug!(target: LOG_TARGET, "A read failed: {e}.");
                     if unsent >= MAX_UNSENT_POLLS {
-                        log::error!("Acquisition failed: {unsent} requests could not go out.");
+                        log::error!(
+                            target: LOG_TARGET,
+                            "Acquisition failed: {unsent} requests could not go out."
+                        );
                         return Err(e);
                     }
                     if only_samples_can_end && last_good.elapsed() >= self.no_reply_bound {
-                        log::error!("No reply from the device for {:?}.", self.no_reply_bound);
+                        log::error!(
+                            target: LOG_TARGET,
+                            "No reply from the device for {:?}.",
+                            self.no_reply_bound
+                        );
                         return Err(Error::device(format!(
                             "no reply from the device for {:?}",
                             self.no_reply_bound

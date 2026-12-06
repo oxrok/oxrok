@@ -54,6 +54,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "tondaj-sl-814";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::SoundLevelMeter];
 const SET: Access = Access { get: false, set: true, list: false };
@@ -136,7 +139,7 @@ impl TondajDevice {
             worker.stop.store(true, Ordering::SeqCst);
             match worker.handle.join() {
                 Ok(port) => self.port = Some(port),
-                Err(_) => log::error!("The capture thread died with the port."),
+                Err(_) => log::error!(target: LOG_TARGET, "The capture thread died with the port."),
             }
         }
     }
@@ -312,16 +315,16 @@ fn short_write_message(command: Command, went: usize) -> Option<String> {
 /// `serial_write_blocking` with its timeout: one that runs out is no error in C, and
 /// the wait for its reply goes on, but it is told here.
 fn send(port: &mut dyn Port, command: Command, bytes: [u8; 3], timeout: Duration) -> Result<()> {
-    log::trace!("Sending command: {bytes:02x?}.");
+    log::trace!(target: LOG_TARGET, "Sending command: {bytes:02x?}.");
     match port.write_timeout(&bytes, timeout) {
         Ok(went) => {
             if let Some(message) = short_write_message(command, went) {
-                log::warn!("{message}");
+                log::warn!(target: LOG_TARGET, "{message}");
             }
             Ok(())
         }
         Err(e) => {
-            log::error!("{}", send_error_message(command, &e));
+            log::error!(target: LOG_TARGET, "{}", send_error_message(command, &e));
             Err(e)
         }
     }
@@ -349,6 +352,7 @@ struct Capture {
 }
 
 impl Capture {
+    #[allow(clippy::too_many_lines)]
     fn run(&self, port: &mut dyn Port, sink: &PacketSink, stop: &AtomicBool) -> Result<()> {
         let go_on = || !stop.load(Ordering::SeqCst);
         if !sink.send_while(Packet::header(), go_on) {
@@ -374,13 +378,13 @@ impl Capture {
             let got = match (read_blocking(port, &mut buf[..wanted], wait), exchange.owed()) {
                 (Ok(got), _) => got,
                 (Err(e), Some(command)) => {
-                    log::error!("{}", read_error_message(command, &e));
+                    log::error!(target: LOG_TARGET, "{}", read_error_message(command, &e));
                     return Err(e);
                 }
                 // C reads nothing with no command out, and its next write is what
                 // finds a port gone, in its own words.
                 (Err(e), None) => {
-                    log::debug!("Read failed with nothing out: {e}.");
+                    log::debug!(target: LOG_TARGET, "Read failed with nothing out: {e}.");
                     std::thread::sleep(wait);
                     0
                 }
@@ -388,10 +392,10 @@ impl Capture {
             if got == 0 {
                 match exchange.empty_read(looked) {
                     Next::Wait => {}
-                    Next::Warn => log::warn!("{}", exchange.silence_message()),
+                    Next::Warn => log::warn!(target: LOG_TARGET, "{}", exchange.silence_message()),
                     // C checks no limit here: a silent meter never ended one.
                     Next::TimeUp => {
-                        log::warn!("{}", exchange.time_limit_message());
+                        log::warn!(target: LOG_TARGET, "{}", exchange.time_limit_message());
                         return Ok(());
                     }
                     Next::Send(command) => {
@@ -411,12 +415,15 @@ impl Capture {
             match heard {
                 Heard::Part => continue,
                 Heard::Late(sequence) => {
-                    log::debug!("A late reply, to the request numbered {sequence}.");
+                    log::debug!(
+                        target: LOG_TARGET,
+                        "A late reply, to the request numbered {sequence}."
+                    );
                     continue;
                 }
-                Heard::InitOk => log::trace!("Received init reply."),
+                Heard::InitOk => log::trace!(target: LOG_TARGET, "Received init reply."),
                 Heard::Reading(a, b) => {
-                    log::trace!("Received packet: {a:02x} {b:02x}.");
+                    log::trace!(target: LOG_TARGET, "Received packet: {a:02x} {b:02x}.");
                     let reading = protocol::parse_reading(a, b);
                     if self.enabled && !sink.send_while(packet(reading), go_on) {
                         return Ok(());
@@ -428,14 +435,17 @@ impl Capture {
                     }
                 }
                 Heard::BadInit(reply) => {
-                    log::debug!("Init reply: {reply:02x?}.");
-                    log::error!("Received incorrect init reply, retrying.");
+                    log::debug!(target: LOG_TARGET, "Init reply: {reply:02x?}.");
+                    log::error!(target: LOG_TARGET, "Received incorrect init reply, retrying.");
                 }
                 Heard::BadReply(reply) => {
-                    log::debug!("Reply: {reply:02x?}.");
-                    log::error!("Received incorrect request reply, retrying.");
+                    log::debug!(target: LOG_TARGET, "Reply: {reply:02x?}.");
+                    log::error!(target: LOG_TARGET, "Received incorrect request reply, retrying.");
                 }
-                Heard::Dropped => log::debug!("Reading away {got} bytes nothing asked for."),
+                Heard::Dropped => log::debug!(
+                    target: LOG_TARGET,
+                    "Reading away {got} bytes nothing asked for."
+                ),
             }
             let now = Instant::now();
             // C has no limit check on a wrong reply, whose next command has one; a
@@ -446,7 +456,7 @@ impl Capture {
             }
             if !matches!(heard, Heard::InitOk | Heard::Reading(..)) {
                 match exchange.after_junk(now) {
-                    Next::Warn => log::warn!("{}", exchange.silence_message()),
+                    Next::Warn => log::warn!(target: LOG_TARGET, "{}", exchange.silence_message()),
                     Next::GiveUp(why, after) => return give_up(why, after),
                     _ => {}
                 }
@@ -498,7 +508,7 @@ impl Driver for TondajSl814Driver {
                 params
             }
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };

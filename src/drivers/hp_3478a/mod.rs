@@ -56,6 +56,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "hp-3478a";
+
 const SCAN_OPTIONS: [Key; 1] = [Key::Conn];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Multimeter];
 static DEV_OPTIONS: [OptionDesc; 6] = [
@@ -82,7 +85,7 @@ fn get_status(scpi: &mut Scpi) -> Result<Status> {
     let status = Status::parse(&bytes).map_err(Error::Device)?;
     let lines = status.error_lines();
     for line in &lines {
-        log::error!("{line}");
+        log::error!(target: LOG_TARGET, "{line}");
     }
     if let Some(first) = lines.first() {
         return Err(Error::device(*first));
@@ -98,7 +101,7 @@ fn probe(mut scpi: Scpi) -> Option<Hp3478aDevice> {
     match status {
         Ok(status) => Some(Hp3478aDevice::new(scpi, Some(status))),
         Err(e) => {
-            log::debug!("No HP 3478A: {e}.");
+            log::debug!(target: LOG_TARGET, "No HP 3478A: {e}.");
             None
         }
     }
@@ -134,7 +137,7 @@ impl Driver for Hp3478aDriver {
         let found = match scpi::scan(Some(&conn), None, |s| Ok(probe(s))) {
             Ok(found) => found,
             Err(e) => {
-                log::warn!("{e}");
+                log::warn!(target: LOG_TARGET, "{e}");
                 Vec::new()
             }
         };
@@ -247,7 +250,7 @@ impl Hp3478aDevice {
         if let Some(worker) = self.worker.take() {
             worker.stop.store(true, Ordering::SeqCst);
             if worker.handle.join().is_err() {
-                log::error!("The capture thread died with the connection.");
+                log::error!(target: LOG_TARGET, "The capture thread died with the connection.");
             }
         }
     }
@@ -402,7 +405,7 @@ impl Device for Hp3478aDevice {
         let mut link = self.link();
         if let Some(mut scpi) = link.scpi.take() {
             if let Err(e) = scpi.close() {
-                log::debug!("close: {e}.");
+                log::debug!(target: LOG_TARGET, "close: {e}.");
             }
             link.closed = Some(scpi);
         }
@@ -432,7 +435,7 @@ impl Device for Hp3478aDevice {
                     // dev_acquisition_stop: back to the internal trigger and the display.
                     for code in ["T1", "D1"] {
                         if let Err(e) = scpi.send(code) {
-                            log::debug!("{code}: {e}.");
+                            log::debug!(target: LOG_TARGET, "{code}: {e}.");
                         }
                     }
                 }
@@ -523,10 +526,14 @@ impl Capture {
             if byte & protocol::SPOLL_READY == 0 {
                 match quiet.nothing(looked) {
                     Silent::Wait => {}
-                    Silent::Warn(secs) => log::warn!("{}", protocol::warn_text(secs)),
+                    Silent::Warn(secs) => log::warn!(
+                        target: LOG_TARGET,
+                        "{}",
+                        protocol::warn_text(secs)
+                    ),
                     Silent::GiveUp(secs) => {
                         let text = quiet.give_up_text(secs);
-                        log::error!("{text}");
+                        log::error!(target: LOG_TARGET, "{text}");
                         return Err(Error::Device(text));
                     }
                 }
@@ -537,14 +544,14 @@ impl Capture {
             let text = text.trim_end_matches('\n').trim_end_matches('\r');
             let Some(value) = protocol::parse_reading(text) else {
                 let message = format!("The meter's reading is no number: '{text}'.");
-                log::error!("{message}");
+                log::error!(target: LOG_TARGET, "{message}");
                 return Err(Error::Device(message));
             };
             // Must come after the reading, which it resets (protocol.c).
             let status = get_status(scpi)?;
             self.status = Some(status);
             if quiet.reading(Instant::now()) {
-                log::warn!("{}", protocol::BACK_TEXT);
+                log::warn!(target: LOG_TARGET, "{}", protocol::BACK_TEXT);
             }
             let packet = Packet::Analog(AnalogData {
                 channels: vec![0],

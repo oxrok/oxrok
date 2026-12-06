@@ -81,6 +81,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "beaglelogic";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::NumLogicChannels];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::LogicAnalyzer];
 static DEV_OPTIONS: [OptionDesc; 6] = [
@@ -164,7 +167,7 @@ fn channels(count: usize) -> Vec<Channel> {
 /// where C's `getaddrinfo` also takes a service's name.
 fn dial_tcp(host: &str, port: &str) -> Result<Box<dyn Port>> {
     let failed = |text: String| {
-        log::error!("{text}");
+        log::error!(target: LOG_TARGET, "{text}");
         Error::Io(std::io::Error::other(text))
     };
     let words = |e: &std::io::Error| {
@@ -229,7 +232,10 @@ impl BeagleLogicDevice {
             worker.stop.store(true, Ordering::SeqCst);
             match worker.handle.join() {
                 Ok(link) => self.link = Some(link),
-                Err(_) => log::error!("The capture thread died with the connection."),
+                Err(_) => log::error!(
+                    target: LOG_TARGET,
+                    "The capture thread died with the connection."
+                ),
             }
         }
     }
@@ -254,7 +260,10 @@ impl BeagleLogicDevice {
         // A device that took it took it by this rule, in the module's source.
         let kept = protocol::module_rate(asked).unwrap_or(asked);
         if kept != asked {
-            log::warn!("The device runs at a whole divisor of 100 MHz: {kept} Hz, not {asked} Hz.");
+            log::warn!(
+                target: LOG_TARGET,
+                "The device runs at a whole divisor of 100 MHz: {kept} Hz, not {asked} Hz."
+            );
         }
         self.settings.samplerate = kept;
         Ok(())
@@ -263,12 +272,16 @@ impl BeagleLogicDevice {
     fn set_limit_samples(&mut self, limit: u64) -> Result<()> {
         let Settings { unit, buffersize, .. } = self.settings;
         if protocol::past_buffer(limit, unit, buffersize) {
-            log::warn!("Insufficient buffer space has been allocated.");
-            log::warn!("{}", protocol::truncated_message(buffersize, unit));
+            log::warn!(target: LOG_TARGET, "Insufficient buffer space has been allocated.");
+            log::warn!(target: LOG_TARGET, "{}", protocol::truncated_message(buffersize, unit));
         }
         match self.idle_link()?.set_checked("triggerflags", 0)? {
             None => {}
-            Some(0) => log::warn!("{}.", protocol::kept_message("triggerflags", 0)),
+            Some(0) => log::warn!(
+                target: LOG_TARGET,
+                "{}.",
+                protocol::kept_message("triggerflags", 0)
+            ),
             Some(held) => {
                 return Err(Error::device(protocol::held_message("triggerflags", 0, held)));
             }
@@ -422,20 +435,23 @@ impl Device for BeagleLogicDevice {
         settings.oneshot = match link.set_checked("triggerflags", 1) {
             Ok(None) => false,
             Ok(Some(1)) => {
-                log::warn!("{}.", protocol::kept_message("triggerflags", 1));
+                log::warn!(target: LOG_TARGET, "{}.", protocol::kept_message("triggerflags", 1));
                 false
             }
             // A capture with no limit then ends with the module's buffer.
             Ok(Some(0)) => {
-                log::warn!("{}.", protocol::oneshot_kept_message());
+                log::warn!(target: LOG_TARGET, "{}.", protocol::oneshot_kept_message());
                 true
             }
             Ok(Some(held)) => {
-                log::warn!("The answer to 'triggerflags' is neither 0 nor 1: {held}.");
+                log::warn!(
+                    target: LOG_TARGET,
+                    "The answer to 'triggerflags' is neither 0 nor 1: {held}."
+                );
                 false
             }
             Err(e) => {
-                log::warn!("Asking for a continuous stream failed: {e}.");
+                log::warn!(target: LOG_TARGET, "Asking for a continuous stream failed: {e}.");
                 false
             }
         };
@@ -471,7 +487,7 @@ impl Device for BeagleLogicDevice {
         match link.set_checked("sampleunit", unit.number())? {
             None => {}
             Some(held) if held == unit.number() => {
-                log::warn!("{}.", protocol::kept_message("sampleunit", held));
+                log::warn!(target: LOG_TARGET, "{}.", protocol::kept_message("sampleunit", held));
             }
             Some(held) => {
                 return Err(Error::device(protocol::held_message(
@@ -487,10 +503,10 @@ impl Device for BeagleLogicDevice {
         let limit = oneshot.then_some(limit_samples);
         let buffer = protocol::buffer_time(bufunitsize, samplerate, unit);
         if buffer >= SLOW_BUFFER {
-            log::warn!("{}", protocol::slow_message(buffer));
+            log::warn!(target: LOG_TARGET, "{}", protocol::slow_message(buffer));
         }
         if buffersize == 0 {
-            log::warn!("{}", protocol::NO_BUFFERS);
+            log::warn!(target: LOG_TARGET, "{}", protocol::NO_BUFFERS);
         }
         let capture = Capture {
             acquire: Acquire::new(
@@ -574,7 +590,7 @@ impl Capture {
         if self.asked && link.is_connected() {
             let closing = link.send("close").and_then(|()| link.drain());
             if let Err(e) = closing {
-                log::debug!("The close of a capture failed: {e}.");
+                log::debug!(target: LOG_TARGET, "The close of a capture failed: {e}.");
             }
         }
         // What a slow module's last read still sends would pass for an answer.
@@ -603,13 +619,13 @@ impl Capture {
             if got == 0 {
                 match quiet.empty(looked.elapsed()) {
                     Verdict::Wait => {}
-                    Verdict::Warn(text) => log::warn!("{text}."),
+                    Verdict::Warn(text) => log::warn!(target: LOG_TARGET, "{text}."),
                     Verdict::Fail(text) => return Err(Error::device(text)),
                 }
                 continue;
             }
             if let Some(text) = quiet.heard() {
-                log::warn!("{text}");
+                log::warn!(target: LOG_TARGET, "{text}");
             }
             let (packets, done) = self.acquire.take(&buf[..got]);
             for packet in packets {
@@ -622,7 +638,11 @@ impl Capture {
                 Done::Limit => return Ok(()),
                 Done::Buffer => {
                     if self.acquire.waiting() {
-                        log::warn!("{}", protocol::unfired_message(self.acquire.offset()));
+                        log::warn!(
+                            target: LOG_TARGET,
+                            "{}",
+                            protocol::unfired_message(self.acquire.offset())
+                        );
                     }
                     return Ok(());
                 }
@@ -666,14 +686,14 @@ impl Driver for BeagleLogicDriver {
         }
         let Some(conn) = conn else {
             if let Some(text) = native_note(std::path::Path::new(DEV_NODE)) {
-                log::warn!("{text}");
+                log::warn!(target: LOG_TARGET, "{text}");
             }
             return Ok(Vec::new());
         };
         let (host, port) = match protocol::parse_conn(&conn) {
             Ok((host, port)) => (host.to_owned(), port.to_owned()),
             Err(text) => {
-                log::error!("{text}");
+                log::error!(target: LOG_TARGET, "{text}");
                 return Ok(Vec::new());
             }
         };
@@ -703,20 +723,20 @@ fn scan_with(dial: Dial, count: usize) -> Option<BeagleLogicDevice> {
     link.close();
     match answer {
         Ok(version) if protocol::is_beaglelogic(&version) => {
-            log::info!("BeagleLogic device found.");
+            log::info!(target: LOG_TARGET, "BeagleLogic device found.");
             Some(BeagleLogicDevice::new(count, link.into_dial()))
         }
         Ok(version) => {
-            log::debug!("Not a BeagleLogic: {version:?}.");
+            log::debug!(target: LOG_TARGET, "Not a BeagleLogic: {version:?}.");
             None
         }
         Err(Error::Timeout) => None,
         Err(Error::Device(text)) => {
-            log::error!("{text}.");
+            log::error!(target: LOG_TARGET, "{text}.");
             None
         }
         Err(e) => {
-            log::error!("{e}.");
+            log::error!(target: LOG_TARGET, "{e}.");
             None
         }
     }

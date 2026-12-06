@@ -38,6 +38,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "saleae-logic-pro";
+
 /// The board's id, before and after the firmware upload.
 pub const ID: UsbId = UsbId { vendor: 0x21a9, product: 0x1006 };
 const FX3_FIRMWARE: &str = "saleae-logicpro16-fx3.fw";
@@ -115,7 +118,7 @@ impl Driver for LogicProDriver {
         let conn = match conn.as_deref().map(split_conn).transpose() {
             Ok(c) => c,
             Err(msg) => {
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Ok(Vec::new());
             }
         };
@@ -127,9 +130,9 @@ impl Driver for LogicProDriver {
         let mut failed = vec![false; found.len()];
         for (info, failed) in found.iter().zip(&mut failed) {
             if !has_firmware(info) {
-                log::info!("Found a Logic Pro 16 device (no firmware loaded).");
+                log::info!(target: LOG_TARGET, "Found a Logic Pro 16 device (no firmware loaded).");
                 if upload(info, &mut reached).is_err() {
-                    log::error!("Firmware upload failed, name {FX3_FIRMWARE}.");
+                    log::error!(target: LOG_TARGET, "Firmware upload failed, name {FX3_FIRMWARE}.");
                     *failed = true;
                 }
             }
@@ -151,7 +154,7 @@ impl Driver for LogicProDriver {
         }
         let mut devices: Vec<Box<dyn Device>> = Vec::new();
         for info in found {
-            log::debug!("Found a Logic Pro 16 device.");
+            log::debug!(target: LOG_TARGET, "Found a Logic Pro 16 device.");
             devices.push(Box::new(LogicProDevice::new(info, None)));
         }
         Ok(devices)
@@ -176,7 +179,12 @@ fn has_firmware(info: &UsbDeviceInfo) -> bool {
 
 /// `upload_firmware()`: the file, then the device.
 fn upload(info: &UsbDeviceInfo, reached: &mut bool) -> Result<()> {
-    let image = protocol::load_firmware(FX3_FIRMWARE).inspect_err(|e| log::error!("{e}"))?;
+    let image = protocol::load_firmware(FX3_FIRMWARE).inspect_err(|e| {
+        log::error!(
+            target: LOG_TARGET,
+            "{e}"
+        );
+    })?;
     let mut t = crate::usb::open(info)?;
     protocol::send_firmware(t.as_mut(), &image, reached)
 }
@@ -188,7 +196,7 @@ fn upload(info: &UsbDeviceInfo, reached: &mut bool) -> Result<()> {
 fn set_up(mut t: Box<dyn Transport>) -> Result<Link> {
     t.set_configuration(CONFIGURATION)?;
     t.claim_interface(INTERFACE).inspect_err(|e| {
-        log::error!("Failed to claim interface: {}.", libusb_error_name(e));
+        log::error!(target: LOG_TARGET, "Failed to claim interface: {}.", libusb_error_name(e));
     })?;
     let mut link = Link::new(t);
     link.init()?;
@@ -251,7 +259,7 @@ impl LogicProDevice {
     /// when a transfer ends, so the last request of the prepare says.
     fn begin(&self, link: &mut Link) -> Result<Box<dyn BulkStream>> {
         let mask = self.channel_mask();
-        log::debug!("{} channels enabled (0x{mask:04x})", mask.count_ones());
+        log::debug!(target: LOG_TARGET, "{} channels enabled (0x{mask:04x})", mask.count_ones());
         let Some((divider, pre_divider)) = protocol::rate_registers(self.samplerate) else {
             return Err(Error::Arg(format!("Unknown sample rate {}.", self.samplerate)));
         };
@@ -260,7 +268,7 @@ impl LogicProDevice {
             _ => link.transport().bulk_in_stream(ENDPOINT_IN, TRANSFER_SIZE, TRANSFER_COUNT),
         };
         stream.inspect_err(|e| {
-            log::error!("Failed to submit transfer: {}.", libusb_error_name(e));
+            log::error!(target: LOG_TARGET, "Failed to submit transfer: {}.", libusb_error_name(e));
         })
     }
 }
@@ -476,11 +484,11 @@ fn on_transfer(
             if *idle < IDLE_POLLS {
                 return Ok(Next::Continue);
             }
-            log::warn!("No transfer for 1 s, ending the capture.");
+            log::warn!(target: LOG_TARGET, "No transfer for 1 s, ending the capture.");
             Err(Error::device("no transfer for 1 s"))
         }
         Err(e) => {
-            log::warn!("A transfer failed, ending the capture: {e}.");
+            log::warn!(target: LOG_TARGET, "A transfer failed, ending the capture: {e}.");
             Err(e)
         }
     }

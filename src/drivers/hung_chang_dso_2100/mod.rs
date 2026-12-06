@@ -75,6 +75,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = DRIVER_ID;
+
 /// The driver id.
 pub const DRIVER_ID: &str = "hung-chang-dso-2100";
 
@@ -228,9 +231,9 @@ impl Driver for HungChangDso2100Driver {
             }
         }
         if !any {
-            log::error!("Parallel port {conn} not found. Valid names are:");
+            log::error!(target: LOG_TARGET, "Parallel port {conn} not found. Valid names are:");
             for p in &ports {
-                log::error!("\t{}", p.name);
+                log::error!(target: LOG_TARGET, "\t{}", p.name);
             }
         }
         Ok(found)
@@ -240,15 +243,19 @@ impl Driver for HungChangDso2100Driver {
 /// `scan_port`: whether a scope answers on the port.
 fn scan_port(info: &PortInfo) -> bool {
     let Ok((port, caps)) = Parport::open(info) else {
-        log::error!("Can't open parallel port {}", info.name);
+        log::error!(target: LOG_TARGET, "Can't open parallel port {}", info.name);
         return false;
     };
     if !(caps.raw && caps.byte) {
-        log::error!("Parallel port {} does not provide low-level bidirection access", info.name);
+        log::error!(
+            target: LOG_TARGET,
+            "Parallel port {} does not provide low-level bidirection access",
+            info.name
+        );
         return false;
     }
     if port.claim().is_err() {
-        log::error!("Parallel port {} already in use", info.name);
+        log::error!(target: LOG_TARGET, "Parallel port {} already in use", info.name);
         return false;
     }
     let mut port = port;
@@ -639,7 +646,7 @@ impl Device for Dso2100 {
                     // After a stop or a failure the way back is best effort, as
                     // in C; after a frame limit too.
                     (Ok(()), Err(e)) => {
-                        log::warn!("{e}");
+                        log::warn!(target: LOG_TARGET, "{e}");
                         Ok(())
                     }
                     (Ok(()), Ok(())) => Ok(()),
@@ -770,7 +777,10 @@ impl<'a> Capture<'a> {
                 continue;
             }
             if state != state::EXTRACTED {
-                log::error!("Unexpected state 0x{state:X} while checking for trigger");
+                log::error!(
+                    target: LOG_TARGET,
+                    "Unexpected state 0x{state:X} while checking for trigger"
+                );
                 self.unknown_state = true;
                 return Err(Halt::Failed(Error::device(format!(
                     "Unexpected state 0x{state:X} while checking for trigger"
@@ -823,10 +833,14 @@ impl<'a> Capture<'a> {
         if !good {
             self.retries -= 1;
             if self.retries > 0 {
-                log::debug!("Missing signature at end of buffer, {} tries remaining", self.retries);
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Missing signature at end of buffer, {} tries remaining",
+                    self.retries
+                );
                 return Ok(true);
             }
-            log::error!("Failed to read frame without transfer errors");
+            log::error!(target: LOG_TARGET, "Failed to read frame without transfer errors");
             if port.gone() {
                 return Err(Halt::Failed(Error::Disconnected));
             }

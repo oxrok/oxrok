@@ -51,6 +51,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "sysclk-sla5032";
+
 /// How often a capture's status is asked (`poll_interval_ms`).
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// How often a wait for the next poll looks at the stop flag.
@@ -135,7 +138,7 @@ impl Driver for Sla5032Driver {
                 // sr_usb_find() refuses the spec. The C then lists every
                 // SLA5032 (api.c:116, an empty list reads as no conn=); here
                 // a selection that selects nothing lists nothing.
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Ok(Vec::new());
             }
         };
@@ -147,6 +150,7 @@ impl Driver for Sla5032Driver {
             if info.vendor_id != USB_VID_SYSCLK || info.product_id != USB_PID_SLA5032 {
                 if conn.is_some() {
                     log::warn!(
+                        target: LOG_TARGET,
                         "USB device {} ({:04x}:{:04x}) is not a Sysclk SLA5032.",
                         info.conn(),
                         info.vendor_id,
@@ -264,25 +268,31 @@ impl Sla5032Device {
     fn begin(&self, link: &mut Link) -> Result<Acquisition> {
         let failed = || Error::arg("Failed to start session.");
         if self.trigger.as_ref().is_some_and(|t| t.stages.len() > 1) {
-            log::error!("This device only supports 1 trigger stage.");
+            log::error!(target: LOG_TARGET, "This device only supports 1 trigger stage.");
             return Err(failed());
         }
         let (values, edges, mask) = trigger_masks(self.trigger.as_ref(), &self.channels);
         link.apply_fpga_config().map_err(|e| {
-            log::debug!("Commit: {e}.");
-            log::error!("Failed to apply FPGA configuration.");
+            log::debug!(target: LOG_TARGET, "Commit: {e}.");
+            log::error!(target: LOG_TARGET, "Failed to apply FPGA configuration.");
             failed()
         })?;
         let d = protocol::depths(self.limit_samples, self.capture_ratio);
         log::debug!(
+            target: LOG_TARGET,
             "start acquision, smp lim: {}, cap ratio: {}.",
             self.limit_samples,
             self.capture_ratio
         );
-        log::debug!("start acquision, pre: {}, post: {}.", d.pre, d.post);
-        log::debug!("start acquision, pre: {:x}, post: {:x}.", d.pre_reg, d.post_reg);
+        log::debug!(target: LOG_TARGET, "start acquision, pre: {}, post: {}.", d.pre, d.post);
+        log::debug!(
+            target: LOG_TARGET,
+            "start acquision, pre: {:x}, post: {:x}.",
+            d.pre_reg,
+            d.post_reg
+        );
         self.write_setup(link, &d, values, edges, mask).map_err(|e| {
-            log::debug!("Start: {e}.");
+            log::debug!(target: LOG_TARGET, "Start: {e}.");
             failed()
         })?;
         let stl = self.trigger.as_ref().map(|t| soft_trigger(t, &self.channels, d.pre));
@@ -413,10 +423,14 @@ impl Device for Sla5032Device {
             None => crate::usb::open(&self.usb)?,
         };
         t.force_configuration(USB_CONFIG).inspect_err(|e| {
-            log::error!("Failed to set USB configuration: {}.", libusb_error_name(e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to set USB configuration: {}.",
+                libusb_error_name(e)
+            );
         })?;
         t.claim_interface(USB_INTERFACE).inspect_err(|e| {
-            log::error!("Failed to claim interface: {}.", libusb_error_name(e));
+            log::error!(target: LOG_TARGET, "Failed to claim interface: {}.", libusb_error_name(e));
         })?;
         // A close sets it, and a reply must not then count as stopped.
         self.stop.store(false, Ordering::SeqCst);
@@ -435,7 +449,7 @@ impl Device for Sla5032Device {
         if let Some(mut link) = self.link.lock().expect("link lock").take()
             && let Err(e) = link.transport().release_interface(USB_INTERFACE)
         {
-            log::debug!("Releasing the interface: {e}.");
+            log::debug!(target: LOG_TARGET, "Releasing the interface: {e}.");
         }
         Ok(())
     }
@@ -458,7 +472,7 @@ impl Device for Sla5032Device {
                 .find(|c| !TRIGGER_MATCHES.contains(&c.matches));
             if let Some(c) = bad {
                 let msg = format!("Unsupported trigger match for CH{}.", c.channel);
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Err(Error::Arg(msg));
             }
         }
@@ -558,7 +572,7 @@ impl Acquisition {
             return;
         }
         let _ = link.reg14_zero();
-        log::warn!("The capture ended early: {e}.");
+        log::warn!(target: LOG_TARGET, "The capture ended early: {e}.");
         self.failure = Some(e);
     }
 
@@ -573,7 +587,7 @@ impl Acquisition {
                 Err(e) => return self.failed(link, e),
             }
         };
-        log::debug!("acquision done, status: {captured}.");
+        log::debug!(target: LOG_TARGET, "acquision done, status: {captured}.");
         if let Err(e) = link.set_read_back() {
             return self.failed(link, e);
         }
@@ -583,23 +597,24 @@ impl Acquisition {
                 Err(e) => {
                     let ret = protocol::ret_code(&e);
                     self.failed(link, e);
-                    log::debug!("acquision done, ret: {ret}.");
+                    log::debug!(target: LOG_TARGET, "acquision done, ret: {ret}.");
                     return;
                 }
             };
-            log::debug!("acquision done, xfer_len: {}.", data.len());
+            log::debug!(target: LOG_TARGET, "acquision done, xfer_len: {}.", data.len());
             if data.is_empty() {
                 self.no_samples(link);
                 return;
             }
             log::debug!(
+                target: LOG_TARGET,
                 "acquision done, rle_samples_count: {}.",
                 data.len() / protocol::RLE_SAMPLE_SIZE
             );
             let (records, samples) = protocol::count_records(&data);
-            log::debug!("acquision done, samples_count: {samples}.");
+            log::debug!(target: LOG_TARGET, "acquision done, samples_count: {samples}.");
             if samples == 0 {
-                log::debug!("acquision done, no samples.");
+                log::debug!(target: LOG_TARGET, "acquision done, no samples.");
                 self.no_samples(link);
                 return;
             }
@@ -608,6 +623,7 @@ impl Acquisition {
             // else was cut short, which the C takes for the end in silence.
             if records != RLE_SAMPLES_COUNT && records == data.len() / protocol::RLE_SAMPLE_SIZE {
                 log::warn!(
+                    target: LOG_TARGET,
                     "The capture ended early: a chunk of {} bytes has no end marker.",
                     data.len()
                 );
@@ -622,7 +638,7 @@ impl Acquisition {
                 break;
             }
         }
-        log::debug!("acquision stop, rle_samples_count < RLE_SAMPLES_COUNT.");
+        log::debug!(target: LOG_TARGET, "acquision stop, rle_samples_count < RLE_SAMPLES_COUNT.");
         let _ = link.reg14_zero();
     }
 
@@ -632,7 +648,7 @@ impl Acquisition {
     fn no_samples(&mut self, link: &mut Link) {
         let _ = link.reg14_zero();
         if !self.sent {
-            log::warn!("The capture ended early: the device sent no samples.");
+            log::warn!(target: LOG_TARGET, "The capture ended early: the device sent no samples.");
             self.failure = Some(Error::device("the device sent no samples"));
         }
     }

@@ -39,6 +39,7 @@
 //! next request reads it first if it has come by then, and otherwise, on a device
 //! that lags by more than the wait, may take it for its own.
 
+use super::LOG_TARGET;
 use crate::core::Result;
 use crate::serial::{Port, read_blocking};
 use std::time::{Duration, Instant};
@@ -235,7 +236,7 @@ pub fn absorb(port: &mut dyn Port, line: &mut Vec<u8>, note: &mut dyn FnMut(&Lin
         let n = match read_blocking(port, &mut chunk, Duration::ZERO) {
             Ok(n) => n,
             Err(e) => {
-                log::debug!("A read failed: {e}.");
+                log::debug!(target: LOG_TARGET, "A read failed: {e}.");
                 return;
             }
         };
@@ -249,7 +250,11 @@ pub fn absorb(port: &mut dyn Port, line: &mut Vec<u8>, note: &mut dyn FnMut(&Lin
                 line.push(byte);
             }
             if (ended && !line.is_empty()) || line.len() >= LINE_MAX {
-                log::debug!("Ahead of a request: '{}'.", String::from_utf8_lossy(line));
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Ahead of a request: '{}'.",
+                    String::from_utf8_lossy(line)
+                );
                 note(&parse(line));
                 line.clear();
             }
@@ -276,7 +281,7 @@ pub fn await_answer(
         let (line, ended) = match read_line_on(port, std::mem::take(&mut started), left) {
             Ok(read) => read,
             Err(e) => {
-                log::warn!("A read failed: {e}.");
+                log::warn!(target: LOG_TARGET, "A read failed: {e}.");
                 return Answer::None;
             }
         };
@@ -291,7 +296,7 @@ pub fn await_answer(
             if parsed == Line::Refused {
                 return Answer::Refused(String::from_utf8_lossy(c_string(&line)).into_owned());
             }
-            log::debug!("Passed over: '{}'.", String::from_utf8_lossy(&line));
+            log::debug!(target: LOG_TARGET, "Passed over: '{}'.", String::from_utf8_lossy(&line));
             note(&parsed);
         }
         if Instant::now() >= deadline {

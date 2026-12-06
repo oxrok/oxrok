@@ -49,7 +49,7 @@ emu_cases() {
     H=hantek-4032l
     # oxrok's log prefix as sigrok-cli's: only the prefix goes, the text
     # stays compared.
-    N='s/^oxrok: [a-z]+: oxrok::drivers::hantek_4032l[a-z0-9_:]*: /sr: hantek-4032l: /'
+    N='s/^oxrok: [a-z]+: hantek-4032l: /sr: hantek-4032l: /'
     # The driver's own messages on stderr, without sigrok-cli's prefix
     # (and the timestamps of -l 5). What else the tools print is dropped:
     # that it fails is the exit status's to say.
@@ -75,7 +75,7 @@ emu_cases() {
     emu_case "scan" --keep-header -- -d $H --scan
     emu_case "by address" --digest --filter "$B" -- -d $H:conn=$EMU_USB -C $CH --samples $S -O bits
     emu_case "by ids" --digest --filter "$B" -- -d $H:conn=04b5.4032 -C $CH --samples $S -O bits
-    emu_case "bad conn" --stderr --filter 's/^oxrok: [a-z]+: oxrok::drivers::hantek_4032l: /sr: usb: /' -- -d $H:conn=nonsense --scan
+    emu_case "bad conn" --stderr --filter 's/^oxrok: [a-z]+: hantek-4032l: /sr: usb: /' -- -d $H:conn=nonsense --scan
     emu_case "show" --keep-header --filter "$C" -- -d $H --show
     emu_case "show A" --keep-header --filter "$C" -- -d $H -g A --show
     emu_case "show B" --keep-header --filter "$C" -- -d $H -g B --show

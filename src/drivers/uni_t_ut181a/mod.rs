@@ -69,6 +69,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "uni-t-ut181a";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 2] = [DeviceClass::Multimeter, DeviceClass::Thermometer];
 
@@ -161,7 +164,7 @@ impl Driver for UniTUt181aDriver {
         let (port, params) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
@@ -172,7 +175,7 @@ impl Driver for UniTUt181aDriver {
                 Ok(vec![Box::new(UniTUt181aDevice::new(link, conn))])
             }
             Err(e) => {
-                log::debug!("Scan failed: {e}.");
+                log::debug!(target: LOG_TARGET, "Scan failed: {e}.");
                 Ok(Vec::new())
             }
         }
@@ -760,7 +763,11 @@ impl Device for UniTUt181aDevice {
             // cannot give their name, interval and duration.
             Key::Datalog => {
                 let on = value.as_bool().ok_or_else(bad)?;
-                log::error!("DIAG: record start/stop {}, currently ENOIMPL", u8::from(on));
+                log::error!(
+                    target: LOG_TARGET,
+                    "DIAG: record start/stop {}, currently ENOIMPL",
+                    u8::from(on)
+                );
                 return Err(Error::not_supported("datalog"));
             }
             Key::MeasuredQuantity => return self.set_measured_quantity(value),
@@ -793,6 +800,7 @@ impl Device for UniTUt181aDevice {
     fn note_output(&self, module: &str) {
         if module == "csv" {
             log::warn!(
+                target: LOG_TARGET,
                 "Resulting CSV output data may be incomplete or incorrect: each value gets a \
                  row of its own, with 0 for the channels it is not of. Use -O analog."
             );
@@ -1001,7 +1009,7 @@ impl Capture {
             let (read, n) = match self.pass() {
                 Ok(read) => read,
                 Err(e) => {
-                    log::error!("{e}");
+                    log::error!(target: LOG_TARGET, "{e}");
                     self.failure.get_or_insert(e);
                     break true;
                 }
@@ -1082,7 +1090,11 @@ impl Capture {
         let quiet = self.last_byte.elapsed();
         if self.flow != Flow::Live {
             if quiet >= self.silence.download {
-                log::error!("No answer from the meter for {} s.", quiet.as_secs());
+                log::error!(
+                    target: LOG_TARGET,
+                    "No answer from the meter for {} s.",
+                    quiet.as_secs()
+                );
                 self.give_up(Error::device(format!(
                     "no answer from the meter for {} s",
                     quiet.as_secs()
@@ -1092,7 +1104,7 @@ impl Capture {
             && (self.limits.samples > 0 || self.limits.frames > 0)
             && quiet >= self.silence.live
         {
-            log::warn!("No reading from the meter for {} s.", quiet.as_secs());
+            log::warn!(target: LOG_TARGET, "No reading from the meter for {} s.", quiet.as_secs());
             self.give_up(Error::device(format!(
                 "no reading from the meter for {} s",
                 quiet.as_secs()
@@ -1176,7 +1188,7 @@ impl Capture {
             }
             protocol::Packet::ReplyCode(false) if self.flow != Flow::Live && !self.stopping => {
                 self.awaiting = false;
-                log::error!("The meter refused the request.");
+                log::error!(target: LOG_TARGET, "The meter refused the request.");
                 self.give_up(Error::device("the meter refused the request"));
             }
             // Stale, or stray: no sample and no next request comes of them.
@@ -1234,6 +1246,7 @@ impl Capture {
         }
         if count == 0 {
             log::warn!(
+                target: LOG_TARGET,
                 "The meter has {} samples of the {} it said.",
                 self.samples_done,
                 self.samples_total

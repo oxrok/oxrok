@@ -47,7 +47,7 @@ emu_cases() {
     gpd_openable
     emu_conns
     # oxrok's log prefix, on its side only.
-    L='s/^oxrok: err: oxrok::drivers::gwinstek_gpd(::protocol)?: /sr: gwinstek-gpd: /'
+    L='s/^oxrok: err: gwinstek-gpd: /sr: gwinstek-gpd: /'
     A='s/^(Failed to set device option .[a-z_]+.: invalid argument).*$/\1./'
     # hwdriver.c's check_key refuses it ahead of the driver, and logs that.
     Z="$A
@@ -299,7 +299,7 @@ $Z" --expect-fail -- -d $K -c limit_samples=0 --samples 1
     # (garbage values, once SIGSEGV), so no comparison is possible.
     emu_options setters=0 output=1 load=10 v1=5.000 i1=2.000 v2=3.300 i2=0.100
     emu_case "csv known limit" --no-oracle-only -- -d $K --samples 2 -O csv:header=false:time=false
-    emu_case "csv known limit warns" --no-oracle-only --stderr --filter "s/^oxrok: warn: oxrok::drivers::gwinstek_gpd(::protocol)?: /sr: gwinstek-gpd: /" -- -d $K --samples 1 -O csv:header=false:time=false
+    emu_case "csv known limit warns" --no-oracle-only --stderr --filter "s/^oxrok: warn: gwinstek-gpd: /sr: gwinstek-gpd: /" -- -d $K --samples 1 -O csv:header=false:time=false
     # A line longer than protocol.c's 50 byte buffer in a capture, and than
     # api.c's 100 in a scan. Each list's first answer goes to the scan.
     emu_options setters=0 output=1 iout2=0.000A,0123456789012345678901234567890123456789012345678901234567890123456789

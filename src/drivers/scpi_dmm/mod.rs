@@ -72,6 +72,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "scpi-dmm";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Multimeter];
 static OPTIONS: [OptionDesc; 5] = [
@@ -144,7 +147,7 @@ impl Driver for ScpiDmmDriver {
         let found = match scpi::scan(conn.as_deref(), serialcomm.as_deref(), |s| Ok(probe(s))) {
             Ok(found) => found,
             Err(e) => {
-                log::info!("{e}");
+                log::info!(target: LOG_TARGET, "{e}");
                 Vec::new()
             }
         };
@@ -162,7 +165,7 @@ fn probe(mut scpi: Scpi) -> Option<ScpiDmmDevice> {
         if let Some(local) = model.command(Cmd::SetupLocal) {
             link.delay(&mut scpi, &|| true, OPC_SILENCE);
             if let Err(e) = scpi.send(local) {
-                log::debug!("{local}: {e}");
+                log::debug!(target: LOG_TARGET, "{local}: {e}");
             }
         }
         (id, model, link)
@@ -176,8 +179,8 @@ fn identify(scpi: &mut Scpi) -> Option<(scpi::HwInfo, &'static Model, bool)> {
     let id = match scpi.hw_id() {
         Ok(id) => id,
         Err(e) => {
-            log::debug!("*IDN?: {e}");
-            log::info!("Could not get IDN response.");
+            log::debug!(target: LOG_TARGET, "*IDN?: {e}");
+            log::info!(target: LOG_TARGET, "Could not get IDN response.");
             return None;
         }
     };
@@ -234,7 +237,7 @@ impl Watch<'_> {
         match self.silence.silent(at, self.limits()) {
             Verdict::Wait => Ok(()),
             Verdict::Warn(text) => {
-                log::warn!("{text}");
+                log::warn!(target: LOG_TARGET, "{text}");
                 Ok(())
             }
             Verdict::End(text) => Err(Halt::Ended(text)),
@@ -302,7 +305,7 @@ impl Link {
                     if is_gone(&e) {
                         return;
                     }
-                    log::debug!("*OPC?: {e}");
+                    log::debug!(target: LOG_TARGET, "*OPC?: {e}");
                     tries += 1;
                     std::thread::sleep(OPC_PAUSE);
                     continue;
@@ -326,7 +329,11 @@ impl Link {
                 }
                 Err(Error::Timeout) => {
                     if began.saturating_duration_since(heard) >= silence {
-                        log::debug!("No answer to *OPC? in {:.1} s.", silence.as_secs_f32());
+                        log::debug!(
+                            target: LOG_TARGET,
+                            "No answer to *OPC? in {:.1} s.",
+                            silence.as_secs_f32()
+                        );
                         give_up(scpi);
                         return;
                     }
@@ -336,7 +343,7 @@ impl Link {
                 }
                 Err(e) if is_gone(&e) => return,
                 Err(e) => {
-                    log::debug!("*OPC?: {e}");
+                    log::debug!(target: LOG_TARGET, "*OPC?: {e}");
                     tries += 1;
                     asked = false;
                     std::thread::sleep(OPC_PAUSE);
@@ -376,7 +383,7 @@ impl Link {
         }
         let have = protocol::function_text(&answer);
         let Some(item) = self.model.by_text(have) else {
-            log::warn!("Unknown measurement quantity: {have}");
+            log::warn!(target: LOG_TARGET, "Unknown measurement quantity: {have}");
             return Err(have.to_owned());
         };
         Ok((answer, item))
@@ -453,10 +460,10 @@ impl Link {
             match asked(self.meter()?, |s| s.get_string(query)) {
                 Ok(text) => {
                     let text = text.trim_matches(protocol::c_space).to_owned();
-                    log::debug!("Precision: '{text}'");
+                    log::debug!(target: LOG_TARGET, "Precision: '{text}'");
                     self.precision = Some(text);
                 }
-                Err(e) => log::info!("Precision query ('{query}') failed: {e}"),
+                Err(e) => log::info!(target: LOG_TARGET, "Precision query ('{query}') failed: {e}"),
             }
         }
         if let Some(start) = self.model.command(Cmd::StartAcq) {
@@ -479,7 +486,7 @@ impl Link {
             let silence = scpi.read_timeout;
             self.delay(&mut scpi, &|| true, silence);
             if let Err(e) = scpi.send(stop) {
-                log::debug!("{stop}: {e}");
+                log::debug!(target: LOG_TARGET, "{stop}: {e}");
             }
             self.scpi = Some(scpi);
         }
@@ -494,7 +501,7 @@ impl Link {
             let silence = scpi.read_timeout;
             self.delay(&mut scpi, &|| true, silence);
             if let Err(e) = scpi.send(local) {
-                log::debug!("{local}: {e}");
+                log::debug!(target: LOG_TARGET, "{local}: {e}");
             }
             self.scpi = Some(scpi);
         }
@@ -628,7 +635,7 @@ fn no_command() -> Error {
 fn give_up(scpi: &mut Scpi) {
     if scpi.tags_answers() {
         if let Err(e) = scpi.clear() {
-            log::debug!("USBTMC clear: {e}");
+            log::debug!(target: LOG_TARGET, "USBTMC clear: {e}");
         }
     } else {
         scpi.forget_question();
@@ -658,6 +665,7 @@ fn take_answer(scpi: &mut Scpi, keep: &mut Vec<u8>) -> String {
         && end + 1 < keep.len()
     {
         log::debug!(
+            target: LOG_TARGET,
             "{} bytes after an answer: taken for the line out of step.",
             keep.len() - end - 1
         );
@@ -1016,22 +1024,22 @@ impl Capture {
                     Ok(reading) => reading,
                     Err(Halt::Stopped) => return Ok(()),
                     Err(Halt::Ended(text)) => {
-                        log::warn!("{text}");
+                        log::warn!(target: LOG_TARGET, "{text}");
                         return Ok(());
                     }
                     Err(Halt::OutOfStep(e)) if resyncs < RESYNCS => {
                         resyncs += 1;
-                        log::warn!("{e}: the round starts again.");
+                        log::warn!(target: LOG_TARGET, "{e}: the round starts again.");
                         continue;
                     }
                     Err(Halt::NoReading(e) | Halt::OutOfStep(e))
                         if samples == 0 && self.limits.msec.load(Ordering::SeqCst) > 0 =>
                     {
-                        log::warn!("No reading in this capture: {e}");
+                        log::warn!(target: LOG_TARGET, "No reading in this capture: {e}");
                         return Ok(());
                     }
                     Err(Halt::NoReading(e) | Halt::OutOfStep(e) | Halt::Failed(e)) => {
-                        log::error!("Acquisition failed: {e}");
+                        log::error!(target: LOG_TARGET, "Acquisition failed: {e}");
                         return Err(e);
                     }
                 };
@@ -1051,7 +1059,7 @@ impl Capture {
                 resyncs = 0;
                 // After the send: a slow reader is no silent meter.
                 if let Some(text) = watch.silence.reading(Instant::now()) {
-                    log::warn!("{text}");
+                    log::warn!(target: LOG_TARGET, "{text}");
                 }
             }
             let limit = self.limits.samples.load(Ordering::SeqCst);

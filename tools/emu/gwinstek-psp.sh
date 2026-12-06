@@ -16,7 +16,7 @@ psp_st() {
 emu_cases() {
     emu_conns
     # oxrok's log prefix, on its side only.
-    L='s/^oxrok: (err|warn): oxrok::drivers::gwinstek_psp(::protocol)?: /sr: gwinstek-psp: /'
+    L='s/^oxrok: (err|warn): gwinstek-psp: /sr: gwinstek-psp: /'
     # What oxrok adds after the error sigrok-cli names.
     A='s/^(Failed to set device option .[a-z_]+.: invalid argument).*$/\1./'
     NA="s/^(Failed to get .[a-z_]+.: )not supported.*$/\\1not applicable/"

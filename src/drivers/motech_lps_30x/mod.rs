@@ -65,6 +65,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "motech-lps-301";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::PowerSupply];
 /// `channel_modes`. An LPS-301 lists the first and takes them all.
@@ -140,7 +143,7 @@ impl Driver for MotechLps301Driver {
         let (port, params) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
@@ -150,7 +153,7 @@ impl Driver for MotechLps301Driver {
             }
             Ok(None) => Ok(Vec::new()),
             Err(e) => {
-                log::debug!("Scan failed: {e}.");
+                log::debug!(target: LOG_TARGET, "Scan failed: {e}.");
                 Ok(Vec::new())
             }
         }
@@ -163,7 +166,11 @@ fn probe(port: Box<dyn Port>, params: Params) -> Result<Option<(Link, String)>> 
     let mut link = Link::new(Some(port), params);
     let model = link.query("MODEL")?;
     if !protocol::c_string(&model).starts_with(b"LPS-") {
-        log::debug!("Unknown model code \"{}\"!", String::from_utf8_lossy(&model));
+        log::debug!(
+            target: LOG_TARGET,
+            "Unknown model code \"{}\"!",
+            String::from_utf8_lossy(&model)
+        );
         return Ok(None);
     }
     let mut version = String::new();
@@ -171,14 +178,22 @@ fn probe(port: Box<dyn Port>, params: Params) -> Result<Option<(Link, String)>> 
         Ok(reply) => {
             let reply = protocol::c_string(&reply);
             let Some(rest) = reply.strip_prefix(b"Ver-") else {
-                log::debug!("Version string {} not recognized.", String::from_utf8_lossy(reply));
+                log::debug!(
+                    target: LOG_TARGET,
+                    "Version string {} not recognized.",
+                    String::from_utf8_lossy(reply)
+                );
                 return Ok(None);
             };
             String::from_utf8_lossy(rest).trim_end_matches(is_c_space).clone_into(&mut version);
         }
         Err(e) => {
-            log::debug!("VERSION: {e}.");
-            log::error!("Failed to query for hardware version: {}.", protocol::GENERIC_ERROR);
+            log::debug!(target: LOG_TARGET, "VERSION: {e}.");
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to query for hardware version: {}.",
+                protocol::GENERIC_ERROR
+            );
         }
     }
     link.query_status()?;
@@ -603,7 +618,11 @@ impl Round {
     fn process_line(&mut self, line: &[u8], too_long: bool, known: &mut Link) {
         let text = protocol::c_string(line);
         match self.pending {
-            Pending::None => log::debug!("A line no one asked for: '{}'.", show(line)),
+            Pending::None => log::debug!(
+                target: LOG_TARGET,
+                "A line no one asked for: '{}'.",
+                show(line)
+            ),
             Pending::Reply => {
                 self.reply(if too_long { None } else { Some(text) }, line, known);
                 self.pending = if text == b"OK" && !too_long { Pending::None } else { Pending::Ok };
@@ -612,7 +631,11 @@ impl Round {
                 if text == b"OK" && !too_long {
                     self.pending = Pending::None;
                 } else {
-                    log::error!("Unexpected reply while waiting for OK: '{}'", show(line));
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Unexpected reply while waiting for OK: '{}'",
+                        show(line)
+                    );
                 }
             }
         }
@@ -624,7 +647,7 @@ impl Round {
                 known.output_enabled = protocol::output_of(status);
                 self.step = Step::Good;
             } else {
-                log::error!("Failed to convert '{}' to int", show(line));
+                log::error!(target: LOG_TARGET, "Failed to convert '{}' to int", show(line));
                 // Without an expiry it is the device's word, and as in C the
                 // readings stand. After one it may be a reading, and they may
                 // not: 576 V was the status.
@@ -642,7 +665,7 @@ impl Round {
             Some(value) if self.request == Request::Volts => known.voltage = value,
             Some(value) => known.current = value,
             None => {
-                log::error!("Failed to convert '{}' to double", show(line));
+                log::error!(target: LOG_TARGET, "Failed to convert '{}' to double", show(line));
                 self.readings_good = false;
             }
         }
@@ -668,7 +691,12 @@ impl Capture {
         if !sink.send_while(Packet::header(), || !stop.load(Ordering::SeqCst)) {
             return Ok(());
         }
-        self.passes(sink, stop).inspect_err(|e| log::error!("Acquisition failed: {e}."))
+        self.passes(sink, stop).inspect_err(|e| {
+            log::error!(
+                target: LOG_TARGET,
+                "Acquisition failed: {e}."
+            );
+        })
     }
 
     /// Whether a device that stops answering would keep this capture for ever:
@@ -767,7 +795,7 @@ impl Capture {
             }
             let mut link = self.link.lock().expect("link lock");
             if round.pending != Pending::None && round.sent_at.elapsed() > REQ_TIMEOUT {
-                log::debug!("Request timeout: {:?}.", round.request);
+                log::debug!(target: LOG_TARGET, "Request timeout: {:?}.", round.request);
                 // Whatever had come of it, no sample rests on this round.
                 round.readings_good = false;
                 round.pending = Pending::None;

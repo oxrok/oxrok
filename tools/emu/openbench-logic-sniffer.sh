@@ -12,7 +12,7 @@ emu_cases() {
     emu_conns
     # oxrok's log prefix as sigrok-cli's, on its side only, and sr_strerror's
     # wording of what it adds to an error.
-    L='s/^oxrok: err: oxrok::drivers::ols: /sr: openbench-logic-sniffer: /'
+    L='s/^oxrok: err: ols: /sr: openbench-logic-sniffer: /'
     A='s/^(Failed to set device option .[a-z_]+.: invalid argument): (it |invalid value for captureratio).*$/\1./
 s/^(Failed to set device option .samplerate.): invalid argument: (invalid samplerate)\.?$/\1: \2./
 s/^(Failed to set device option .(limit_samples|pattern).): invalid argument: .*$/\1: generic\/unspecified error./'
@@ -169,7 +169,7 @@ s/^(Failed to set device option .(limit_samples|pattern).): invalid argument: .*
     # Beyond the memory: no g_critical on this path, and what the board has.
     emu_case "time beyond the memory" --stderr --filter "/^(0|[1-9][0-9]*):/d
 $W
-/^oxrok: warn: oxrok::drivers::ols::protocol: The board returns /d" -- -d $O --time 100ms -O hex
+/^oxrok: warn: ols: The board returns /d" -- -d $O --time 100ms -O hex
     emu_case "time 100us" --keep-header -- -d $O -c samplerate=1m --time 1ms -O hex
     for spec in 0-7 8-15 16-23 24-31 0-15 16-31 0-7,16-23 8-15,24-31 0-23 8-31 0-7,16-31 0,31 4; do
         emu_case "channels $spec" -- -d $O -C $spec --samples 8 -O hex

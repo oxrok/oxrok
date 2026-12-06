@@ -33,6 +33,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "microchip-pickit2";
+
 const VENDOR_ID: u16 = 0x04d8;
 const PRODUCT_ID: u16 = 0x0033;
 const CHANNEL_COUNT: usize = 3;
@@ -388,7 +391,7 @@ fn padded(bytes: &[u8]) -> [u8; PACKET] {
 /// the driver then waits for, or does not get, decides.
 fn send(dev: &mut dyn Link, packet: &[u8; PACKET]) {
     if let Err(e) = dev.send(packet) {
-        log::error!("USB transmit error: {e}");
+        log::error!(target: LOG_TARGET, "USB transmit error: {e}");
     }
 }
 
@@ -405,7 +408,7 @@ fn recv(dev: &mut dyn Link, stop: &AtomicBool) -> Result<Option<[u8; PACKET]>> {
             // again; a vanished device ends the capture here, where
             // libsigrok would poll it for ever.
             Err(e) if !gone(&e) => {
-                log::error!("USB receive error: {e}.");
+                log::error!(target: LOG_TARGET, "USB receive error: {e}.");
                 continue;
             }
             Err(e) => return Err(e),
@@ -417,7 +420,7 @@ fn recv(dev: &mut dyn Link, stop: &AtomicBool) -> Result<Option<[u8; PACKET]>> {
         }
         // libsigrok logs a short packet and keeps reading.
         if n > 0 {
-            log::error!("USB short recv: {n}/{PACKET} bytes.");
+            log::error!(target: LOG_TARGET, "USB short recv: {n}/{PACKET} bytes.");
         }
     }
 }
@@ -598,7 +601,7 @@ impl Device for Pickit2Device {
                 let mut dev = dev;
                 let outcome = run(dev.as_mut(), &sink, &stop2, &setup, limit);
                 if let Err(e) = &outcome {
-                    log::error!("Acquisition failed: {e}.");
+                    log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                 }
                 sink.end(outcome);
                 *slot.lock().expect("dev lock") = Some(dev);
@@ -629,12 +632,15 @@ fn run(
     send(dev, setup);
     sink.send(Packet::header());
     let Some(status) = recv(dev, stop)? else {
-        log::warn!("Cannot terminate by software, need either data trigger or cancel button.");
+        log::warn!(
+            target: LOG_TARGET,
+            "Cannot terminate by software, need either data trigger or cancel button."
+        );
         return Ok(());
     };
     let status = u16::from_le_bytes([status[0], status[1]]);
     if status & 0x4004 == 0x4004 {
-        log::info!("User cancelled acquisition.");
+        log::info!(target: LOG_TARGET, "User cancelled acquisition.");
         return Ok(());
     }
     let Some(raw) = retrieve(dev, stop)? else {

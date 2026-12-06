@@ -83,6 +83,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "mastech-ms6514";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::Thermometer];
 static DEV_OPTIONS: [OptionDesc; 4] = [
@@ -150,15 +153,15 @@ impl Driver for MastechMs6514Driver {
             Ok(opened) => opened,
             // A port that does not open is no device, not a failed scan.
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
-        log::info!("Probing serial port {conn}.");
+        log::info!(target: LOG_TARGET, "Probing serial port {conn}.");
         if !detect(port.as_mut(), &params, SCAN_TIME) {
             return Ok(Vec::new());
         }
-        log::info!("Found device on port {conn}.");
+        log::info!(target: LOG_TARGET, "Found device on port {conn}.");
         drop(port);
         Ok(vec![Box::new(MastechMs6514Device::new(conn, params, None))])
     }
@@ -178,7 +181,7 @@ fn detect(port: &mut dyn Port, params: &Params, timeout: Duration) -> bool {
             Ok(_) => std::thread::sleep(EMPTY_READ_PAUSE),
             // Run on to the time as C does: a failed read is no byte.
             Err(e) => {
-                log::debug!("Scan read: {e}.");
+                log::debug!(target: LOG_TARGET, "Scan read: {e}.");
                 std::thread::sleep(byte_delay);
             }
         }
@@ -192,7 +195,7 @@ fn detect(port: &mut dyn Port, params: &Params, timeout: Duration) -> bool {
             break;
         }
     }
-    log::info!("Didn't find a valid packet (read {} bytes).", buf.len());
+    log::info!(target: LOG_TARGET, "Didn't find a valid packet (read {} bytes).", buf.len());
     false
 }
 
@@ -376,6 +379,7 @@ impl Device for MastechMs6514Device {
     fn note_output(&self, module: &str) {
         if module == "csv" {
             log::warn!(
+                target: LOG_TARGET,
                 "Resulting CSV output data may be incomplete or incorrect: rows pair readings \
                  by count, with 0 for a channel that did not come, so they can mix frames. Use \
                  -O analog."
@@ -480,7 +484,7 @@ impl Capture {
         if self.memory
             && let Err(e) = port.write(&[CMD_GET_STORED])
         {
-            log::warn!("Could not ask for the stored values: {e}.");
+            log::warn!(target: LOG_TARGET, "Could not ask for the stored values: {e}.");
         }
         let limit_time = Duration::from_millis(self.limit_msec);
         let mut samples = 0u64;
@@ -493,7 +497,7 @@ impl Capture {
             let n = match port.read(&mut buf[len..], READ_TIME) {
                 Ok(n) => n,
                 Err(e) => {
-                    log::error!("Serial port read error: {e}.");
+                    log::error!(target: LOG_TARGET, "Serial port read error: {e}.");
                     return Err(e);
                 }
             };
@@ -513,6 +517,7 @@ impl Capture {
                         if self.memory && !protocol::is_stored(frame) {
                             if samples == 0 {
                                 log::warn!(
+                                    target: LOG_TARGET,
                                     "A live frame came before any stored value: the memory is \
                                      empty, or a live frame crossed the request."
                                 );

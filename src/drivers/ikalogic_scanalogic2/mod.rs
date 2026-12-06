@@ -71,6 +71,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = DRIVER;
+
 const DRIVER: &str = "ikalogic-scanalogic2";
 /// `USB_VID_PID`.
 pub const USB_ID: UsbId = UsbId { vendor: 0x20a0, product: 0x4123 };
@@ -112,7 +115,7 @@ impl Driver for Scanalogic2Driver {
         for usb in crate::usb::find_devices(&[USB_ID])? {
             match read_info(&usb) {
                 Ok(info) => devices.push(Box::new(Scanalogic2Device::new(usb, info, None))),
-                Err(_) => log::warn!("Failed to get device information: -1."),
+                Err(_) => log::warn!(target: LOG_TARGET, "Failed to get device information: -1."),
             }
         }
         Ok(devices)
@@ -122,7 +125,11 @@ impl Driver for Scanalogic2Driver {
 /// `sl2_get_device_info()`, with its open.
 fn read_info(usb: &UsbDeviceInfo) -> Result<protocol::DeviceInfo> {
     let mut t = crate::usb::open(usb).inspect_err(|e| {
-        log::error!("Failed to open device: {}.", crate::usb::libusb_error_name(e));
+        log::error!(
+            target: LOG_TARGET,
+            "Failed to open device: {}.",
+            crate::usb::libusb_error_name(e)
+        );
     })?;
     protocol::get_device_info(t.as_mut())
 }
@@ -199,22 +206,24 @@ impl Scanalogic2Device {
         let trigger = protocol::convert_trigger(self.trigger.as_ref(), enabled);
         if trigger.ignored > 0 {
             log::warn!(
+                target: LOG_TARGET,
                 "The device triggers on one channel: only the last match counts, on channel {}.",
                 trigger.channel - 1
             );
         }
         log::debug!(
+            target: LOG_TARGET,
             "Trigger set to channel {:#04x} and type {:#04x}.",
             trigger.channel,
             trigger.kind
         );
         let channels: Vec<u8> = (0..NUM_CHANNELS as u8).filter(|c| enabled[*c as usize]).collect();
-        log::debug!("Number of enabled channels: {}.", channels.len());
+        log::debug!(target: LOG_TARGET, "Number of enabled channels: {}.", channels.len());
         let rate = protocol::samplerate_code(self.samplerate).unwrap_or(0);
         let plan = Plan::new(self.limit_samples, self.capture_ratio, rate, trigger, channels);
-        log::info!("Pre trigger samples: {}.", plan.pre_samples);
-        log::debug!("Pre trigger sample bytes: {}.", plan.pre_bytes);
-        log::debug!("Post trigger sample bytes: {}.", plan.post_bytes);
+        log::info!(target: LOG_TARGET, "Pre trigger samples: {}.", plan.pre_samples);
+        log::debug!(target: LOG_TARGET, "Pre trigger sample bytes: {}.", plan.pre_bytes);
+        log::debug!(target: LOG_TARGET, "Post trigger sample bytes: {}.", plan.post_bytes);
         plan
     }
 }
@@ -276,7 +285,7 @@ impl Device for Scanalogic2Device {
                     return Err(Error::Arg(format!("Invalid number of limit samples: {limit}.")));
                 }
                 self.limit_samples = limit.min(protocol::MAX_SAMPLES);
-                log::debug!("Limit samples set to {}.", self.limit_samples);
+                log::debug!(target: LOG_TARGET, "Limit samples set to {}.", self.limit_samples);
             }
             Key::Samplerate => {
                 let rate = value.as_u64().ok_or_else(bad)?;
@@ -319,7 +328,11 @@ impl Device for Scanalogic2Device {
         let mut t = match self.pending.take() {
             Some(t) => t,
             None => crate::usb::open(&self.usb).inspect_err(|e| {
-                log::error!("Failed to open device: {}.", crate::usb::libusb_error_name(e));
+                log::error!(
+                    target: LOG_TARGET,
+                    "Failed to open device: {}.",
+                    crate::usb::libusb_error_name(e)
+                );
             })?,
         };
         protocol::open(t.as_mut())?;
@@ -336,7 +349,7 @@ impl Device for Scanalogic2Device {
         }
         let link = self.link.lock().expect("link lock").take();
         if let Some(Err(e)) = link.map(|mut t| t.release_interface(protocol::INTERFACE)) {
-            log::debug!("Releasing the interface: {e}.");
+            log::debug!(target: LOG_TARGET, "Releasing the interface: {e}.");
         }
         Ok(())
     }

@@ -33,6 +33,7 @@
 //! A limit of the format: there is no checksum. A point lost from `+00127.20 G S`
 //! leaves `+0012720 G S`, a good 14-byte packet that reads 12720.
 
+use super::LOG_TARGET;
 use crate::core::util::g_ascii_strtod;
 use crate::core::{MqFlags, Unit};
 
@@ -128,7 +129,7 @@ pub fn parse(packet: &[u8]) -> Option<Reading> {
     let digits_end = len - 6;
     let s2 = packet[len - 3];
     let (value, digits) = if s2 == b'E' {
-        log::trace!("Over/under limit.");
+        log::trace!(target: LOG_TARGET, "Over/under limit.");
         (f32::INFINITY, 0)
     } else {
         let magnitude = number(&packet[1..digits_end])?;

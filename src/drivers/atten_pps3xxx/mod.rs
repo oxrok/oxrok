@@ -53,6 +53,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "atten-pps3203";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::PowerSupply];
 const SERIALCOMM: &str = "9600/8n2";
@@ -128,7 +131,7 @@ impl Driver for AttenPpsDriver {
         let (port, params) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
@@ -143,7 +146,7 @@ impl Driver for AttenPpsDriver {
 /// open on each way out but the one that found something.
 fn probe(mut port: Box<dyn Port>) -> Option<Reported> {
     if let Err(e) = port.write(&protocol::ask()) {
-        log::error!("Unable to write while probing for hardware: {e}");
+        log::error!(target: LOG_TARGET, "Unable to write while probing for hardware: {e}");
         return None;
     }
     std::thread::sleep(SCAN_WAIT);
@@ -151,12 +154,12 @@ fn probe(mut port: Box<dyn Port>) -> Option<Reported> {
     let got = match read_blocking(port.as_mut(), &mut answer, Duration::ZERO) {
         Ok(got) => got,
         Err(e) => {
-            log::error!("Unable to read while probing for hardware: {e}");
+            log::error!(target: LOG_TARGET, "Unable to read while probing for hardware: {e}");
             return None;
         }
     };
     if !protocol::is_scan_answer(&answer[..got]) {
-        log::debug!("{got} bytes, which do not look like an Atten PPS.");
+        log::debug!(target: LOG_TARGET, "{got} bytes, which do not look like an Atten PPS.");
         return None;
     }
     let mut reported = Reported::default();
@@ -164,7 +167,10 @@ fn probe(mut port: Box<dyn Port>) -> Option<Reported> {
         reported.update(&answer);
     } else {
         // Its header is good, so it is a device; C finds one here too.
-        log::warn!("The scan's answer holds readings no supply could give: {answer:02x?}.");
+        log::warn!(
+            target: LOG_TARGET,
+            "The scan's answer holds readings no supply could give: {answer:02x?}."
+        );
     }
     Some(reported)
 }
@@ -191,7 +197,7 @@ impl Shared {
         }
         if let Some(warning) = frame_warning(&self.reported, &self.settings) {
             self.warned = true;
-            log::warn!("{warning}");
+            log::warn!(target: LOG_TARGET, "{warning}");
         }
     }
 
@@ -528,7 +534,7 @@ impl Device for AttenPpsDevice {
         let mut s = self.shared();
         let sent = if s.dirty && s.port.is_some() { s.send_settings() } else { Ok(()) };
         for notice in std::mem::take(&mut s.unsent) {
-            log::warn!("{notice}");
+            log::warn!(target: LOG_TARGET, "{notice}");
         }
         s.port = None;
         sent
@@ -625,7 +631,7 @@ fn run_capture(shared: &Mutex<Shared>, sink: &PacketSink, stop: &AtomicBool) -> 
         return Ok(());
     }
     if let Err(e) = shared.lock().expect("state lock").send(&protocol::ask()) {
-        log::error!("Acquisition failed: {e}.");
+        log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
         return Err(e);
     }
     loop {
@@ -633,11 +639,14 @@ fn run_capture(shared: &Mutex<Shared>, sink: &PacketSink, stop: &AtomicBool) -> 
             Read::Frame(frame) => frame,
             Read::Stopped => return Ok(()),
             Read::Silent => {
-                log::error!("Acquisition failed: no answer from the device for {SILENCE:?}.");
+                log::error!(
+                    target: LOG_TARGET,
+                    "Acquisition failed: no answer from the device for {SILENCE:?}."
+                );
                 return Err(Error::device(format!("no answer from the device for {SILENCE:?}")));
             }
             Read::Failed(e) => {
-                log::error!("Acquisition failed: {e}.");
+                log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
                 return Err(e);
             }
         };
@@ -651,13 +660,13 @@ fn run_capture(shared: &Mutex<Shared>, sink: &PacketSink, stop: &AtomicBool) -> 
                 return Ok(());
             }
         } else {
-            log::warn!("An answer no supply could give dropped: {frame:02x?}.");
+            log::warn!(target: LOG_TARGET, "An answer no supply could give dropped: {frame:02x?}.");
         }
         if stop.load(Ordering::SeqCst) {
             return Ok(());
         }
         if let Err(e) = shared.lock().expect("state lock").send_settings() {
-            log::error!("Acquisition failed: {e}.");
+            log::error!(target: LOG_TARGET, "Acquisition failed: {e}.");
             return Err(e);
         }
     }

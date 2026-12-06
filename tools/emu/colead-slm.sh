@@ -39,7 +39,7 @@ slm_sweep() {
 emu_cases() {
     emu_conns
     # oxrok's log prefix, as C's.
-    F='s/^oxrok: [a-z]+: oxrok::drivers::colead_slm[a-z_:]*: /sr: colead-slm: /'
+    F='s/^oxrok: [a-z]+: colead-slm: /sr: colead-slm: /'
     # The driver's own lines at any level, without the time.
     D="$F"'
 s/^sr: \[[^]]*\] /sr: /; /^sr: colead-slm: /!d; s/^sr: //'

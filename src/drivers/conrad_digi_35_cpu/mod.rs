@@ -56,6 +56,9 @@ use crate::core::{
 use crate::serial::{Params, Port};
 use protocol::{CURRENT_STEP, Command, MAX_CURRENT, MAX_VOLTAGE, VOLTAGE_STEP};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "conrad-digi-35-cpu";
+
 const SCAN_OPTIONS: [Key; 2] = [Key::Conn, Key::Serialcomm];
 const CLASSES: [DeviceClass; 1] = [DeviceClass::PowerSupply];
 const SET_LIST: Access = Access { get: false, set: true, list: true };
@@ -123,11 +126,11 @@ where
         // The port closes here: only the open could be tried.
         Ok((_port, params)) => params,
         Err(e) => {
-            log::error!("{e}");
+            log::error!(target: LOG_TARGET, "{e}");
             return Ok(None);
         }
     };
-    log::trace!("Conrad DIGI 35 CPU assumed at {conn}.");
+    log::trace!(target: LOG_TARGET, "Conrad DIGI 35 CPU assumed at {conn}.");
     let name = conn.clone();
     let opener = Box::new(move || open(&name, params));
     Ok(Some(ConradDevice::new(conn, params, opener)))
@@ -200,7 +203,7 @@ fn in_range(key: &Key, value: &Value, max: f64, refusal: &str) -> Result<f64> {
     match single {
         Some(v) if (0.0..=max).contains(&v) => Ok(v),
         _ => {
-            log::error!("{refusal}");
+            log::error!(target: LOG_TARGET, "{refusal}");
             Err(Error::Arg(format!("{} out of range", key.id())))
         }
     }

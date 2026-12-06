@@ -24,8 +24,8 @@ emu_cases() {
     T=yokogawa-dlm:conn=tcp-raw/127.0.0.1/$EMU_TCP_PORT
     F="--frames 1"
     # oxrok's log, in sigrok's prefix.
-    L='s/^oxrok: err: oxrok::drivers::yokogawa_dlm: /sr: yokogawa-dlm: /
-s/^oxrok: warn: oxrok::drivers::yokogawa_dlm: /sr: yokogawa-dlm: /
+    L='s/^oxrok: err: yokogawa-dlm: /sr: yokogawa-dlm: /
+s/^oxrok: warn: yokogawa-dlm: /sr: yokogawa-dlm: /
 s/^Failed to open device: .*/Failed to open device./'
     # A refused start in the core's words, on C's side only: oxrok's stay.
     S="$L

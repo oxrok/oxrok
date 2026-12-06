@@ -69,7 +69,7 @@ emu_cases() {
     S=kecheng-kc-330b
     M="$S -c data_source=Memory"
     # oxrok's log lines as sigrok-cli's.
-    N='s/^oxrok: [a-z]+: oxrok::drivers::kecheng_kc_330b[a-z_:]*: /sr: kecheng-kc-330b: /'
+    N='s/^oxrok: [a-z]+: kecheng-kc-330b: /sr: kecheng-kc-330b: /'
     # A refused start, however each tool puts it: sigrok-cli's two lines, of
     # which the first names the session, oxrok's session's one with the
     # driver's error. The driver logged its cause itself, at debug in both.

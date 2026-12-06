@@ -37,7 +37,7 @@ emu_cases() {
 s/^A,A,A,A$/V,V,V,V/'
     # Both refuse at an open, each in its words. The driver's own line is compared, and
     # the words of oxrok's last line are tests.rs's.
-    O='s/^oxrok: err: oxrok::drivers::lecroy_xstream: /sr: lecroy-xstream: /
+    O='s/^oxrok: err: lecroy-xstream: /sr: lecroy-xstream: /
 s/^(Failed to open device).*$/\1./'
     UAF="protocol.c:439 frees TRIG_SELECT?'s answer (36165cf0), and :441 reads the source in it, where free has written list pointers and size links in its first 32 bytes: every open fails on a scope's own EDGE,SR,C1,HT,OFF; oxrok reads it, and the cases with a free that frees nothing compare the two"
     PREFIX="sr_scpi_get_block wants '#' first (scpi.c:1033), and receive_data retries a block that has ALL, ahead of it for ever; the manual's answer has the word, the 2017 driver read four bytes of it, and PR #33 took that out for a scope that sent none: oxrok takes either"

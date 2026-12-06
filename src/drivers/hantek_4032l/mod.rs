@@ -71,6 +71,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "hantek-4032l";
+
 /// The device's id.
 pub const ID: UsbId = UsbId { vendor: protocol::VID, product: protocol::PID };
 const INTERFACE: u8 = 0;
@@ -165,7 +168,7 @@ impl Driver for Hantek4032lDriver {
             Ok(c) => c,
             Err(msg) => {
                 // sr_usb_find() finds nothing, and the scan no device.
-                log::error!("{msg}");
+                log::error!(target: LOG_TARGET, "{msg}");
                 return Ok(Vec::new());
             }
         };
@@ -211,18 +214,18 @@ impl Link {
     fn fpga_version(&mut self, packet: &CmdPacket) -> Result<u32> {
         let name = crate::usb::libusb_error_name;
         self.transport.bulk_out(EP_OUT, &packet.bytes(CMD_STATUS), TIMEOUT).inspect_err(|e| {
-            log::error!("Unable to send FPGA version request: {}.", name(e));
+            log::error!(target: LOG_TARGET, "Unable to send FPGA version request: {}.", name(e));
         })?;
         for _ in 0..VERSION_READS {
             self.poll().inspect_err(|e| {
-                log::error!("Unable to receive FPGA version: {}.", name(e));
+                log::error!(target: LOG_TARGET, "Unable to receive FPGA version: {}.", name(e));
             })?;
             if let Some(version) = protocol::status_fpga_version(&self.buf) {
-                log::debug!("FPGA version: {version:#x}.");
+                log::debug!(target: LOG_TARGET, "FPGA version: {version:#x}.");
                 return Ok(version);
             }
         }
-        log::error!("Unable to get FPGA version.");
+        log::error!(target: LOG_TARGET, "Unable to get FPGA version.");
         Err(Error::device("unable to get the FPGA version"))
     }
 }
@@ -311,7 +314,11 @@ impl Hantek4032lDevice {
         });
         let Some(info) = found else { return Err(Error::device("device not found")) };
         let transport = crate::usb::open(&info).inspect_err(|e| {
-            log::error!("Failed to open device: {}.", crate::usb::libusb_error_name(e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to open device: {}.",
+                crate::usb::libusb_error_name(e)
+            );
         })?;
         self.info.conn = Some(info.conn());
         self.usb = info;
@@ -436,7 +443,7 @@ impl Device for Hantek4032lDevice {
             (None, Key::Samplerate) => {
                 let rate = value.as_u64().ok_or_else(bad)?;
                 let Some(code) = protocol::rate_code(rate) else {
-                    log::error!("Invalid sample rate.");
+                    log::error!(target: LOG_TARGET, "Invalid sample rate.");
                     return Err(Error::arg("invalid sample rate"));
                 };
                 s.rate = code;
@@ -453,7 +460,7 @@ impl Device for Hantek4032lDevice {
             (None, Key::LimitSamples) => {
                 let limit = value.as_u64().ok_or_else(bad)?;
                 self.packet.samples = protocol::round_samples(limit).map_err(|rounded| {
-                    log::error!("Invalid sample range 2k...64M: {rounded}.");
+                    log::error!(target: LOG_TARGET, "Invalid sample range 2k...64M: {rounded}.");
                     Error::arg("invalid sample range")
                 })?;
             }
@@ -495,15 +502,25 @@ impl Device for Hantek4032lDevice {
         let transport = if let Some(t) = self.pending.take() {
             t
         } else {
-            self.find_and_open().inspect_err(|_| log::error!("Unable to open device."))?
+            self.find_and_open().inspect_err(|_| {
+                log::error!(
+                    target: LOG_TARGET,
+                    "Unable to open device."
+                );
+            })?
         };
         let mut link = Link { transport, buf: [0; POLL_SIZE] };
         link.transport.claim_interface(INTERFACE).inspect_err(|e| match e {
             Error::Busy => log::error!(
+                target: LOG_TARGET,
                 "Unable to claim USB interface. Another program or driver has already claimed it."
             ),
-            Error::Disconnected => log::error!("Device has been disconnected."),
-            e => log::error!("Unable to claim interface: {}.", crate::usb::libusb_error_name(e)),
+            Error::Disconnected => log::error!(target: LOG_TARGET, "Device has been disconnected."),
+            e => log::error!(
+                target: LOG_TARGET,
+                "Unable to claim interface: {}.",
+                crate::usb::libusb_error_name(e)
+            ),
         })?;
         self.fpga_version = link.fpga_version(&self.packet)?;
         *self.link.lock().expect("link lock") = Some(link);
@@ -517,6 +534,7 @@ impl Device for Hantek4032lDevice {
         }
         if let Some(link) = self.link.lock().expect("link lock").take() {
             log::info!(
+                target: LOG_TARGET,
                 "Closing device on {} (logical) / {:?} (physical) interface {INTERFACE}.",
                 self.usb.conn(),
                 self.usb.ports
@@ -553,7 +571,7 @@ impl Device for Hantek4032lDevice {
             None => {}
         }
         let packet = self.capture_packet().map_err(|msg| {
-            log::error!("{msg}");
+            log::error!(target: LOG_TARGET, "{msg}");
             Error::arg(msg)
         })?;
         self.packet = packet;
@@ -562,7 +580,11 @@ impl Device for Hantek4032lDevice {
         };
         let reset = ControlRequest::vendor(protocol::REQ_RESET, 0, 0);
         if let Err(e) = link.transport.control_out(reset, &protocol::RESET_DATA, TIMEOUT) {
-            log::error!("Failed to send vendor request {}.", crate::usb::libusb_error_name(&e));
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to send vendor request {}.",
+                crate::usb::libusb_error_name(&e)
+            );
             *self.link.lock().expect("link lock") = Some(link);
             return Err(Error::device("failed to send the reset request"));
         }
@@ -675,7 +697,11 @@ impl Acquisition {
             Ok(_) => Ok(()),
             Err(Error::Disconnected) => Err(gone()),
             Err(e) => {
-                log::error!("The {name} command failed: {}.", crate::usb::libusb_error_name(&e));
+                log::error!(
+                    target: LOG_TARGET,
+                    "The {name} command failed: {}.",
+                    crate::usb::libusb_error_name(&e)
+                );
                 Err(Over::Failed(e))
             }
         }
@@ -693,13 +719,16 @@ impl Acquisition {
     ) -> std::result::Result<(), Over> {
         loop {
             checked(stop)?;
-            log::debug!("New command: status.");
+            log::debug!(target: LOG_TARGET, "New command: status.");
             match link.transport.bulk_out(EP_OUT, &self.packet.bytes(CMD_STATUS), TIMEOUT) {
                 Ok(_) => self.failed_commands = 0,
                 Err(Error::Disconnected) => return Err(gone()),
-                Err(Error::Timeout) => log::debug!("The status command timed out."),
+                Err(Error::Timeout) => log::debug!(
+                    target: LOG_TARGET,
+                    "The status command timed out."
+                ),
                 Err(e) => {
-                    log::debug!("The status command failed: {e}.");
+                    log::debug!(target: LOG_TARGET, "The status command failed: {e}.");
                     self.failed_commands += 1;
                     if self.failed_commands >= MAX_FAILURES {
                         return Err(gave_up());
@@ -716,7 +745,7 @@ impl Acquisition {
                 }
             }
             if !answered {
-                log::debug!("No status answer, asking again.");
+                log::debug!(target: LOG_TARGET, "No status answer, asking again.");
                 continue;
             }
             let complete = word_at(&link.buf, 2) == STATUS_COMPLETE;
@@ -733,9 +762,9 @@ impl Acquisition {
         match link.poll() {
             Ok(_) => self.failed_reads = 0,
             Err(Error::Disconnected) => return Err(gone()),
-            Err(Error::Timeout) => log::debug!("A status read timed out."),
+            Err(Error::Timeout) => log::debug!(target: LOG_TARGET, "A status read timed out."),
             Err(e) => {
-                log::debug!("A status read failed: {e}.");
+                log::debug!(target: LOG_TARGET, "A status read failed: {e}.");
                 self.failed_reads += 1;
                 if self.failed_reads >= MAX_FAILURES {
                     return Err(gave_up());
@@ -762,11 +791,11 @@ impl Acquisition {
                 }
                 Ok(_) => {
                     self.failed_reads = 0;
-                    log::debug!("Mismatch magic number of start poll.");
+                    log::debug!(target: LOG_TARGET, "Mismatch magic number of start poll.");
                 }
                 Err(Error::Disconnected) => return Err(gone()),
                 Err(e) => {
-                    log::debug!("A read of the stream's start failed: {e}.");
+                    log::debug!(target: LOG_TARGET, "A read of the stream's start failed: {e}.");
                     self.failed_reads += 1;
                     if self.failed_reads >= MAX_FAILURES {
                         return Err(gave_up());
@@ -786,8 +815,12 @@ impl Acquisition {
         let depth = protocol::data_transfers(self.remaining, self.fpga_version);
         let stream = link.transport.bulk_in_stream_timed(EP_IN, DATA_TRANSFER, depth, TIMEOUT);
         let mut stream: Box<dyn BulkStream> = stream.map_err(|e| {
-            log::error!("Failed to submit transfer: {}.", crate::usb::libusb_error_name(&e));
-            log::error!("Can not start data transfers: -1");
+            log::error!(
+                target: LOG_TARGET,
+                "Failed to submit transfer: {}.",
+                crate::usb::libusb_error_name(&e)
+            );
+            log::error!(target: LOG_TARGET, "Can not start data transfers: -1");
             Over::Failed(e)
         })?;
         while self.remaining > 0 {
@@ -795,12 +828,15 @@ impl Acquisition {
             let data = match stream.next(TIMEOUT) {
                 Ok(data) if !data.is_empty() => data,
                 Err(Error::Disconnected) => {
-                    log::error!("Data transfer failed: LIBUSB_ERROR_NO_DEVICE.");
+                    log::error!(
+                        target: LOG_TARGET,
+                        "Data transfer failed: LIBUSB_ERROR_NO_DEVICE."
+                    );
                     return Err(Over::Failed(Error::Disconnected));
                 }
                 other => {
                     if let Err(e) = other {
-                        log::debug!("A data transfer failed: {e}.");
+                        log::debug!(target: LOG_TARGET, "A data transfer failed: {e}.");
                     }
                     self.failed_reads += 1;
                     if self.failed_reads >= MAX_FAILURES {
@@ -844,13 +880,13 @@ fn checked(stop: &AtomicBool) -> std::result::Result<(), Over> {
 
 /// A device gone: in the C driver the next transfer does not go in.
 fn gone() -> Over {
-    log::error!("Failed to submit transfer: LIBUSB_ERROR_NO_DEVICE.");
+    log::error!(target: LOG_TARGET, "Failed to submit transfer: LIBUSB_ERROR_NO_DEVICE.");
     Over::Failed(Error::Disconnected)
 }
 
 /// [`MAX_FAILURES`] reached.
 fn gave_up() -> Over {
-    log::error!("Too many failed transfers, ending the capture.");
+    log::error!(target: LOG_TARGET, "Too many failed transfers, ending the capture.");
     Over::Failed(Error::device(format!("{MAX_FAILURES} transfers in a row failed")))
 }
 
@@ -859,9 +895,9 @@ fn gave_up() -> Over {
 /// not come is not looked at.
 fn check_end_word(data: &[u8], samples: usize) {
     if data.len() < (samples + 1) * 4 {
-        log::debug!("The last transfer ends without the end word.");
+        log::debug!(target: LOG_TARGET, "The last transfer ends without the end word.");
     } else if word_at(data, samples) != END_MAGIC {
-        log::error!("Mismatch magic number of end poll.");
+        log::error!(target: LOG_TARGET, "Mismatch magic number of end poll.");
     }
 }
 

@@ -12,7 +12,7 @@ emu_cases() {
     emu_conns
     # oxrok's log prefix, on its side only, and how its errors read beside the
     # names sr_strerror() has for them.
-    F='s/^oxrok: err: oxrok::drivers::maynuo_m97: /sr: maynuo-m97: /
+    F='s/^oxrok: err: maynuo-m97: /sr: maynuo-m97: /
 s/^oxrok: err: oxrok::modbus: CRC/sr: modbus_serial: CRC/
 s/^oxrok: err: oxrok::modbus: /sr: modbus: /
 s/device error: data is invalid/data is invalid/

@@ -12,7 +12,7 @@ emu_cases() {
     emu_conns
     # oxrok's log prefix, on its side only, and what it adds after the
     # error sigrok-cli names.
-    L='s/^oxrok: err: oxrok::drivers::korad_kaxxxxp: /sr: korad-kaxxxxp: /'
+    L='s/^oxrok: err: korad-kaxxxxp: /sr: korad-kaxxxxp: /'
     A='s/^(Failed to set device option .[a-z_]+.: invalid argument).*$/\1./'
     NAN_BUG="api.c:432-433's two comparisons let a NaN through, and protocol.c:210 sends 'VSET1:  nan' to a live output; oxrok refuses it"
     ORDER_BUG="sigrok-cli sets -c's options in hash table order (session.c:700-701), here OUT1 before VSET1, so the output goes on at the old voltage; oxrok sets them as given, but an output going on last and one going off first"

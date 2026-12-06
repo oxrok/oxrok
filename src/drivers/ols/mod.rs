@@ -46,6 +46,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// The target of this driver's log records.
+const LOG_TARGET: &str = "ols";
+
 const SERIALCOMM: &str = "115200/8n1";
 /// `RESPONSE_DELAY_US`.
 const RESPONSE_DELAY: Duration = Duration::from_millis(20);
@@ -82,9 +85,12 @@ static TRIGGER_MATCHES: [TriggerMatch; 2] = [TriggerMatch::Zero, TriggerMatch::O
 /// `send_shortcommand` and `send_longcommand`: the write and the drain.
 fn send(port: &mut dyn Port, command: &[u8]) -> Result<()> {
     match command {
-        [cmd] => log::debug!("Sending cmd 0x{cmd:02x}."),
+        [cmd] => log::debug!(target: LOG_TARGET, "Sending cmd 0x{cmd:02x}."),
         [cmd, a, b, c, d] => {
-            log::debug!("Sending cmd 0x{cmd:02x} data 0x{a:02x}{b:02x}{c:02x}{d:02x}.");
+            log::debug!(
+                target: LOG_TARGET,
+                "Sending cmd 0x{cmd:02x} data 0x{a:02x}{b:02x}{c:02x}{d:02x}."
+            );
         }
         _ => {}
     }
@@ -119,33 +125,37 @@ fn first_byte(port: &mut dyn Port) -> Option<u8> {
 
 /// `scan` after the open: `None` is no device.
 fn probe(port: &mut dyn Port, params: Params, conn: &str) -> Option<Found> {
-    log::info!("Probing {conn}.");
+    log::info!(target: LOG_TARGET, "Probing {conn}.");
     if send_reset(port).is_err() {
-        log::error!("Could not use port {conn}. Quitting.");
+        log::error!(target: LOG_TARGET, "Could not use port {conn}. Quitting.");
         return None;
     }
     let _ = send(port, &[CMD_ID]);
     let Some(first) = first_byte(port) else {
-        log::debug!("Didn't get any ID reply.");
+        log::debug!(target: LOG_TARGET, "Didn't get any ID reply.");
         return None;
     };
     let mut id = [first, 0, 0, 0];
     let got = match read_blocking(port, &mut id[1..], serial_timeout(&params, 4)) {
         Ok(n) => n + 1,
         Err(e) => {
-            log::error!("Getting ID reply failed ({e}).");
+            log::error!(target: LOG_TARGET, "Getting ID reply failed ({e}).");
             return None;
         }
     };
     if &id != b"1SLO" && &id != b"1ALS" {
         let shown: Vec<String> = id[..got].iter().map(|b| format!("{b:02x}")).collect();
-        log::error!("Invalid ID reply (got {}).", shown.join(" "));
+        log::error!(target: LOG_TARGET, "Invalid ID reply (got {}).", shown.join(" "));
         return None;
     }
-    log::debug!("Successful detection, got '{}'.", String::from_utf8_lossy(&id));
+    log::debug!(
+        target: LOG_TARGET,
+        "Successful detection, got '{}'.",
+        String::from_utf8_lossy(&id)
+    );
     let _ = send(port, &[CMD_METADATA]);
     let Some(first) = first_byte(port) else {
-        log::info!("Device does not support metadata.");
+        log::info!(target: LOG_TARGET, "Device does not support metadata.");
         return Some(Found { vendor: "Sump".to_owned(), metadata: None });
     };
     let mut first = Some(first);
@@ -210,7 +220,7 @@ impl Driver for OlsDriver {
         let (mut port, params) = match opened {
             Ok(opened) => opened,
             Err(e) => {
-                log::error!("{e}");
+                log::error!(target: LOG_TARGET, "{e}");
                 return Ok(Vec::new());
             }
         };
@@ -322,18 +332,22 @@ impl OlsDevice {
         };
         self.use_rate(r);
         if r.samplerate != rate {
-            log::info!("Can't match samplerate {rate}, using {}.", r.samplerate);
+            log::info!(
+                target: LOG_TARGET,
+                "Can't match samplerate {rate}, using {}.",
+                r.samplerate
+            );
         }
         Ok(())
     }
 
     fn use_rate(&mut self, r: protocol::Rate) {
         if r.demux {
-            log::info!("Enabling demux mode.");
+            log::info!(target: LOG_TARGET, "Enabling demux mode.");
             self.flags |= FLAG_DEMUX;
             self.flags &= !FLAG_FILTER;
         } else {
-            log::info!("Disabling demux mode.");
+            log::info!(target: LOG_TARGET, "Disabling demux mode.");
             self.flags &= !FLAG_DEMUX;
             self.flags |= FLAG_FILTER;
         }
@@ -363,8 +377,8 @@ impl OlsDevice {
         let channel_mask = self.channel_mask();
         let stages =
             protocol::convert_trigger(self.trigger.as_ref(), channel_mask).map_err(|m| {
-                log::error!("{m}");
-                log::error!("Failed to configure channels.");
+                log::error!(target: LOG_TARGET, "{m}");
+                log::error!(target: LOG_TARGET, "Failed to configure channels.");
                 Error::Arg(m)
             })?;
         let settings = protocol::Settings {
@@ -376,10 +390,15 @@ impl OlsDevice {
             divider: self.divider,
         };
         let plan = protocol::plan(&settings, &stages).map_err(|m| {
-            log::error!("{m}");
+            log::error!(target: LOG_TARGET, "{m}");
             Error::Arg(m)
         })?;
-        log::debug!("Setting samplerate to {}Hz (divider {})", self.samplerate, self.divider);
+        log::debug!(
+            target: LOG_TARGET,
+            "Setting samplerate to {}Hz (divider {})",
+            self.samplerate,
+            self.divider
+        );
         self.flags = plan.flags;
         for command in &plan.commands {
             send(port, command)?;
@@ -480,6 +499,7 @@ impl Device for OlsDevice {
             Key::ExternalClock => {
                 let on = value.as_bool().ok_or_else(bad)?;
                 log::info!(
+                    target: LOG_TARGET,
                     "{}",
                     if on { "Enabling external clock." } else { "Disabled external clock." }
                 );
@@ -489,6 +509,7 @@ impl Device for OlsDevice {
                 // Whatever is not "falling" is rising, as `config_set` has it.
                 let falling = value.as_str().ok_or_else(bad)? == EDGE_FALLING;
                 log::info!(
+                    target: LOG_TARGET,
                     "Triggering on {} edge of external clock.",
                     if falling { EDGE_FALLING } else { EDGE_RISING }
                 );
@@ -497,15 +518,15 @@ impl Device for OlsDevice {
             Key::PatternMode => {
                 let flag = match value.as_str().ok_or_else(bad)? {
                     PATTERN_NONE => {
-                        log::info!("Disabling test modes.");
+                        log::info!(target: LOG_TARGET, "Disabling test modes.");
                         0
                     }
                     PATTERN_INTERNAL => {
-                        log::info!("Enabling internal test mode.");
+                        log::info!(target: LOG_TARGET, "Enabling internal test mode.");
                         FLAG_INTERNAL_TEST_MODE
                     }
                     PATTERN_EXTERNAL => {
-                        log::info!("Enabling external test mode.");
+                        log::info!(target: LOG_TARGET, "Enabling external test mode.");
                         FLAG_EXTERNAL_TEST_MODE
                     }
                     _ => return Err(bad()),
@@ -516,6 +537,7 @@ impl Device for OlsDevice {
             Key::Swap => {
                 let on = value.as_bool().ok_or_else(bad)?;
                 log::info!(
+                    target: LOG_TARGET,
                     "{}",
                     if on { "Enabling channel swapping." } else { "Disabling channel swapping." }
                 );
@@ -523,7 +545,11 @@ impl Device for OlsDevice {
             }
             Key::Rle => {
                 let on = value.as_bool().ok_or_else(bad)?;
-                log::info!("{}", if on { "Enabling RLE." } else { "Disabling RLE." });
+                log::info!(
+                    target: LOG_TARGET,
+                    "{}",
+                    if on { "Enabling RLE." } else { "Disabling RLE." }
+                );
                 self.flag(FLAG_RLE, on);
             }
             other => return Err(Error::UnknownKey(other.id().to_owned())),
@@ -703,7 +729,7 @@ impl Capture {
                 }
                 // A hangup: C's source fires with no G_IO_IN and ends so.
                 Err(e) => {
-                    log::debug!("The port went: {e}.");
+                    log::debug!(target: LOG_TARGET, "The port went: {e}.");
                     return Some(Err(e));
                 }
             }

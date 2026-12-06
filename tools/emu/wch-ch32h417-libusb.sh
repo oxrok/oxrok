@@ -22,7 +22,7 @@ emu_cases() {
     W=wch-ch32h417-libusb
     # oxrok's log prefix as sigrok-cli's: only the prefix goes, the text
     # stays compared.
-    N='s/^oxrok: [a-z]+: oxrok::drivers::wch_ch32h417_libusb[a-z0-9_:]*: /sr: wch-ch32h417-libusb: /'
+    N='s/^oxrok: [a-z]+: wch-ch32h417-libusb: /sr: wch-ch32h417-libusb: /'
     # The driver's own messages on stderr, without sigrok-cli's prefix.
     E="$N; /wch-ch32h417-libusb: /!d; s/.*wch-ch32h417-libusb: //"
     # The last stderr line, sigrok-cli's own.

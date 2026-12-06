@@ -50,6 +50,7 @@
 //! - the reads stop once the board has sent what was asked for, not only
 //!   at the sample limit (all 32 channels at 200 MHz never reach it).
 
+use super::LOG_TARGET;
 use crate::core::{Trigger, TriggerMatch};
 
 /// `USB_VENDOR_ID`.
@@ -163,7 +164,7 @@ pub fn read_metadata(mut next: impl FnMut() -> Option<u8>) -> Metadata {
     let mut m = Metadata::default();
     while let Some(key) = next() {
         if key == 0 {
-            log::debug!("Got metadata key 0x00, metadata ends.");
+            log::debug!(target: LOG_TARGET, "Got metadata key 0x00, metadata ends.");
             break;
         }
         let token = key & 0x1f;
@@ -176,7 +177,7 @@ pub fn read_metadata(mut next: impl FnMut() -> Option<u8>) -> Metadata {
                     }
                     s.push(char::from(b));
                 }
-                log::debug!("Got metadata key 0x{key:02x} value '{s}'.");
+                log::debug!(target: LOG_TARGET, "Got metadata key 0x{key:02x} value '{s}'.");
                 let mut version = |what: &str| {
                     if !m.version.is_empty() {
                         m.version.push_str(", ");
@@ -188,7 +189,7 @@ pub fn read_metadata(mut next: impl FnMut() -> Option<u8>) -> Metadata {
                     0x01 => m.name.push_str(&s),
                     0x02 => version("FPGA version "),
                     0x03 => version("Ancillary version "),
-                    _ => log::info!("Unknown token 0x{token:02x}: '{s}'"),
+                    _ => log::info!(target: LOG_TARGET, "Unknown token 0x{token:02x}: '{s}'"),
                 }
             }
             1 => {
@@ -200,30 +201,30 @@ pub fn read_metadata(mut next: impl FnMut() -> Option<u8>) -> Metadata {
                     got += 1;
                 }
                 if got < 4 {
-                    log::debug!("Metadata key 0x{key:02x} cut off.");
+                    log::debug!(target: LOG_TARGET, "Metadata key 0x{key:02x} cut off.");
                     break;
                 }
                 let v = u32::from_be_bytes(b);
-                log::debug!("Got metadata key 0x{key:02x} value 0x{v:08x}.");
+                log::debug!(target: LOG_TARGET, "Got metadata key 0x{key:02x} value 0x{v:08x}.");
                 match token {
                     0x00 => m.channels = (v as usize).min(NUM_CHANNELS),
                     0x01 => m.max_samplebytes = v,
                     0x02 => {}
                     0x03 => m.max_samplerate = v,
                     0x04 => m.protocol_version = v,
-                    _ => log::info!("Unknown token 0x{token:02x}: 0x{v:08x}."),
+                    _ => log::info!(target: LOG_TARGET, "Unknown token 0x{token:02x}: 0x{v:08x}."),
                 }
             }
             2 => {
                 let Some(v) = next() else {
-                    log::debug!("Metadata key 0x{key:02x} cut off.");
+                    log::debug!(target: LOG_TARGET, "Metadata key 0x{key:02x} cut off.");
                     break;
                 };
-                log::debug!("Got metadata key 0x{key:02x} value 0x{v:02x}.");
+                log::debug!(target: LOG_TARGET, "Got metadata key 0x{key:02x} value 0x{v:02x}.");
                 match token {
                     0x00 => m.channels = usize::from(v).min(NUM_CHANNELS),
                     0x01 => m.protocol_version = u32::from(v),
-                    _ => log::info!("Unknown token 0x{token:02x}: 0x{v:02x}."),
+                    _ => log::info!(target: LOG_TARGET, "Unknown token 0x{token:02x}: 0x{v:02x}."),
                 }
             }
             _ => {}
@@ -412,10 +413,10 @@ pub fn plan(s: &Settings, stages: &Stages) -> Result<Plan, String> {
         return Err("A sample limit is needed.".into());
     }
     let max_samples = u64::from(s.max_samplebytes / group_bytes(groups));
-    log::debug!("max_samples = {max_samples}");
-    log::debug!("limit_samples = {}", s.limit_samples);
+    log::debug!(target: LOG_TARGET, "max_samples = {max_samples}");
+    log::debug!(target: LOG_TARGET, "limit_samples = {}", s.limit_samples);
     let samplecount = max_samples.min(s.limit_samples);
-    log::debug!("Samplecount = {samplecount}");
+    log::debug!(target: LOG_TARGET, "Samplecount = {samplecount}");
     let per_count = if demux { 8 } else { 4 };
     let readcount = u32::try_from(samplecount.div_ceil(per_count)).unwrap_or(u32::MAX).max(1);
 
@@ -447,15 +448,15 @@ pub fn plan(s: &Settings, stages: &Stages) -> Result<Plan, String> {
             Some(if start < stages.count { words } else { words + stages.count as u64 - 1 });
         for i in 0..NUM_TRIGGER_STAGES {
             if i <= stages.count {
-                log::debug!("Setting p-ols stage {i} trigger.");
+                log::debug!(target: LOG_TARGET, "Setting p-ols stage {i} trigger.");
                 commands.extend(stage_commands(stages, i, start));
             } else {
-                log::debug!("Disabling p-ols stage {i} trigger.");
+                log::debug!(target: LOG_TARGET, "Disabling p-ols stage {i} trigger.");
                 commands.extend(disabled_stage_commands(i));
             }
         }
     } else {
-        log::debug!("Forcing trigger at stage 0.");
+        log::debug!(target: LOG_TARGET, "Forcing trigger at stage 0.");
         commands.extend(stage_commands(stages, 0, 0));
         delaycount = readcount;
         trigger_word = None;
@@ -465,7 +466,7 @@ pub fn plan(s: &Settings, stages: &Stages) -> Result<Plan, String> {
     commands.push(long_command(CMD_CAPTURE_DELAYCOUNT, delaycount - 1));
     let mut flag_reg = s.flag_reg & !0x3c;
     flag_reg |= !(u16::from(groups) << 2) & 0x3c;
-    log::debug!("flag_reg = {flag_reg:x}");
+    log::debug!(target: LOG_TARGET, "flag_reg = {flag_reg:x}");
     let mut flags = flag_reg;
     if demux {
         flags &= !0x30;
@@ -615,7 +616,7 @@ impl Decoder {
                 let mut n = [0u8; 8];
                 n[..unit_len].copy_from_slice(&v);
                 self.rle_count = u64::from_le_bytes(n);
-                log::trace!("RLE count: {}.", self.rle_count * per_unit);
+                log::trace!(target: LOG_TARGET, "RLE count: {}.", self.rle_count * per_unit);
                 if at_trigger {
                     // The count word stands for the run's last sample.
                     self.trigger = Some(before);
