@@ -84,8 +84,8 @@
 # A case that fails after the kernel dropped the device for vusb's
 # CMD_UNLINK race (a new "cannot find a urb of seqnum" line in its log)
 # runs once more in a new session, said in a RETRY line (emu_case; at
-# most EMU_RACE_RETRIES, default 3, per session), and the last line
-# counts them.
+# most EMU_RACE_RETRIES, default 3, per session), and a line after the
+# totals counts them.
 # Each session ends with a line `time MODEL: N s, F failed`; EMU_TIMES=FILE
 # appends `MODEL N F` to FILE as well (CI: the weights of
 # tools/ci/changes.py's shards, and which models' logs to keep).
@@ -2095,11 +2095,17 @@ BLESS
                 /dev/usbtmc*) err_new=$EMU_USBTMC; err_pre="" ;;
                 /dev/bus/usb/*) err_new=$EMU_USBFS; err_pre="" ;;
                 parport*) err_new=$EMU_PARPORT_NAME; err_pre="" ;;
-                [0-9]*.[0-9]*) err_new=$EMU_USB; err_pre="conn=" ;;
+                # An address, in conn=BUS.ADDR or conn=usbtmc/BUS.ADDR.
+                [0-9]*.[0-9]*) err_new=$EMU_USB; err_pre="(conn=(usbtmc/)?)" ;;
                 *) continue ;;
             esac
             [ -n "$err_new" ] && [ "$err_old" != "$err_new" ] || continue
-            printf 's#%s%s([^0-9]|$)#%s%s\\1#g\n' "$err_pre" "$(echo "$err_old" | sed 's/[.]/\\./g')" "$err_pre" "$err_new"
+            err_re=$(echo "$err_old" | sed 's/[.]/\\./g')
+            if [ -n "$err_pre" ]; then
+                printf 's#%s%s([^0-9]|$)#\\1%s\\3#g\n' "$err_pre" "$err_re" "$err_new"
+            else
+                printf 's#%s([^0-9]|$)#%s\\1#g\n' "$err_re" "$err_new"
+            fi
         done >"$TMP/case.sed"
     }
 
@@ -2542,15 +2548,15 @@ if [ $no_oracle = 1 ]; then
     [ $skipped_models = 0 ] || by_name=", $skipped_models models skipped by name"
     # The bless lines of several models again, together, after the cases' output.
     [ "$(printf '%s' "$bless_lines" | grep -c '^bless ')" -lt 2 ] || printf '%s' "$bless_lines"
-    retried=""
-    [ $emu_race_total = 0 ] || retried=", $emu_race_total run twice after the kernel dropped the device (RETRY)"
-    echo "$pass passed, $fail failed: $((pass + fail)) ran, $skipped skipped (oracle-only, run with --oracle)$by_name$retried"
-    if [ $emu_race_total != 0 ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-        echo "emulator: $emu_race_total cases ran twice after the kernel dropped the device (vusb's CMD_UNLINK race; RETRY lines in the log)" >>"$GITHUB_STEP_SUMMARY"
-    fi
+    echo "$pass passed, $fail failed: $((pass + fail)) ran, $skipped skipped (oracle-only, run with --oracle)$by_name"
 elif [ $skipped != 0 ] || [ $skipped_models != 0 ]; then
     echo "$pass passed, $fail failed, $skipped skipped"
 else
     echo "$pass passed, $fail failed"
+fi
+if [ $emu_race_total != 0 ]; then
+    echo "$emu_race_total cases ran twice after the kernel dropped the device (RETRY lines)"
+    [ -z "${GITHUB_STEP_SUMMARY:-}" ] \
+        || echo "emulator: $emu_race_total cases ran twice after the kernel dropped the device (vusb's CMD_UNLINK race; RETRY lines in the log)" >>"$GITHUB_STEP_SUMMARY"
 fi
 [ $fail = 0 ]
