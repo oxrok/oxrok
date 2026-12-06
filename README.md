@@ -1,26 +1,26 @@
 <p align="center"><img src="https://raw.githubusercontent.com/oxrok/oxrok/main/docs/logo/lockup.svg" alt="oxrok" width="250"></p>
 
-An experimental sigrok compatible stack for logic analyzers, scopes and
-meters, in Rust: a library, drivers and a command line tool. It builds
+A sigrok compatible stack for logic analyzers, scopes and meters,
+in Rust: library, drivers, ui and a command line tool. It builds
 with `cargo` alone, links no C sigrok library, and takes sigrok-cli's
 flags, file formats, driver ids and decoder ids. libsigrokdecode's Python
 decoders run unchanged, on a built-in RustPython interpreter (feature
 `rustpython`) or on the system's CPython (feature `python`).
 
-oxrok is not part of the sigrok project.
+oxrok *is not* part of the sigrok project.
 
 ## How it was written
 
-oxrok is a translation of the sigrok C and Python code into Rust, done by
-a large language model (Claude), with a human directing the work: choosing
+oxrok was translated from the sigrok C and Python code into Rust, using
+Fable 5.2, with a human (@mangelajo) directing the work: choosing
 what to port, reviewing the structure and the protocol handling, wiring up
-the bench hardware and running the comparisons. Read the code with that in
-mind, and read the table below for what has met which kind of evidence.
+the bench hardware and running the comparisons.
 
 ## Status
 
 Experimental: 0.2.0 is the stable release and 0.3.0 is in alphas. Most
-of it has never touched the device it drives.
+of it has not touched the devices, but it has worked with digital twin
+vusb devices.
 
 On 2026-12-06 `src/drivers` has 91 driver modules, with 197 driver
 ids (`oxrok -L` on Linux, 196 elsewhere: `baylibre-acme` is Linux only;
@@ -34,9 +34,8 @@ Also there: the `bits`, `hex`, `ascii`, `analog`, `csv`, `vcd`, `binary`,
 [docs/CLI.md](https://github.com/oxrok/oxrok/blob/main/docs/CLI.md)); USB, serial, TCP, HID and SCPI transports, most
 with record and replay; all 111 decoders of libsigrokdecode 0.5.3, native.
 
-`oxrok mcp` serves the Model Context Protocol over stdio, so an LLM agent
-(Claude Code, Claude Desktop, Cursor) can ask what oxrok supports and run
-the command line through it: `claude mcp add oxrok -- oxrok mcp`.
+`oxrok mcp` serves the Model Context Protocol over stdio, so an AI agent
+can ask what oxrok supports and run the command line through it: `claude mcp add oxrok -- oxrok mcp`.
 [docs/MCP.md](https://github.com/oxrok/oxrok/blob/main/docs/MCP.md) has the tools and the flags that limit them.
 
 ### What has been checked how
