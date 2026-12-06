@@ -12,9 +12,10 @@ release may change the library API.
   through at the next start bit, as libsigrokdecode does. They were kept,
   so the next word had more bits than `data_bits`: a value over 0xff, and
   over 32 bits a panic on the shift.
-- `-P uart,midi` ends with an error on a word over 0xff taken as the
+- `-P uart,midi` reports an error for a word over 0xff taken as the
   status byte (a UART of 9 data bits), where libsigrokdecode raises
-  RecursionError; the decoder thread recursed without end, a hang.
+  RecursionError; the decoder thread recursed without end, a hang. As
+  for any error of a stacked decoder, it is logged and decoding goes on.
 - `-P arm_etmv3` takes a branch address of ten and more bytes as
   libsigrokdecode does, keeping the low bits; the shifts overflowed, a
   panic with overflow checks.
