@@ -118,9 +118,42 @@ jobs:
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: nextest,cargo-llvm-cov@0.9.1
+      # The instrumented build of the whole workspace, oxrok-ui's tree
+      # included since it joined, ran the runner out of disk ("No space
+      # left on device", then ld's Bus error) from 2026-12-05. Free the
+      # SDKs the job does not use, and build without debuginfo or
+      # incremental state: coverage comes from the instrumentation.
+      - name: Free disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+      # oxrok-ui's tests draw through wgpu: Mesa's software Vulkan
+      # (lavapipe) and the window system libraries, as ui.yml installs
+      # them. Without them every snapshot test fails with "No adapter
+      # found".
+      - name: UI test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev \
+            libxcb-xfixes0-dev mesa-vulkan-drivers
       # A test that fails here fails the job, and the report below is
       # still written from the tests that ran.
-      - run: cargo llvm-cov --no-report nextest --workspace --all-features --no-fail-fast
+      # Two runs into one report: oxrok-ui is left out of --all-features,
+      # whose `mock` swaps its backend for the mock one and so changes what
+      # its snapshot tests draw; it runs with its default features, as
+      # ui.yml tests it.
+      - run: cargo llvm-cov --no-report nextest --workspace --exclude oxrok-ui --all-features --no-fail-fast
+        env:
+          CARGO_INCREMENTAL: 0
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_PROFILE_TEST_DEBUG: 0
+      - if: ${{ !cancelled() }}
+        run: cargo llvm-cov --no-report nextest -p oxrok-ui --no-fail-fast
+        env:
+          CARGO_INCREMENTAL: 0
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_PROFILE_TEST_DEBUG: 0
       - name: Report
         if: ${{ !cancelled() }}
         run: |
