@@ -48,9 +48,9 @@ pub struct Tcp {
     pending: Vec<u8>,
 }
 
-/// What a raw answer is.
+/// What a raw answer is; a serial answer too ([`super::serial`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Shape {
+pub(super) enum Shape {
     /// Not known yet: it starts as a block may.
     Unsure,
     /// Text, which a line feed ends.
@@ -60,7 +60,7 @@ enum Shape {
 }
 
 /// What the first bytes of a raw answer make it.
-fn shape(head: &[u8]) -> Shape {
+pub(super) fn shape(head: &[u8]) -> Shape {
     let Some(&first) = head.first() else { return Shape::Unsure };
     if first != b'#' {
         return Shape::Text;
