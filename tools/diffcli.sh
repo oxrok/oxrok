@@ -77,10 +77,15 @@
 # through vhci-hcd, and the file's emu_case lines run against it, the
 # commands to the server going through VUSB_CTL (default
 # target/debug/vusb-ctl when there is one, else vusb-ctl on PATH:
-# cargo install vusb-cli --version 0.2.1 --locked). Sessions hold an
+# cargo install vusb-cli --version 0.2.2 --locked). Sessions hold an
 # exclusive lock on EMU_LOCK (default /tmp/oxrok-emu.lock), so
 # concurrent runs on one machine take turns; EMULOG=DIR keeps the
 # transaction logs as DIR/MODEL.log (default: a temporary directory).
+# A case that fails after the kernel dropped the device for vusb's
+# CMD_UNLINK race (a new "cannot find a urb of seqnum" line in its log)
+# runs once more in a new session, said in a RETRY line (emu_case; at
+# most EMU_RACE_RETRIES, default 3, per session), and a line after the
+# totals counts them.
 # Each session ends with a line `time MODEL: N s, F failed`; EMU_TIMES=FILE
 # appends `MODEL N F` to FILE as well (CI: the weights of
 # tools/ci/changes.py's shards, and which models' logs to keep).
@@ -320,6 +325,7 @@ fi
 pass=0
 fail=0
 skipped=0
+emu_race_total=0
 bless_lines=""
 skipped_models=0
 
@@ -603,7 +609,7 @@ if [ $emu = 1 ]; then
         [ ! -x "$TOOLS/../target/debug/vusb-ctl" ] || VUSB_CTL=$TOOLS/../target/debug/vusb-ctl
     fi
     command -v "$VUSB_CTL" >/dev/null \
-        || echo "note: no $VUSB_CTL: cargo install vusb-cli --version 0.2.1 --locked" >&2
+        || echo "note: no $VUSB_CTL: cargo install vusb-cli --version 0.2.2 --locked" >&2
     # The client and the server speak one protocol: the same vusb for both.
     vusb_want=$(sed -n '/^name = "vusb"$/{n;s/^version = "\(.*\)"$/\1/p;}' "$TOOLS/../Cargo.lock" 2>/dev/null)
     vusb_have=$("$VUSB_CTL" --version 2>/dev/null | sed 's/.* //')
@@ -817,7 +823,12 @@ if [ $emu = 1 ]; then
         timeout 15 "$VUSB_CTL" -s "$EMU_CONTROL" "$@" >/dev/null 2>"$TMP/ctl.err" 8<&-
         ec_st=$?
         case $ec_st in
-            0) emu_track; return 0 ;;
+            0)
+                case "$ec_what" in
+                    options) EMU_OPTS_NOW="" ;;
+                    "options "*) EMU_OPTS_NOW=$ec_what ;;
+                esac
+                emu_track; return 0 ;;
             124)
                 EMU_DEAD=1
                 echo "emulator: no answer after 15 s to '$ec_what'" >&2; sed 's/^/  /' "$TMP/emu.err" >&2 ;;
@@ -870,13 +881,18 @@ if [ $emu = 1 ]; then
         [ "$EMU_TMC" != 1 ] || emu_tmc_quiet
         : >"$TMP/emu.out"; : >"$TMP/emu.err"
         EMU_DEAD=0
+        # What emu_restart puts back, and the race line a case's failure
+        # is held to (emu_case).
+        EMU_OPTS_NOW=""
+        EMU_CLOSING_NOW=""
+        EMU_RACE_SEEN=$(emu_race_line)
         # Before any return: emu_stop's detach runs emu_track, which reads it,
         # and an unset one under set -u ends the whole run (exit 2).
         EMU_SEEN=0
         EMU_TCP_PORT=""
         emu_how="--attach --open-devices"
         [ "$EMU_TCP" != only ] || emu_how=""
-        [ -z "$EMU_TCP" ] || emu_how="$emu_how --tcp 127.0.0.1:0"
+        [ -z "$EMU_TCP" ] || emu_how="$emu_how --tcp 127.0.0.1:${EMU_TCP_KEEP:-0}"
         [ "$EMU_SYSFS" != 1 ] || emu_how="--sysfs $EMU_SYSFS_DIR"
         if [ "$EMU_BLE" = 1 ]; then
             # bluetoothd would claim the controller and connect a GATT client of
@@ -1035,6 +1051,47 @@ if [ $emu = 1 ]; then
         [ "$EMU_SYSFS" != 1 ] || sudo -n rm -rf "$EMU_SYSFS_DIR"
         return $emu_status
     }
+    # The kernel's last line about vusb's CMD_UNLINK race (emu_case), empty
+    # when there is none or its log cannot be read.
+    emu_race_line() {
+        sudo -n dmesg 2>/dev/null | grep 'vhci_hcd: cannot find a urb of seqnum' | tail -n 1
+    }
+    # The session again, for emu_case after the kernel dropped the device:
+    # the server ended as at the session's end (a lost device makes it exit
+    # 1), the violations no case reported checked, its log kept as
+    # MODEL.lost-N.log, a new server started on the same TCP port, and the
+    # model's options and the tty's closing_wait the scenario set put back. Its scenario state
+    # is otherwise its variables', and each case resets the model.
+    emu_restart() {
+        emu_stop
+        er_st=$?
+        case $er_st in
+            0 | 1 | 2) ;;
+            *) emu_fail "$EMU_MODEL session: the emulator exited with $er_st (before it started again)" ;;
+        esac
+        emu_outside_violations
+        emu_case_v=0
+        sudo -n mv "$EMULOG/$EMU_MODEL.log" "$EMULOG/$EMU_MODEL.lost-$emu_race_retries.log"
+        er_opts=$EMU_OPTS_NOW
+        er_closing=$EMU_CLOSING_NOW
+        # The scenario keeps conn= of its TCP port in variables: the same port.
+        EMU_TCP_KEEP=$EMU_TCP_PORT
+        emu_start
+        er_st=$?
+        EMU_TCP_KEEP=""
+        [ $er_st = 0 ] || return 1
+        # Options apply from the next reset, which attaches the device as
+        # the scenario had it.
+        if [ -n "$er_opts" ] && { ! emu_cmd "$er_opts" >/dev/null || ! emu_cmd reset >/dev/null; }; then
+            echo "$EMU_MODEL: the new session refused '$er_opts' or its reset" >&2
+            return 1
+        fi
+        emu_conns
+        if [ -n "$er_closing" ] && [ "$er_closing" != 3000 ]; then
+            emu_tty_closing_wait "$er_closing"
+        fi
+        return 0
+    }
     # The transaction lines of a section of the log, comments dropped.
     # The name goes through the environment: awk -v would turn its
     # backslashes into escapes.
@@ -1149,6 +1206,7 @@ if [ $emu = 1 ]; then
     emu_tty_closing_wait() {
         [ "$EMU_DRY" = 0 ] || return 0
         emu_cmd "section tty closing_wait $1" >/dev/null || return 1
+        EMU_CLOSING_NOW=$1
         sudo -n python3 -I -c '
 import fcntl, os, struct, sys
 fd = os.open(sys.argv[1], os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
@@ -1574,7 +1632,7 @@ $1
 EOF
     }
 
-    emu_case() {
+    emu_case_once() {
         name=$1; shift
         strip=1; which=stdout; names=0; filter_expr=""; expect=0; no_output=0; bug=""; digest=0
         event=""; case_timeout=$EMU_CASE_TIMEOUT; record=0; hangs=0; differs=""; libsig=0; oracle_hangs=0; libsig_full=0; tx_filter=""; no_oracle_only=0; bound=""; oracle_env=""; ofails=""; rec_fix=""
@@ -1956,6 +2014,101 @@ EOF
         fi
     }
 
+    # emu_case runs the case through emu_case_once, and once more when it
+    # failed after the kernel dropped the device: vhci_hcd can send a URB's
+    # CMD_UNLINK ahead of its CMD_SUBMIT, vusb before 0.2.2 answered the unlink as
+    # if the URB were done and then the submit as well, and vhci_hcd, given
+    # back a URB it no longer has, closes the connection ("cannot find a urb
+    # of seqnum" in its log; docs/ROADMAP.md, "Harness and CI"). The device
+    # is then gone for the rest of the session, and every case after that
+    # one would fail ("could not put the tty back" in a CDC model). Only
+    # with a new such line since the session started: a device that leaves
+    # in an unplug case can be oxrok's or the model's doing. The session
+    # starts again (emu_restart) and the case runs again in full, from its
+    # first tool; the second run's result is the case's, so a case that
+    # fails for itself fails as before. The first run's lines are shown,
+    # prefixed, then a RETRY line that says why, and on GitHub a warning.
+    # At most EMU_RACE_RETRIES (default 3) cases of a session run twice.
+    emu_case() {
+        if [ "$EMU_DRY" = 1 ]; then emu_case_once "$@"; return; fi
+        # After a restart, the lost attach's nodes and address in the
+        # arguments (a scenario reads them once, in variables) are the
+        # device's now.
+        if [ -s "$TMP/lost" ]; then
+            emu_retarget_rules
+            if [ -s "$TMP/case.sed" ]; then
+                ecr_args=""
+                for ecr_a in "$@"; do
+                    ecr_a=$(printf '%s\n' "$ecr_a" | sed -E -f "$TMP/case.sed")
+                    ecr_args="$ecr_args '$(printf '%s' "$ecr_a" | sed "s/'/'\\\\''/g")'"
+                done
+                eval "set -- $ecr_args"
+            fi
+        fi
+        ecr_fail=$fail; ecr_pass=$pass; ecr_skipped=$skipped; ecr_slugs=$emu_slugs
+        ecr_bless="$bless_new $bless_changed $bless_same $bless_failed $bless_fix_new $bless_fix_changed"
+        ecr_attach="$EMU_TTY $EMU_HIDRAW $EMU_USBTMC $EMU_USBFS $EMU_USB $EMU_PARPORT_NAME"
+        emu_case_once "$@" >"$TMP/case.out"
+        ecr_race=""
+        if [ "$fail" != "$ecr_fail" ] && [ "$emu_retrying" = 0 ] && [ "$emu_race_retries" -lt "${EMU_RACE_RETRIES:-3}" ]; then
+            ecr_race=$(emu_race_line)
+            [ "$ecr_race" != "$EMU_RACE_SEEN" ] || ecr_race=""
+        fi
+        if [ -z "$ecr_race" ]; then
+            cat "$TMP/case.out"
+            return
+        fi
+        sed 's/^/  first run: /' "$TMP/case.out"
+        ecr_name=$1
+        echo "RETRY $ecr_name: the kernel dropped the device ($ecr_race), vusb's CMD_UNLINK race; the session starts again and the case runs once more"
+        [ -z "${GITHUB_ACTIONS:-}" ] || echo "::warning title=emulator case run twice::$EMU_MODEL: $ecr_name: the kernel dropped the device ($ecr_race), vusb's CMD_UNLINK race; the case ran again in a new session"
+        emu_race_retries=$((emu_race_retries + 1))
+        emu_race_total=$((emu_race_total + 1))
+        fail=$ecr_fail; pass=$ecr_pass; skipped=$ecr_skipped
+        read -r bless_new bless_changed bless_same bless_failed bless_fix_new bless_fix_changed <<BLESS
+$ecr_bless
+BLESS
+        # The attach the case started with, and the one it lost (a replug
+        # in the case moves it).
+        for ecr_v in "$ecr_attach" "$EMU_TTY $EMU_HIDRAW $EMU_USBTMC $EMU_USBFS $EMU_USB $EMU_PARPORT_NAME"; do
+            # shellcheck disable=SC2086
+            printf '%s\n' $ecr_v >>"$TMP/lost"
+        done
+        if ! emu_restart; then
+            emu_fail "$ecr_name: the session did not start again after the kernel dropped the device"
+            return
+        fi
+        emu_slugs=$ecr_slugs
+        emu_retrying=1
+        emu_case "$@"
+        emu_retrying=0
+    }
+    # The rules of $TMP/case.sed that make each node or address of a lost
+    # attach ($TMP/lost) the one of that kind the device has now, where
+    # they differ: one the device has again is left alone.
+    emu_retarget_rules() {
+        : >"$TMP/case.sed"
+        sort -u "$TMP/lost" | while IFS= read -r err_old; do
+            case "$err_old" in
+                /dev/tty*) err_new=$EMU_TTY; err_pre="" ;;
+                /dev/hidraw*) err_new=$EMU_HIDRAW; err_pre="" ;;
+                /dev/usbtmc*) err_new=$EMU_USBTMC; err_pre="" ;;
+                /dev/bus/usb/*) err_new=$EMU_USBFS; err_pre="" ;;
+                parport*) err_new=$EMU_PARPORT_NAME; err_pre="" ;;
+                # An address, in conn=BUS.ADDR or conn=usbtmc/BUS.ADDR.
+                [0-9]*.[0-9]*) err_new=$EMU_USB; err_pre="(conn=(usbtmc/)?)" ;;
+                *) continue ;;
+            esac
+            [ -n "$err_new" ] && [ "$err_old" != "$err_new" ] || continue
+            err_re=$(echo "$err_old" | sed 's/[.]/\\./g')
+            if [ -n "$err_pre" ]; then
+                printf 's#%s%s([^0-9]|$)#\\1%s\\3#g\n' "$err_pre" "$err_re" "$err_new"
+            else
+                printf 's#%s([^0-9]|$)#%s\\1#g\n' "$err_re" "$err_new"
+            fi
+        done >"$TMP/case.sed"
+    }
+
     # emu_case --record: oxrok's recording of the case (each session it
     # opened, in order), the attach's node names made generic, the bus
     # and address dropped from a USB device line and the timed out reads
@@ -2200,6 +2353,16 @@ EOF
     }
 
     # One model: lock, clean up, attach, cases, detach, unlock.
+    # Violations no case reported: during the attach or the detach, or
+    # logged after a case had read its section.
+    emu_outside_violations() {
+        total=$(grep -c '^!' "$EMULOG/$EMU_MODEL.log")
+        n=$((total - emu_case_v))
+        if [ "$n" != 0 ]; then
+            emu_fail "$EMU_MODEL session: $n violations outside what the cases checked"
+            awk '/^# section / { s = substr($0, 11) } /^!/ { print "  [" s "] " $0 }' "$EMULOG/$EMU_MODEL.log" | head -5
+        fi
+    }
     emu_session() {
         [ -e "$EMU_LOCK" ] || (umask 0; : >>"$EMU_LOCK")
         if ! exec 8<"$EMU_LOCK"; then emu_fail "$EMU_MODEL: cannot open $EMU_LOCK"; return; fi
@@ -2223,20 +2386,16 @@ EOF
         fi
         emu_slugs=""
         emu_case_v=0
+        emu_race_retries=0
+        emu_retrying=0
+        : >"$TMP/lost"
         bless_new=0; bless_changed=0; bless_same=0; bless_failed=0; bless_fix_new=0; bless_fix_changed=0; bless_removed=0
         if emu_start; then
             emu_cases
             emu_stop
             st=$?
             [ $st = 0 ] || [ $st = 2 ] || emu_fail "$EMU_MODEL session: the emulator exited with $st"
-            # Violations no case reported: during the attach or the
-            # detach, or logged after a case had read its section.
-            total=$(grep -c '^!' "$EMULOG/$EMU_MODEL.log")
-            n=$((total - emu_case_v))
-            if [ "$n" != 0 ]; then
-                emu_fail "$EMU_MODEL session: $n violations outside what the cases checked"
-                awk '/^# section / { s = substr($0, 11) } /^!/ { print "  [" s "] " $0 }' "$EMULOG/$EMU_MODEL.log" | head -5
-            fi
+            emu_outside_violations
         else
             emu_fail "$EMU_MODEL: the emulator did not start"
             emu_stop >/dev/null 2>&1
@@ -2394,5 +2553,10 @@ elif [ $skipped != 0 ] || [ $skipped_models != 0 ]; then
     echo "$pass passed, $fail failed, $skipped skipped"
 else
     echo "$pass passed, $fail failed"
+fi
+if [ $emu_race_total != 0 ]; then
+    echo "$emu_race_total cases ran twice after the kernel dropped the device (RETRY lines)"
+    [ -z "${GITHUB_STEP_SUMMARY:-}" ] \
+        || echo "emulator: $emu_race_total cases ran twice after the kernel dropped the device (vusb's CMD_UNLINK race; RETRY lines in the log)" >>"$GITHUB_STEP_SUMMARY"
 fi
 [ $fail = 0 ]
