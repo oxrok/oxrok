@@ -754,6 +754,14 @@ The models are plain Rust with no I/O for this reason; see
   `Cargo.lock` (every Dependabot one) builds the changed dependencies
   on each push: watch whether that costs more than the cache quota it
   saves.
+- The Actions caches fill the repository's 10 GB: 18 entries, 9.9 GB on
+  2026-12-06 — the two `rustpython` decoder slices 753 MB each, `check`
+  1.5 GB, and every job keeping an entry per toolchain-and-lockfile hash
+  (`c1db2f53` and `1104409f` side by side). GitHub evicts
+  least-recently-used first; the website job's 264 MB Rust cache did not
+  outlive the hour between two of its runs that day, which is why it now
+  caches the binary it needs instead (`website.yml`). The quota is what
+  to watch, and the per-toolchain duplicates are the first place to look.
 - The bench runs by hand: no workflow has a schedule for it,
   `oxrok-hil` prints PASS, FAIL or UNVERIFIED to stdout and knows only
   the LogicPort, and nothing builds `hil/esp32-siggen` (PlatformIO
