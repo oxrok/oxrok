@@ -27,33 +27,33 @@ Prebuilt binaries for macOS, Linux and Windows: see [Packages](#packages).
 
 The capture view, zoomed to a 2 ms window:
 
-![Capture](docs/screenshots/capture.png)
+![Capture](https://raw.githubusercontent.com/oxrok/oxrok/main/ui/docs/screenshots/capture.png)
 
 The same in the light theme (View → Theme):
 
-![Capture, light theme](docs/screenshots/capture-light.png)
+![Capture, light theme](https://raw.githubusercontent.com/oxrok/oxrok/main/ui/docs/screenshots/capture-light.png)
 
 The row context menu, with inline-renamed rows:
 
-![Row menu](docs/screenshots/row-menu.png)
+![Row menu](https://raw.githubusercontent.com/oxrok/oxrok/main/ui/docs/screenshots/row-menu.png)
 
 The zoom tool: range zoom modes and *Zoom relative to*:
 
-![Zoom tool](docs/screenshots/zoom-tool.png)
+![Zoom tool](https://raw.githubusercontent.com/oxrok/oxrok/main/ui/docs/screenshots/zoom-tool.png)
 
 Protocol analyzers: bubbles above their channels and the searchable data
 table:
 
-![Analyzers](docs/screenshots/analyzers.png)
+![Analyzers](https://raw.githubusercontent.com/oxrok/oxrok/main/ui/docs/screenshots/analyzers.png)
 
 A marker pair, a range measurement with its metrics popup, and the Timing
 Markers panel:
 
-![Markers and measurements](docs/screenshots/markers.png)
+![Markers and measurements](https://raw.githubusercontent.com/oxrok/oxrok/main/ui/docs/screenshots/markers.png)
 
 The start screen:
 
-![Start screen](docs/screenshots/start-screen.png)
+![Start screen](https://raw.githubusercontent.com/oxrok/oxrok/main/ui/docs/screenshots/start-screen.png)
 
 Regenerate the screenshots with
 `cargo test --test screenshots -- --ignored`.
@@ -139,7 +139,7 @@ To update UI snapshots, run `UPDATE_SNAPSHOTS=1 cargo test --features mock`.
 
 ## License
 
-GPL-3.0-or-later (see [`LICENSE`](LICENSE)), matching oxrok, which ports
+GPL-3.0-or-later (see [`LICENSE`](https://github.com/oxrok/oxrok/blob/main/ui/LICENSE)), matching oxrok, which ports
 the GPL sigrok code.
 
 Bundled fonts keep their own license, the SIL Open Font License 1.1:
