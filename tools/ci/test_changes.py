@@ -239,6 +239,16 @@ class ChangesTest(unittest.TestCase):
     def test_other_tests_select_nothing(self):
         self.assertSelects(self.sel("tests/emu_replay.rs", "tests/fixtures/alpha/emu-x.txt"), [])
 
+    def test_software_case_goldens_select_nothing(self):
+        # The cli job runs on every pull request; the slow jobs need none of these.
+        s = self.sel("tests/cli/demo-show.out", "tests/fixtures/cli/incremental-8ch-100.sr",
+                     "tools/cli-fixtures.sh")
+        self.assertSelects(s, [])
+        self.assertFalse(s.all_models)
+
+    def test_software_case_subdirectory_selects_everything(self):
+        self.assertTrue(self.sel("tests/cli/x/y.out").all_models)
+
     def test_lib_rs_driver_declarations(self):
         s = self.sel("src/lib.rs", lib_diff=LIB_ADD)
         self.assertSelects(s, ["alpha", "beta"])

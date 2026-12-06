@@ -14,6 +14,10 @@ release may change the library API.
 
 ### Fixed
 
+- `-P DECODER --show` prints "None." under each empty list (input and
+  output IDs, tags, annotation classes and rows, binary classes,
+  options), as sigrok-cli does; only the channel lists did. `-P
+  eeprom24xx --show`, which has no outputs, differed from sigrok-cli.
 - `-P uart` clears the data bits of a frame that a break ended part way
   through at the next start bit, as libsigrokdecode does. They were kept,
   so the next word had more bits than `data_bits`: a value over 0xff, and

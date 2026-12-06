@@ -213,6 +213,18 @@ impl Decoding {
     }
 }
 
+/// One list of `-P decoder --show`: a "- " line per item, or "None." for
+/// none, as sigrok-cli's show.c prints each.
+fn show_list<T>(title: &str, items: &[T], line: impl Fn(&T) -> String) {
+    println!("{title}:");
+    if items.is_empty() {
+        println!("None.");
+    }
+    for item in items {
+        println!("- {}", line(item));
+    }
+}
+
 /// `-P decoder --show`.
 pub fn decoder_detail(args: &Args) -> Result<()> {
     let spec = args.decoders.first().map(String::as_str).unwrap_or_default();
@@ -228,62 +240,29 @@ pub fn decoder_detail(args: &Args) -> Result<()> {
         "ID: {}\nName: {}\nLong name: {}\nDescription: {}\nLicense: {}",
         d.id, d.name, d.longname, d.desc, d.license
     );
-    println!("Possible decoder input IDs:");
-    for i in d.inputs {
-        println!("- {i}");
-    }
-    println!("Possible decoder output IDs:");
-    for o in d.outputs {
-        println!("- {o}");
-    }
-    println!("Decoder tags:");
-    for t in d.tags {
-        println!("- {t}");
-    }
-    println!("Annotation classes:");
-    for a in d.annotations {
-        println!("- {}: {}", a.id, a.desc);
-    }
-    println!("Annotation rows:");
-    for r in d.annotation_rows {
+    show_list("Possible decoder input IDs", d.inputs, |i| (*i).to_owned());
+    show_list("Possible decoder output IDs", d.outputs, |o| (*o).to_owned());
+    show_list("Decoder tags", d.tags, |t| (*t).to_owned());
+    show_list("Annotation classes", d.annotations, |a| format!("{}: {}", a.id, a.desc));
+    show_list("Annotation rows", d.annotation_rows, |r| {
         let classes: Vec<&str> =
             r.classes.iter().filter_map(|&c| d.annotations.get(c).map(|a| a.id)).collect();
-        println!("- {} ({}): {}", r.id, r.desc, classes.join(", "));
-    }
-    println!("Binary classes:");
-    for b in d.binary {
-        println!("- {}: {}", b.id, b.desc);
-    }
-    println!("Required channels:");
-    if d.channels.is_empty() {
-        println!("None.");
-    }
-    for c in d.channels {
-        println!("- {} ({}): {}", c.id, c.name, c.desc);
-    }
-    println!("Optional channels:");
-    if d.optional_channels.is_empty() {
-        println!("None.");
-    }
-    for c in d.optional_channels {
-        println!("- {} ({}): {}", c.id, c.name, c.desc);
-    }
-    println!("Options:");
-    for o in d.options {
+        format!("{} ({}): {}", r.id, r.desc, classes.join(", "))
+    });
+    show_list("Binary classes", d.binary, |b| format!("{}: {}", b.id, b.desc));
+    show_list("Required channels", d.channels, |c| format!("{} ({}): {}", c.id, c.name, c.desc));
+    show_list("Optional channels", d.optional_channels, |c| {
+        format!("{} ({}): {}", c.id, c.name, c.desc)
+    });
+    show_list("Options", d.options, |o| {
         if o.values.is_empty() {
-            println!("- {}: {} (default {})", o.id, o.desc, o.default.show());
+            format!("{}: {} (default {})", o.id, o.desc, o.default.show())
         } else {
             let values: Vec<String> =
                 o.values.iter().map(oxrok::decode::OptionValue::show).collect();
-            println!(
-                "- {}: {} ({}, default {})",
-                o.id,
-                o.desc,
-                values.join(", "),
-                o.default.show()
-            );
+            format!("{}: {} ({}, default {})", o.id, o.desc, values.join(", "), o.default.show())
         }
-    }
+    });
     println!("Documentation:\n{}", d.doc);
     Ok(())
 }

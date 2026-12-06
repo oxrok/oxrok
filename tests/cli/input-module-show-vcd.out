@@ -1,0 +1,9 @@
+ID
+Name
+Description
+Options
+  numchannels
+  samplerate_overwrite
+  downsample
+  skip
+  compress

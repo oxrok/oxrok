@@ -3,3 +3,4 @@
 * text=auto eol=lf
 tests/fixtures/** -text
 *.sr binary
+tests/cli/** -text

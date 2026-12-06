@@ -1,0 +1,12 @@
+uart-1: Start bit
+uart-1: H
+uart-1: Start bit
+uart-1: i
+uart-1: Start bit
+uart-1: !
+uart-1: Start bit
+uart-1: [0A]
+uart-1: Start bit
+uart-1: [00]
+uart-1: Start bit
+uart-1: [FF]

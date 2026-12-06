@@ -1,0 +1,25 @@
+$date X $end
+$version X $end
+$comment
+  Acquisition with 4/4 channels at 200 kHz
+$end
+$timescale 1 us $end
+$scope module X $end
+$var wire 1 ! D0 $end
+$var wire 1 " D1 $end
+$var wire 1 # D2 $end
+$var wire 1 $ D3 $end
+$upscope $end
+$enddefinitions $end
+
+#0  0! 0" 0# 0$
+#5  1!
+#10  0! 1"
+#15  0" 1#
+#20  0# 1$
+#25  0$
+#30  1!
+#35  0! 1"
+#40  0" 1#
+#45  0# 1$
+#50
