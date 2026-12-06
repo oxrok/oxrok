@@ -54,9 +54,6 @@ the `0.3.0` milestone. Everything else on this page can follow it.
   pre-release tag before it carries a stable one.
 - Item 2 of [Next](#next) (#136), at least for the demo driver and the
   outputs: the part of the command line every user meets.
-- `Serial::read_data` drops a CR from a binary block
-  (#135; [Driver behaviour](#driver-behaviour)): `rigol-ds` on a serial
-  port loses a sample byte today.
 - A decision on the breaking changes under [Structure](#structure) (#138:
   the `Device` trait's channel defaults, the typed failure kind): in before
   0.3.0 is stable, or kept for 0.4.
@@ -1124,18 +1121,6 @@ oxrok/management.
   behind OpenOCD, including OpenOCD's one connection per core.
 - A VICP transport (LeCroy's network interface, TCP port 1861, 8-byte headers,
   per the X-Stream Remote Control Manual WM-RCM-E Rev C), for `lecroy-xstream`.
-
-- `Scpi::get_block` (`src/scpi/mod.rs`) returns `Ok` with a cut block when
-  a read ends in LF on a serial transport, or on a short `tcp-raw` read:
-  its `read_complete()` check ends the block early. A fake port serving
-  `#210abc\n` then `defghi` gives `Ok("abc\n")`. No driver calls it yet;
-  fix it before the first one does.
-- `Serial::read_data` (`src/scpi/serial.rs`) drops a CR from a read that
-  ends in LF CR, so `rigol-ds` on a serial port loses a sample byte when
-  a pair 0x0A 0x0D ends a read, and the block comes up one short. C's
-  `scpi_serial_read_data` has the same lines (a0ade2f9). Read binary
-  blocks without the strip, and add a `rigol-ds-serial` case that places
-  those bytes.
 
 - The rusb stream thread exits on any non-timeout error, keeps one read
   in flight, and is not joined on drop, so one transient error loses
