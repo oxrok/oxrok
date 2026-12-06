@@ -61,7 +61,7 @@ emu_cases() {
     C='s/conn(=|: )[0-9]+\.[0-9]+/conn\1BUS.ADDR/g'
     # oxrok's log prefix ("oxrok: LEVEL: MODULE: ") as libsigrok's, so
     # that the filters below read one form.
-    N='s/^oxrok: [a-z]+: oxrok::drivers::kingst_la2016[a-z0-9_:]*: /sr: kingst-la2016: /; s/^oxrok: [a-z]+: oxrok::ezusb: /sr: ezusb: /'
+    N='s/^oxrok: [a-z]+: kingst-la2016: /sr: kingst-la2016: /; s/^oxrok: [a-z]+: oxrok::ezusb: /sr: ezusb: /'
     # The last line of stderr: the tool's own words for the failure, with
     # sr_strerror()'s wording for oxrok's errors.
     L='$!d; s/(invalid argument).*$/\1./; s/: (not supported|unknown option)[^.]*(\.?)$/: not applicable\2/'

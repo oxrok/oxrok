@@ -27,7 +27,7 @@ mic_text() {
 emu_cases() {
     emu_conns
     # oxrok's log prefix, on its side only.
-    F='s/^oxrok: [a-z]+: oxrok::drivers::mic_985xx: /sr: mic-985xx: /'
+    F='s/^oxrok: [a-z]+: mic-985xx: /sr: mic-985xx: /'
     TENTHS="packet_parse divides the field by 10 in integers (protocol.c:83, :87) and throws away the third digit, under the 1 decimal digit its sr_analog_init reports (protocol.c:115); oxrok keeps it. That a logger's third digit is real is an inference: no recording"
     HUP_BUG="receive_data takes a hung up port for a timeout (protocol.c:202-211: revents is not exactly G_IO_IN), so a sample limit is never met; oxrok ends the capture"
     CHANNELS="handle_packet sends both channels whatever is enabled (protocol.c:122-142), and the default output prints them; oxrok sends a channel only if it is on"

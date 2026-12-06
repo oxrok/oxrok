@@ -35,7 +35,7 @@ emu_cases() {
     W=sipeed-slogic-analyzer
     # oxrok's log prefix as sigrok-cli's: only the prefix goes, the text
     # stays compared.
-    N='s/^oxrok: [a-z]+: oxrok::drivers::sipeed_slogic_analyzer[a-z0-9_:]*: /sr: sipeed-slogic-analyzer: /'
+    N='s/^oxrok: [a-z]+: sipeed-slogic-analyzer: /sr: sipeed-slogic-analyzer: /'
     # The driver's own messages on stderr, without sigrok-cli's prefix.
     E="$N; /sipeed-slogic-analyzer: /!d; s/.*sipeed-slogic-analyzer: //"
     # The last stderr line, sigrok-cli's own.

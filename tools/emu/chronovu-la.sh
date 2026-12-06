@@ -44,8 +44,8 @@ emu_cases() {
     # sr_strerror() texts for its errors, whose cause the driver's own
     # line gives. Written for a pattern space of one or two lines, so
     # that it runs before UNIQ compares them.
-    E='s/(^|\n)oxrok: [a-z]+: oxrok::drivers::chronovu_la(::protocol)?: (Invalid input|Could neither)/\1sr: usb: \3/g
-s/(^|\n)oxrok: [a-z]+: oxrok::drivers::chronovu_la(::protocol)?: /\1sr: chronovu-la: /g
+    E='s/(^|\n)oxrok: [a-z]+: chronovu-la: (Invalid input|Could neither)/\1sr: usb: \2/g
+s/(^|\n)oxrok: [a-z]+: chronovu-la: /\1sr: chronovu-la: /g
 s/(^|\n)(Failed to open device): [^\n]*/\1\2./g
 s/(^|\n)(Failed to set device option .samplerate.): device error: [^\n]*/\1\2: generic\/unspecified error./g
 s/(^|\n)(Failed to get .limit_samples.): unknown option: limit_samples/\1\2: not applicable/g'

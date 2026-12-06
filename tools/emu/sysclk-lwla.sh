@@ -70,7 +70,7 @@ emu_cases() {
     # own layers log (usb.c, resource.c) with their prefix; the tool's
     # last line without oxrok's added reason. The filters below read this
     # one form.
-    N='s/^oxrok: [a-z]+: oxrok::drivers::sysclk_lwla(::protocol)?: /sr: sysclk-lwla: /; s/^sr: sysclk-lwla: (Could neither|Invalid input)/sr: usb: \1/; s/^sr: sysclk-lwla: (Failed to open resource)/sr: resource: \1/; s/^Failed to open device: .*$/Failed to open device./'
+    N='s/^oxrok: [a-z]+: sysclk-lwla: /sr: sysclk-lwla: /; s/^sr: sysclk-lwla: (Could neither|Invalid input)/sr: usb: \1/; s/^sr: sysclk-lwla: (Failed to open resource)/sr: resource: \1/; s/^Failed to open device: .*$/Failed to open device./'
     # The driver's own messages, without the timestamps of -l 5. Dropped:
     # device.c's "Opening/Closing device instance", which is libsigrok's
     # core tagged with the driver's name, not the driver.

@@ -11,7 +11,7 @@ EMU_GCOV_SHARED="src/serial.c src/serial_libsp.c"
 emu_cases() {
     emu_conns
     # oxrok's log prefix, on its side only, at the level C logs this line.
-    F='s/^oxrok: warn: oxrok::drivers::icstation_usbrelay: Unknown /sr: icstation-usbrelay: Unknown /'
+    F='s/^oxrok: warn: icstation-usbrelay: Unknown /sr: icstation-usbrelay: Unknown /'
     # sigrok-cli sends each -c in turn; oxrok has the shared CLI's plan.
     OFF_OVERRIDES="sigrok-cli switches R1 on, then all off; oxrok only all off, so R1 doesn't pulse"
     CONN_BUG="config_get's first switch breaks out for SR_CONF_CONN (api.c:138-140) into the second, whose default is SR_ERR_NA (api.c:153-154), so the conn that devopts advertises (api.c:36) is never answered; oxrok answers it"

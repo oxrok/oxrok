@@ -21,7 +21,7 @@ atorch_usb() {
 emu_cases() {
     emu_conns
     # oxrok's log prefix, on its side only.
-    L='s/^oxrok: (err|warn): oxrok::drivers::atorch(::protocol)?: /sr: atorch: /'
+    L='s/^oxrok: (err|warn): atorch: /sr: atorch: /'
     # What oxrok adds after the error sigrok-cli names.
     N='s/^(Failed to set device option .[a-z_]+.: invalid argument).*$/\1./'
     LAG_BUG="receive_msg reads before it looks (protocol.c:151-157), so what a read holds beyond its first message waits for the next byte, and here none comes; oxrok takes all of a read"
@@ -185,7 +185,7 @@ $L" -- -d $A --scan
     emu_case "time silent" --oracle-bug "$QUIET_BUG" --oracle-hangs --stderr --filter "$L" --timeout 8 -- -d $A --time 100
     # The debug line, for its form.
     emu_options $P scan=1 burst=0
-    emu_case "the debug line" --stderr --filter 's/^oxrok: dbg: oxrok::drivers::atorch::protocol: /sr: atorch: /
+    emu_case "the debug line" --stderr --filter 's/^oxrok: dbg: atorch: /sr: atorch: /
 s/^sr: \[[0-9:.]+\] /sr: /
 /Atorch msg/!d' -- -l 4 -d $A --scan
     # An unplug: in a scan's wait, and in a capture.

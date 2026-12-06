@@ -110,7 +110,7 @@ emu_cases() {
     # oxrok's log prefix, on its side only.
     F='s/^oxrok: [a-z]+: oxrok::lcr::es51919: /sr: es51919: /
 s/^oxrok: [a-z]+: oxrok::lcr::vc4080: /sr: vc4080: /
-s/^oxrok: [a-z]+: oxrok::drivers::serial_lcr: /sr: serial-lcr: /'
+s/^oxrok: [a-z]+: serial-lcr: /sr: serial-lcr: /'
     HUP_BUG="lcr_receive_data takes a hung up port for a timeout (protocol.c:193-196: revents is not exactly G_IO_IN), and neither a meter that is not asked nor vc4080_packet_request, which ignores its write, can fail there, so it never ends at a frame limit; oxrok ends the capture"
     SILENT_BUG="lcr_receive_data has no bound (protocol.c:193-200), so a meter that stops sending keeps a frame limit open for ever; oxrok ends such a capture after 10 s of no bytes"
     SIGINT_BUG="sigrok-cli has no SIGINT handler, it dies where oxrok ends the capture"

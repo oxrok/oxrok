@@ -10,7 +10,7 @@ EMU_GCOV_SHARED="src/serial.c src/serial_libsp.c"
 emu_cases() {
     emu_conns
     # oxrok's log prefix, as C's.
-    F='s/^oxrok: [a-z]+: oxrok::drivers::zketech_ebd_usb(::protocol)?: /sr: zketech-ebd-usb: /'
+    F='s/^oxrok: [a-z]+: zketech-ebd-usb: /sr: zketech-ebd-usb: /'
     # What oxrok adds after the error sigrok-cli names.
     FN="$F
 s/^(Failed to set device option .[a-z_]+.: invalid argument).*$/\\1./"

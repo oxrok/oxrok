@@ -21,7 +21,7 @@ ut32x_hid_rec() {
 
 emu_cases() {
     emu_conns
-    F='s/^oxrok: [a-z]+: oxrok::drivers::uni_t_ut32x(::protocol)?: /sr: uni-t-ut32x: /'
+    F='s/^oxrok: [a-z]+: uni-t-ut32x: /sr: uni-t-ut32x: /'
     SEARCH_BUG="libsigrok 0bc24877 converts a searched path twice (serial_hid.c ser_hid_chip_search)"
     SIGINT_BUG="sigrok-cli has no SIGINT handler, it dies where oxrok ends the capture and sends the stop"
     UNTIL_PACKET="protocol.c:154-156 checks the limits only behind a packet, so a device that says nothing never ends a capture; oxrok ends it"

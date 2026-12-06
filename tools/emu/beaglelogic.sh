@@ -16,7 +16,7 @@ emu_cases() {
     # A long capture in one line and, through --digest, the hash of all of it.
     Z='$!d'
     # oxrok's log lines in C's form, one-sided.
-    L='s/^oxrok: (err|warn): oxrok::drivers::beaglelogic(::protocol)?: /sr: beaglelogic: /
+    L='s/^oxrok: (err|warn): beaglelogic: /sr: beaglelogic: /
 s/^oxrok: warn: oxrok::cli::pipeline: //'
     # An OS's words for a failed connection are its own.
     CAUSE='s/^(.*(Failed to connect to|Address lookup failed:) ?[^:]*:[^:]*): .*$/\1: CAUSE/'

@@ -14,7 +14,7 @@ emu_cases() {
     # oxrok's log prefix, on its side only. A takes off exactly what oxrok's error
     # adds to the core's wording, so another text fails, and "refusal says so" pins
     # the words themselves.
-    L="s/^oxrok: err: oxrok::drivers::conrad_digi_35_cpu(::protocol)?: /sr: conrad-digi-35-cpu: /"
+    L="s/^oxrok: err: conrad-digi-35-cpu: /sr: conrad-digi-35-cpu: /"
     A="s/^(Failed to set device option '([a-z_]+)': invalid argument): \\2 out of range\\.$/\\1./"
     R="$L
 $A"

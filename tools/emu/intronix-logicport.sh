@@ -129,7 +129,7 @@ s/^(bulk_in 81 [0-9]+ -> 3160c[123])[0-9a-f]{4}/\1SEQ/'
 /^ctl_in 40 0c /d'
     # The tools' log lines as sigrok-cli's, and what only one of them says
     # around a refused start.
-    L='s/^oxrok: [a-z]+: oxrok::drivers::logicport(::[a-z]+)?: /sr: intronix-logicport: /
+    L='s/^oxrok: [a-z]+: intronix-logicport: /sr: intronix-logicport: /
 /^sr: session: /d'
 
     emu_case "scan" --keep-header --tx-filter "$T" -- -d $D --scan

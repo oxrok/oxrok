@@ -11,7 +11,7 @@ EMU_GCOV_SHARED="src/serial.c src/serial_libsp.c"
 emu_cases() {
     emu_conns
     # oxrok's log prefix, on its side only.
-    L='s/^oxrok: (err|warn|info): oxrok::drivers::arachnid_labs_re_load_pro: /sr: arachnid-labs-re-load-pro: /'
+    L='s/^oxrok: (err|warn|info): arachnid-labs-re-load-pro: /sr: arachnid-labs-re-load-pro: /'
     # What it adds after the error sigrok-cli names.
     A="$L
 s/^(Failed to set device option .[a-z_]+.: invalid argument).*\$/\\1./"
@@ -19,7 +19,7 @@ s/^(Failed to set device option .[a-z_]+.: invalid argument).*\$/\\1./"
     # in it. Of oxrok's, the OS's words in its read error, for the line to stay.
     G="$L
 /^sr: serial-libsp: /d
-s/^oxrok: warn: oxrok::drivers::arachnid_labs_re_load_pro::protocol: (A read failed): .*\$/sr: arachnid-labs-re-load-pro: \\1./"
+s/^sr: arachnid-labs-re-load-pro: (A read failed): .*\$/sr: arachnid-labs-re-load-pro: \\1./"
     # hwdriver.c's check_key refuses it ahead of the driver, and logs that.
     Z="$A
 /^sr: hwdriver: Cannot set/d"

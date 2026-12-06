@@ -93,7 +93,7 @@ emu_cases() {
     # driver's own line says it), and sr_strerror()'s words for the reason
     # of a refused option, whose oxrok text names the rate or the range. No
     # line goes. sigrok-cli's and the runner's lines do not match.
-    D='oxrok: err: oxrok::drivers::lecroy_logicstudio[a-z_:]*:'
+    D='oxrok: err: lecroy-logicstudio:'
     X="s/^$D /sr: lecroy-logicstudio: /; s/^(Failed to open device): .*\$/\\1./; s/^(Failed to set device option 'samplerate'): invalid argument: .*\$/\\1: generic\\/unspecified error./; s/^(Failed to set device option 'captureratio': invalid argument): .*\$/\\1./"
     E="$X; /LIBUSB_ERROR_ACCESS/d; /LIBUSB_ERROR_NO_DEVICE/d; /^(Failed|This device|sr: |No devices)/!d"
 

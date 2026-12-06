@@ -78,7 +78,7 @@ emu_cases() {
     emu_conns
     S=$(gm13 1 1 1 0 654321)
     # oxrok's log prefix, on its side only.
-    L='s/^oxrok: (err|warn|info): oxrok::drivers::gmc_mh_1x_2x(::protocol)?: /sr: gmc-mh-1x-2x: /'
+    L='s/^oxrok: (err|warn|info): gmc-mh-1x-2x: /sr: gmc-mh-1x-2x: /'
     LOCK_BUG="api.c:209 and :304 return with the scan's port open, so dev_open's second open is refused by the exclusive open of libserialport 0.1.2 and later (serialport.c:589, :599): every path but --scan fails on stock sigrok-cli there, and works on 0.1.1; oxrok closes the port after the scan and opens it again"
     REGRESSION="f4bd8a17 (2016, properly set encoding digits) made scale an exponent from 0 and scale *= -1.0 became scale = -scale; until then it negated the value"
     SIGN_BUG="$REGRESSION. protocol.c:255-257 and :506-508 now do nothing, as scale is 0 there: a negative reading is positive. D3 of the range byte is the value's sign in the manufacturer's table TR, in command 8 and in C before that commit; oxrok negates the value"

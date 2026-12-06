@@ -1,2 +1,2 @@
-oxrok: warn: oxrok::drivers::appa_55ii::protocol: The log ended 2 records short.
+oxrok: warn: appa-55ii: The log ended 2 records short.
 oxrok: warn: oxrok::cli::pipeline: Device only sent 4 samples.

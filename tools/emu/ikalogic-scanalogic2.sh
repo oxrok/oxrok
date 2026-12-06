@@ -66,7 +66,7 @@ emu_cases() {
     # oxrok's log prefix made sigrok-cli's, and the detail of the reason
     # that oxrok's message adds to sigrok-cli's own: the line stays, and a
     # one-sided rule leaves the goldens as sigrok-cli wrote them.
-    O='oxrok: [a-z]+: oxrok::drivers::ikalogic_scanalogic2(::protocol)?:'
+    O='oxrok: [a-z]+: ikalogic-scanalogic2:'
     P="s/^$O /sr: ikalogic-scanalogic2: /; s/^(Failed to open device): .*\$/\\1./; s/^(Failed to set device option '[a-z]+': invalid argument): .*\$/\\1./; s/^Failed to set channels: invalid argument: //"
     # And libsigrok's core lines, which oxrok has no counterpart of: its
     # refusal is the line after them, which stays.

@@ -51,7 +51,7 @@ emu_cases() {
     # oxrok's log prefix on its side only, then libserialport's lines, which
     # only sigrok-cli has, by name. Anything else, a panic or a CLI error,
     # stays and fails the case.
-    L='s/^oxrok: (err|warn): oxrok::drivers::agilent_dmm(::protocol)?: /sr: agilent-dmm: /
+    L='s/^oxrok: (err|warn): agilent-dmm: /sr: agilent-dmm: /
 /^sr: serial-libsp: /d'
     # A refused start: what the core says after the driver, by name, one line
     # of it with an address. The driver's own line stays.

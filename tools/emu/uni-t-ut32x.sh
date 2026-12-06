@@ -38,7 +38,7 @@ ut32x_list() {
 emu_cases() {
     emu_conns
     # oxrok's log prefix, as C's.
-    F='s/^oxrok: [a-z]+: oxrok::drivers::uni_t_ut32x(::protocol)?: /sr: uni-t-ut32x: /'
+    F='s/^oxrok: [a-z]+: uni-t-ut32x: /sr: uni-t-ut32x: /'
     # What oxrok adds after the error sigrok-cli names.
     FN="$F
 s/^(Failed to set device option .[a-z_]+.: invalid argument).*$/\\1./"

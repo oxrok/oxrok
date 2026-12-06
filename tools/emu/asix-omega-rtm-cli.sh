@@ -13,7 +13,7 @@ emu_cases() {
     D=asix-omega-rtm-cli
     # A capture's output in few lines, and through --digest the hash of all of it.
     A='1~64!d'
-    L='s/^oxrok: [a-z]+: oxrok::drivers::asix_omega_rtm_cli(::[a-z]+)?: /sr: asix-omega-rtm-cli: /'
+    L='s/^oxrok: [a-z]+: asix-omega-rtm-cli: /sr: asix-omega-rtm-cli: /'
     # glib's words for a failed exec name the file and the system's error.
     X="$L
 s/^(sr: asix-omega-rtm-cli: Cannot execute RTM CLI process: ).*/\1WHY/"

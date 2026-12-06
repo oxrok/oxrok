@@ -15,7 +15,7 @@ EMU_GCOV_SHARED="src/serial.c src/serial_libsp.c"
 emu_cases() {
     emu_conns
     # How oxrok's log line and sr_strerror's read.
-    F='s/^oxrok: [a-z]+: oxrok::drivers::appa_55ii(::protocol)?: /sr: appa-55ii: /'
+    F='s/^oxrok: [a-z]+: appa-55ii: /sr: appa-55ii: /'
     SHIFT_BUG="a frame with a wrong sum (protocol.c:245-247) or a broken sync (:237-239) is passed over and the pieces left are joined (:209-213), so each later record is read from the wrong bytes: 0.3 degrees where the log holds 20.3; oxrok warns and the records left are dropped"
     SHORT_BUG="appa_55ii_live_data reads at fixed places whatever the frame's size (protocol.c:79-81, :59, called from :251), so here T1 comes from the next frame's bytes 11-12, its 00 80 for no time shown, -32768, with its flags from that frame's content 9: the value goes by what the next frame holds; oxrok warns and makes no sample"
     SPIN_BUG="with no record due, appa_55ii_log_data_parse takes nothing (protocol.c:159) and at a full log_buf s is 0, so while (size > 0) in appa_55ii_log_data never ends (:208-216); oxrok drops those bytes and goes on to the log's end"
