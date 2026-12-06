@@ -90,6 +90,8 @@ IGNORED_FILES = {
     "tools/ci/test_release.py",
     # The website's data generator, a script (not a directory).
     "tools/site-data",
+    # The UI workflow's lock file check (ui.yml), not the oxrok tier's.
+    "tools/ci/windows-lock.py",
 }
 
 # The emulator tier's harness: every model runs it, the Python jobs do not.

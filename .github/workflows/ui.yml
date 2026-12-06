@@ -4,7 +4,9 @@
 #
 # It runs only when the UI can be affected: a change under ui/, or the
 # root workspace manifest (a release bump, or anything that changes what
-# the UI inherits), or the toolchain pin its CI installs. Otherwise, on
+# the UI inherits), the lock file (a `cargo update` can undo the
+# gpu-allocator pin that the Windows build needs: tools/ci/windows-lock.py
+# checks it on any runner), or the toolchain pin its CI installs. Otherwise, on
 # demand (Actions → UI → Run workflow).
 #
 # A pull request runs the macOS jobs only; the full matrix runs on push
@@ -17,12 +19,16 @@ on:
     paths:
       - ui/**
       - Cargo.toml
+      - Cargo.lock
       - rust-toolchain.toml
+      - tools/ci/windows-lock.py
   pull_request:
     paths:
       - ui/**
       - Cargo.toml
+      - Cargo.lock
       - rust-toolchain.toml
+      - tools/ci/windows-lock.py
   workflow_dispatch:
 
 env:
@@ -50,6 +56,9 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      # A pull request runs macOS only: this is what catches a lock file
+      # that would break the Windows build before it reaches main.
+      - run: python3 -I ../tools/ci/windows-lock.py ../Cargo.lock
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Linux GUI and software-rendering deps
         if: runner.os == 'Linux'
