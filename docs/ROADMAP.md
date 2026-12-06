@@ -31,9 +31,10 @@ the detail, and leaves this list when they are gone.
    when each has a golden or a `cargo test` that covers it, and CI runs
    them.
 3. An emulator tier that gates a merge ([Harness and CI](#harness-and-ci):
-   the vusb `CMD_UNLINK` race, then the `vhci-hcd` skip). Done when an
-   emulator run that was selected and failed, or did not happen, blocks
-   the pull request, and the race no longer makes that a coin toss.
+   the vusb `CMD_UNLINK` race's fix in vusb, then the `vhci-hcd` skip).
+   Done when an emulator run that was selected and failed, or did not
+   happen, blocks the pull request, and the race no longer makes that a
+   coin toss (the harness runs a case it hit again: RETRY lines).
 4. A first release through the rewritten workflow (#139;
    [Packaging and release](#packaging-and-release), its last entries),
    and with it a stable 0.3.0.
@@ -599,21 +600,20 @@ The models are plain Rust with no I/O for this reason; see
   `tondaj-sl-814`, and a larger one in `devantech-eth008`): make one
   shared file and helper.
 - `fn shots/hit` is duplicated in five models.
-- A vusb race is the main cause of a red `main`: the kernel can send
-  `CMD_UNLINK` ahead of its `CMD_SUBMIT`, and the late `RET_SUBMIT`
-  makes `vhci_hcd` drop the connection (`cannot find a urb of seqnum`
-  in dmesg). The device is gone, the harness says `no tty for 1-1`, and
-  every later case of the session fails with `could not put the tty
-  back`: 5 to 112 cases, in 10 runs of `main` within six days (issue
-  #89), most often first in an unplug case of
-  `gwinstek-psp`, `cem-dt-885x` or `mastech-ms6514`. It was put at once
-  in about 11,100 attaches; on the hosted runners it is far more
-  frequent. The fix is in vusb (CI pins vusb-cli 0.2.1): remember an
-  unlink above the highest submitted seqnum and drop that submit. Only
-  if it stays after that: `diffcli.sh` starts the session again and
-  runs the case once more, counted and shown as a retry, and only when
-  the kernel's line is there, since a device that leaves in an unplug
-  case can be oxrok's or the model's doing.
+- A vusb race lost the device of an emulator session: the kernel can
+  send `CMD_UNLINK` ahead of its `CMD_SUBMIT`, vusb 0.2.1 answers the
+  unlink with status 0 (not held, so done) and then the submit too,
+  and the late `RET_SUBMIT` makes `vhci_hcd` drop the connection
+  (`cannot find a urb of seqnum` in dmesg). Every later case of the
+  session then failed with `could not put the tty back` (#89, #105).
+  `diffcli.sh` now starts the session again and runs that case once
+  more, as a RETRY line and a warning, only when the kernel's line is
+  new. The fix is in vusb (CI pins vusb-cli 0.2.1): an unlink of a
+  seqnum above the highest submitted is held, and answered with
+  `-ECONNRESET` when its submit comes, which is dropped (the kernel
+  moves a URB to its sent list before it writes the submit, so the
+  answer then finds it). Once a vusb with it is pinned, the RETRY lines
+  should stop; the retry can go when they have.
 - `serve --attach`'s "sudo modprobe vhci-hcd" hint on Windows is
   Linux-specific.
 - CI's Python decoder slices are floored by one test:
