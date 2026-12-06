@@ -347,6 +347,8 @@ skipped=0
 emu_race_total=0
 bless_lines=""
 skipped_models=0
+# A failure that is no case's own (the emulator's, a run with no case).
+emu_fail() { fail=$((fail + 1)); echo "FAIL $*"; }
 
 # Drops the lines that name the tool: the version line and the META
 # lines sigrok-cli prints for file inputs.
@@ -740,7 +742,6 @@ if [ $emu = 1 ]; then
         *) EMU_ABS=$(command -v "$EMU") || EMU_ABS=$EMU ;;
     esac
     export EMU_STANDIN_DIR
-    emu_fail() { fail=$((fail + 1)); echo "FAIL $*"; }
     EMU_DRY=0
     # The drivers oxrok has: a case of one of them runs under both tools.
     # An oxrok that cannot list them would turn every case into an

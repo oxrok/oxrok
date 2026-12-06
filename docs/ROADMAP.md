@@ -831,8 +831,9 @@ The models are plain Rust with no I/O for this reason; see
   keep: a case that runs oxrok on a missing input file and prints
   nothing holds an empty golden as well as a real one, and the exit
   status is not compared. Keep the status in the golden (both tools
-  agree on it for the cases there are, to be checked under `--oracle`),
-  or fail a case with no output that does not say `--stderr`.
+  agree on it for the cases there are, to be checked under `--oracle`);
+  an empty output alone proves nothing, as `demo null` prints nothing
+  by right.
 
 ### Test machines
 

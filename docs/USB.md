@@ -457,9 +457,9 @@ the one it is in:
 - By default (`mode: oxrok against the goldens`) oxrok runs alone
   against the committed goldens: the software cases (the demo driver,
   the input and output formats, the decoders) against `tests/cli`, then
-  the `.out` and `.tx` goldens of every model, or of the ones
-  `--emu-model` names alone. `--software` runs the software cases
-  alone, on any OS (CI's `cli` job). This is the check of a change, and
+  the `.out` and `.tx` goldens of every model. `--emu-model` runs the
+  models it names and nothing else, no software case; `--software` runs
+  the software cases and nothing else, on any OS (CI's `cli` job). This is the check of a change, and
   what CI runs. `--no-oracle` is accepted and means the same.
 - `--oracle` (`mode: with the oracle`) runs sigrok-cli and libsigrok
   alongside oxrok, as described below, for a new port or for checking
