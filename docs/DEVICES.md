@@ -571,11 +571,18 @@ no FTDI shell for serial models), written from `docs/PROTOCOL.md` and the
 gateware's Verilog, options channels=, spc=, rle=, adc=, clock=, mem=,
 id=, slow=, polls=, settle=, overflow=, lose=, uart=. Its unit tests
 repeat the Python tool's self test on it. `tools/emu/oxla.sh` has 138
-cases, all `--no-oracle-only`, as there is no C driver to compare with.
-**They have never been run**: the harness is Linux only and this was
-written on macOS, so `tests/emu/oxla` has no goldens yet.
-`EMU_BLESS=missing sh tools/diffcli.sh --emu-model oxla` writes them, and
-each wants reading, the scenario included.
+cases, all `--no-oracle-only`, as there is no C driver to compare with:
+the goldens in `tests/emu/oxla` are oxrok's own, first written on Linux
+CI on 2026-12-06 (`EMU_BLESS=missing`, all 138 passing), and each was
+read against the counter, the protocol and the driver's messages. Every
+capture of the counter or of the pins is the sequence it should be, the
+long ones too (their digests are those of a counter written out by
+hand); triggers land on the sample they name, with the share of samples
+ahead that `captureratio` asks, or fewer when the trigger comes early;
+the scan's transactions ask each `CLOCK` setting once and find 81, 108
+and 135 MHz. The model is a bitstream that does not describe itself, as
+before release 0.2.0 (no registers from `90`), so the path of a
+bitstream that does (the release's) is the unit tests' alone.
 
 ## oxla on a Sipeed Tang Nano 20K (oxla-tn20k)
 

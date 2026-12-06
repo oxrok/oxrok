@@ -1,0 +1,1 @@
+A trigger count needs a trigger of one stage: the device counts the whole trigger, not its stages.

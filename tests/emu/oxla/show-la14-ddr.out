@@ -1,0 +1,13 @@
+Driver functions:
+    Logic analyzer
+Scan options:
+    conn
+    serialcomm
+oxla:conn=/dev/ttyACMN - oxrok oxla la14-ddr with 14 channels: D0 D1 D2 D3 D4 D5 D6 D7 D8 D9 D10 D11 D12 D13
+Supported configuration options:
+    conn: /dev/ttyACMN (current)
+    Maximum number of samples: 4793488
+    samplerate (5 Hz - 270 MHz in steps of 1 Hz)
+    Supported triggers: 0 1 r f e 
+    captureratio: 0 (current)
+    pattern: None (current), Internal

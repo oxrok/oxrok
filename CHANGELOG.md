@@ -6,6 +6,12 @@ release may change the library API.
 
 ## [Unreleased]
 
+### Added
+
+- The `oxla` emulator cases run (#137): 138 goldens in `tests/emu/oxla`,
+  written from oxrok on Linux and each read, as there is no C driver to
+  compare with.
+
 ### Fixed
 
 - `-P uart` clears the data bits of a frame that a break ended part way
