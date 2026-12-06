@@ -44,6 +44,11 @@ release may change the library API.
   panicked on the slice.
 - `-P ir_rc6` ends with an error on a package of a single bit of 1,
   where libsigrokdecode raises IndexError; it panicked on the index.
+- SCPI on a serial port keeps the bytes of an IEEE 488.2 block whole: a
+  read that ended on the samples 0x0a 0x0d took them for a line end and
+  dropped the 0x0d, so `rigol-ds` on a serial port lost a sample, and
+  one that ended on a 0x0a ended the block early. Only a line end after
+  the block's length counts, where libsigrok drops the byte too (#135).
 
 ## [0.3.0-alpha.8] - 2026-12-05
 
