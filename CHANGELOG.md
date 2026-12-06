@@ -21,6 +21,8 @@ release may change the library API.
 - `-P usb_signalling,usb_packet` takes a DATA packet whose data is not a
   multiple of 8 bits with a short last byte, as libsigrokdecode does; it
   panicked on the slice.
+- `-P ir_rc6` ends with an error on a package of a single bit of 1,
+  where libsigrokdecode raises IndexError; it panicked on the index.
 
 ## [0.3.0-alpha.8] - 2026-12-05
 
