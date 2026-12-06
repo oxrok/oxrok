@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: 2026-12-05. `v0.2.0` is the stable release and `v0.3.0-alpha.8`
+Status: 2026-12-06. `v0.2.0` is the stable release and `v0.3.0-alpha.8`
 the newest pre-release, both on GitHub and crates.io. All 87 of
 libsigrok's `src/hardware` drivers are ported. Native decoder porting is
 complete: all 111 decoders of libsigrokdecode 0.5.3 are native.
@@ -35,9 +35,10 @@ the detail, and leaves this list when they are gone.
    Done when an emulator run that was selected and failed, or did not
    happen, blocks the pull request, and the race no longer makes that a
    coin toss (the harness runs a case it hit again: RETRY lines).
-4. A first release through the rewritten workflow (#139;
-   [Packaging and release](#packaging-and-release), its last entries),
-   and with it a stable 0.3.0.
+4. A stable 0.3.0, the first release that is not a pre-release to go
+   through the rewritten workflow
+   ([Packaging and release](#packaging-and-release)), with the two
+   breaking changes under [Structure](#structure) in it (#138).
 5. A way in for hardware reports (the head of
    [Open verification](#open-verification)): 81 of the 91 entries of
    `docs/drivers.toml` have met only the emulator, 6 a real device. Done
@@ -46,20 +47,21 @@ the detail, and leaves this list when they are gone.
 
 ## 0.3.0 stable blockers
 
-What a stable 0.3.0 does not ship without: the issues #134 to #139 of
-the `0.3.0` milestone. Everything else on this page can follow it.
+What a stable 0.3.0 does not ship without: the open issues of the
+`0.3.0` milestone, #134, #135, #136 and #138. Everything else on this
+page can follow it.
 
-- Items 1 and 4 of [Next](#next) (#134, #139): a capture whose close can
-  hang is not stable, and the release workflow should have run on a
-  pre-release tag before it carries a stable one.
+- Item 1 of [Next](#next) (#134): a capture whose close can hang is not
+  stable.
 - Item 2 of [Next](#next) (#136), at least for the demo driver and the
   outputs: the part of the command line every user meets.
 - `Serial::read_data` drops a CR from a binary block
   (#135; [Driver behaviour](#driver-behaviour)): `rigol-ds` on a serial
   port loses a sample byte today.
-- A decision on the breaking changes under [Structure](#structure) (#138:
-  the `Device` trait's channel defaults, the typed failure kind): in before
-  0.3.0 is stable, or kept for 0.4.
+- The two breaking changes under [Structure](#structure) (#138): the
+  `Device` trait's defaults for `enable_channel` and `rename_channel`,
+  and the typed failure kind. The owner decided on 2026-11-25 that both
+  go in before the stable 0.3.0 rather than wait for 0.4.
 
 ## Core and library
 
@@ -143,8 +145,18 @@ the process ends. These are one piece of work:
 
 ### Structure
 
-How the library is put together. None of it is a bug a user meets.
+How the library is put together. None of it is a bug a user meets; the
+first entry comes before the others. The channel defaults and the typed
+failure kind break the API and go in before the stable 0.3.0 (#138,
+decided 2026-11-25); the rest can follow it.
 
+- Rust module paths are part of the goldens: 69 files under `tests/emu`
+  hold log targets, as in `oxrok: err: oxrok::drivers::bkprecision_1856d:
+  unable to send gate time command`, so a `log::` call that moves to
+  another module changes stderr a golden pins. Give the drivers an
+  explicit `target:` equal to the driver id, which is also nearer
+  libsigrok's `LOG_PREFIX`, and re-record those goldens once, before
+  any entry below moves code.
 - The acquisition thread is copied per driver: `struct Worker { stop,
   handle }` in 79 driver files, `fn send_end` in 35, `END_AFTER_STOP`
   33 times (500 ms; 1 s in `atorch`, `pce_322a` and `zketech_ebd_usb`),
@@ -176,7 +188,7 @@ How the library is put together. None of it is a bug a user meets.
   would take 800 to 1,000 lines out. The drivers that react to an
   enable keep their override; one missed loses its side effect with
   only an emulator case that toggles channels to notice. A new required
-  method breaks the trait.
+  method breaks the trait: before the stable 0.3.0 (#138).
 - A failed capture loses its kind: `PacketSink::end` sends
   `Packet::Failed(e.to_string())`, `Session::run` returns
   `Error::CaptureFailed(String)` and the MCP server keeps the text, so
@@ -187,7 +199,8 @@ How the library is put together. None of it is a bug a user meets.
   carried by `Failed` and `CaptureFailed`, with `Display` unchanged so
   that no golden moves. It breaks every match on the two, and helps
   only as far as drivers return typed errors: many build
-  `Error::device(format!(..))` for a disconnect.
+  `Error::device(format!(..))` for a disconnect. Before the stable 0.3.0
+  (#138).
 - Every build of the library compiles 191,000 lines of drivers and
   54,000 of decoders with their dependencies (`aes` for one driver,
   `serialport`, `async-hid`): the features are `cli`,
@@ -303,18 +316,18 @@ skills and `track.py` are in
   request, that unpacks the crate and runs the suite would close it; it
   passed by hand on 2026-11-22 with the default features, and was not
   run with `python` or `rustpython`.
-- On crates.io the README's relative links (`docs/`, the logo) lead
-  nowhere, since `docs/` is not in the crate, and `documentation` is
-  unset. The install section could show `gh attestation verify` beside
-  the download once a release carries attestations.
-- The release workflow was rewritten and has not run: a pushed `v*`
-  tag is checked against the version and `CHANGELOG.md`, built,
-  attested, and left as a draft release with every asset on it. The
-  next tag is its first real run: the tag trigger, the artifacts merged
-  into one directory, the `.sha256` files written on macOS and Windows
-  checked on Linux, the attestation, the draft. A run started again on
-  a tag that already has a release fails only in its last job, after
-  the whole build.
+- The install section could show `gh attestation verify` beside the
+  download once a release carries attestations.
+- The rewritten release workflow (a pushed `v*` tag checked against the
+  version and `CHANGELOG.md`, built, attested, and left as a draft
+  release with every asset on it) and `package.yml` ran for
+  0.3.0-alpha.6, .7 and .8. No stable tag has gone through them yet:
+  the path where `prerelease` is false and the published release
+  becomes "Latest" on GitHub is untested, and 0.3.0 is its first run.
+  `v0.3.0-alpha.4` was published as a full release, which made it
+  Latest; it has been corrected to a pre-release, and `v0.2.0` is
+  Latest again. A run started again on a tag that already has a
+  release fails only in its last job, after the whole build.
 - The merged lockfile keeps `gpu-allocator` on `windows 0.62.2` by hand
   (its 0.61.3 resolution, pulled by `async-hid`'s pin, breaks the
   Windows build against `wgpu-hal`'s 0.62): a `cargo update` reverts
@@ -327,9 +340,9 @@ skills and `track.py` are in
   `Cargo.lock` too, or check that `gpu-allocator` and `wgpu-hal` share
   one `windows` in the oxrok tier.
 - `crates.yml` publishes both crates when a release is published,
-  through trusted publishing; it first did so for 0.3.0-alpha.8, where
-  `oxrok-ui` failed until its own trusted publisher was set up and the
-  workflow was run again on the tag. A
+  through trusted publishing; it first ran for 0.3.0-alpha.8, where
+  `oxrok-ui` failed until its own trusted publisher was set up and a
+  run by hand published it. A
   publish that fails after the release is public leaves the release
   without its crate until the workflow is run again on the tag; a
   failure in the crate itself waits for the next version.
@@ -816,10 +829,9 @@ The models are plain Rust with no I/O for this reason; see
   and checked as `MCP.md`'s tool list is. `tools/site-data`'s check of
   the libsigrok names runs nowhere in this repository, and nothing
   checks that a `drivers.toml` entry names every directory of
-  `tests/emu` (it holds today). The README's Status paragraph says 88
-  driver modules and 193 ids, dated 2026-11-09; there are 89 modules
-  and `drivers.toml` lists 195 ids: generate the numbers, test them or
-  drop them.
+  `tests/emu` (it holds today). The README's Status paragraph counts
+  the driver modules and ids by hand (91 and 197 on 2026-12-06), and
+  nothing checks them: generate the numbers, test them or drop them.
 - The software cases in `diffcli.sh` (`case_`, about 70 lines: the demo
   driver, input and output modules, the `.sr`/`.vcd` round trips, the
   decoders, 9 of them only with the python feature) compare oxrok with
@@ -847,13 +859,12 @@ oxrok/management.
 
 ### Flakes and test gaps
 
-- The flakes CI has met are issues, not entries here: #77 (`greatfet`
-  "unplug at start" passes on rerun; again on 2026-11-11, run
-  43067135614) and #89 (a lost tty, the vusb race under
-  [Harness and CI](#harness-and-ci)). oxrok/management's `flakes.toml`
-  counts #77 once and has the lost tty under #105, closed as a duplicate
-  of #89. One place should hold them all, with the others pointing at
-  it.
+- The flakes CI has met are issues, not entries here: #89 (a lost tty,
+  the vusb race under [Harness and CI](#harness-and-ci)) is open; #77
+  (`greatfet` "unplug at start") was fixed by #102 and is closed.
+  oxrok/management's `flakes.toml` counts #77 and has the lost
+  tty under #105, closed as a duplicate of #89. One place should hold
+  them all, with the others pointing at it.
 
 - The `test` and Python decoder jobs retry a failed test once and name
   each test that passed on its second try (FLAKY, in the job summary
