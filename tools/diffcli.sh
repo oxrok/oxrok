@@ -77,7 +77,7 @@
 # through vhci-hcd, and the file's emu_case lines run against it, the
 # commands to the server going through VUSB_CTL (default
 # target/debug/vusb-ctl when there is one, else vusb-ctl on PATH:
-# cargo install vusb-cli --version 0.2.1 --locked). Sessions hold an
+# cargo install vusb-cli --version 0.2.2 --locked). Sessions hold an
 # exclusive lock on EMU_LOCK (default /tmp/oxrok-emu.lock), so
 # concurrent runs on one machine take turns; EMULOG=DIR keeps the
 # transaction logs as DIR/MODEL.log (default: a temporary directory).
@@ -609,7 +609,7 @@ if [ $emu = 1 ]; then
         [ ! -x "$TOOLS/../target/debug/vusb-ctl" ] || VUSB_CTL=$TOOLS/../target/debug/vusb-ctl
     fi
     command -v "$VUSB_CTL" >/dev/null \
-        || echo "note: no $VUSB_CTL: cargo install vusb-cli --version 0.2.1 --locked" >&2
+        || echo "note: no $VUSB_CTL: cargo install vusb-cli --version 0.2.2 --locked" >&2
     # The client and the server speak one protocol: the same vusb for both.
     vusb_want=$(sed -n '/^name = "vusb"$/{n;s/^version = "\(.*\)"$/\1/p;}' "$TOOLS/../Cargo.lock" 2>/dev/null)
     vusb_have=$("$VUSB_CTL" --version 2>/dev/null | sed 's/.* //')
@@ -2016,7 +2016,7 @@ EOF
 
     # emu_case runs the case through emu_case_once, and once more when it
     # failed after the kernel dropped the device: vhci_hcd can send a URB's
-    # CMD_UNLINK ahead of its CMD_SUBMIT, vusb 0.2.1 answers the unlink as
+    # CMD_UNLINK ahead of its CMD_SUBMIT, vusb before 0.2.2 answered the unlink as
     # if the URB were done and then the submit as well, and vhci_hcd, given
     # back a URB it no longer has, closes the connection ("cannot find a urb
     # of seqnum" in its log; docs/ROADMAP.md, "Harness and CI"). The device

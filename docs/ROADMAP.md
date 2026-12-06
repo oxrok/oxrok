@@ -338,9 +338,9 @@ skills and `track.py` are in
   `Cargo.lock` too, or check that `gpu-allocator` and `wgpu-hal` share
   one `windows` in the oxrok tier.
 - `crates.yml` publishes both crates when a release is published,
-  through trusted publishing, and has not run yet. Each crate needs the
-  one-time setup in its crates.io settings (RELEASING.md) before the
-  next release, or the job fails and the crates go out by hand. A
+  through trusted publishing; it first did so for 0.3.0-alpha.8, where
+  `oxrok-ui` failed until its own trusted publisher was set up and the
+  workflow was run again on the tag. A
   publish that fails after the release is public leaves the release
   without its crate until the workflow is run again on the tag; a
   failure in the crate itself waits for the next version.
@@ -601,19 +601,19 @@ The models are plain Rust with no I/O for this reason; see
   shared file and helper.
 - `fn shots/hit` is duplicated in five models.
 - A vusb race lost the device of an emulator session: the kernel can
-  send `CMD_UNLINK` ahead of its `CMD_SUBMIT`, vusb 0.2.1 answers the
+  send `CMD_UNLINK` ahead of its `CMD_SUBMIT`, vusb 0.2.1 answered the
   unlink with status 0 (not held, so done) and then the submit too,
   and the late `RET_SUBMIT` makes `vhci_hcd` drop the connection
   (`cannot find a urb of seqnum` in dmesg). Every later case of the
   session then failed with `could not put the tty back` (#89, #105).
   `diffcli.sh` now starts the session again and runs that case once
   more, as a RETRY line and a warning, only when the kernel's line is
-  new. The fix is in vusb (CI pins vusb-cli 0.2.1): an unlink of a
-  seqnum above the highest submitted is held, and answered with
-  `-ECONNRESET` when its submit comes, which is dropped (the kernel
+  new. vusb 0.2.2, which CI pins, has the fix: an unlink of nothing
+  held, of a seqnum above the highest submitted, is held, and answered
+  with `-ECONNRESET` when its submit comes, which is dropped (the kernel
   moves a URB to its sent list before it writes the submit, so the
-  answer then finds it). Once a vusb with it is pinned, the RETRY lines
-  should stop; the retry can go when they have.
+  answer then finds it). The RETRY lines should stop; the retry can go
+  when they have.
 - `serve --attach`'s "sudo modprobe vhci-hcd" hint on Windows is
   Linux-specific.
 - CI's Python decoder slices are floored by one test:
