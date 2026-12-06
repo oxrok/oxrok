@@ -18,6 +18,9 @@ release may change the library API.
 - `-P arm_etmv3` takes a branch address of ten and more bytes as
   libsigrokdecode does, keeping the low bits; the shifts overflowed, a
   panic with overflow checks.
+- `-P usb_signalling,usb_packet` takes a DATA packet whose data is not a
+  multiple of 8 bits with a short last byte, as libsigrokdecode does; it
+  panicked on the slice.
 
 ## [0.3.0-alpha.8] - 2026-12-05
 
