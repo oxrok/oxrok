@@ -121,13 +121,35 @@ jobs:
           fi
           git worktree add --detach release "$ref"
           echo "ref=$ref" >>"$GITHUB_OUTPUT"
+          echo "sha=$(git -C release rev-parse HEAD)" >>"$GITHUB_OUTPUT"
 
-      # tools/site-data and tools/decoder-data.py build oxrok in the tag's
-      # tree when its binary is missing, with the toolchain that tree pins.
+      # The site's data comes from the oxrok binary (`oxrok -L`,
+      # --list-firmware, the demo capture), and tools/site-data and
+      # tools/decoder-data.py build it with cargo when target/debug/oxrok
+      # is missing. That is 1m30s of every run even with a warm Rust
+      # cache, because the worktree is a fresh checkout and cargo
+      # rebuilds the crate though its dependencies are fresh. So cache
+      # the binary itself: the key is the commit it was built from, and
+      # rust-toolchain.toml and Cargo.lock are in that tree, so a cached
+      # binary is always the one this tree's cargo would produce.
+      - name: oxrok binary
+        id: oxrok
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: release/target/debug/oxrok
+          key: oxrok-bin-${{ runner.os }}-${{ steps.tag.outputs.sha }}
+
+      # Only when the binary is not cached: the toolchain and the Rust
+      # cache exist for the cargo build the generators then do, and a run
+      # that skips it has no use for a 264 MB cache entry. The repository
+      # is at GitHub's 10 GB of caches per repository, where entries are
+      # evicted least recently used first.
       - name: Rust toolchain
+        if: steps.oxrok.outputs.cache-hit != 'true'
         working-directory: release
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.oxrok.outputs.cache-hit != 'true'
         with:
           key: website
           workspaces: release -> target
