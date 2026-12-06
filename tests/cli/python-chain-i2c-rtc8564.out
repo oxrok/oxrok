@@ -1,0 +1,58 @@
+i2c-1: Start
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 0
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: Write
+i2c-1: Address write: 51
+i2c-1: ACK
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: Data write: 55
+i2c-1: ACK
+rtc8564-1: Write register 55: AA
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: Data write: AA
+i2c-1: NACK
+rtc8564-1: Write date/time: -1.-1.-1 -1:-1:-1
+i2c-1: Stop
+i2c-1: Start
+i2c-1: 1
+i2c-1: 1
+i2c-1: 0
+i2c-1: 0
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: Read
+i2c-1: Address read: 51
+i2c-1: ACK
+i2c-1: 1
+i2c-1: 1
+i2c-1: 1
+i2c-1: 1
+i2c-1: 0
+i2c-1: 0
+i2c-1: 0
+i2c-1: 0
+i2c-1: Data read: 0F
+i2c-1: NACK
+i2c-1: Stop

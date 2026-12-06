@@ -4,17 +4,24 @@
 # goldens on emulated devices, and on demand against sigrok-cli and
 # libsigrok, the oracle.
 #
-#   tools/diffcli.sh [-k substring] [--emu] [--emu-model NAME[,NAME]]...
-#   tools/diffcli.sh --oracle [-k substring] [--hw] [--emu] [--emu-model NAME[,NAME]]... [--gcov]
+#   tools/diffcli.sh [-k substring] [--software] [--emu] [--emu-model NAME[,NAME]]...
+#   tools/diffcli.sh --oracle [-k substring] [--software] [--hw] [--emu] [--emu-model NAME[,NAME]]... [--gcov]
 #
 # The first line of output names the mode. -k runs only the cases whose
 # name contains the substring. OXROK names oxrok's binary (default
 # target/debug/oxrok).
 #
-# By default (no --oracle) oxrok runs alone against the goldens in
-# tests/emu/MODEL, on every emulated model, or the ones --emu-model
-# names (--emu says the same as no flag): this is the check of a change
-# to a driver, and what CI runs. A full case (oxrok has the case's
+# By default (no --oracle) oxrok runs alone against the goldens: the
+# software cases (case_ below: the demo driver, the input and output
+# formats, the decoders) against tests/cli/SLUG.out, then every emulated
+# model against tests/emu/MODEL; --software runs the software cases
+# alone (any OS, no emulator: CI's cli job), --emu-model the named
+# models alone (--emu says the same as no flag). This is the check of a
+# change, and what CI runs. A software case runs oxrok and holds what
+# it compares (the stream, header and filters its flags say) to its
+# .out; one with no .out fails. The files a case reads that sigrok-cli
+# wrote are in tests/fixtures/cli, recorded by
+# tools/cli-fixtures.sh. A full case (oxrok has the case's
 # driver) runs oxrok and holds its output and transactions to the case's
 # .out and .tx goldens, --oracle-bug and --oracle-differs cases too,
 # their .oracle left alone. A case only the oracle can run (oxrok lacks
@@ -50,7 +57,9 @@
 # ~/work/sigrok/env.sh sets up (docs/DEVICES.md, "Oracle"): SIGROK_CLI
 # names sigrok-cli (default: sigrok-cli on PATH). Alone, --oracle runs
 # the software cases (case_ below), each command line through both tools,
-# outputs diffed after the first header line; with --emu it adds every
+# outputs diffed after the first header line and oxrok's held to the
+# .out as well, so a golden that sigrok-cli no longer agrees with fails
+# (EMU_BLESS=1 then writes a .out only where the two tools agree); with --emu it adds every
 # emulated model, and --emu-model runs the named models alone. --hw adds
 # the hardware cases, which need the LogicPort and the fx2lafw device
 # attached, and the ESP32 generator for the LogicPort cases: HIL names
@@ -280,10 +289,12 @@ emu_models=""
 gcov=0
 oracle=0
 said_no_oracle=0
+software_only=0
 while [ $# -gt 0 ]; do
     case "$1" in
         -k) filter=$2; shift ;;
         --hw) hw=1 ;;
+        --software) software_only=1 ;;
         --emu) emu=1 ;;
         --emu-model) emu=1; emu_models="$emu_models $(echo "$2" | tr ',' ' ')"; shift ;;
         --gcov) emu=1; gcov=1 ;;
@@ -314,13 +325,21 @@ else
     [ $gcov = 0 ] || { echo "--gcov measures libsigrok: it needs --oracle" >&2; exit 2; }
     no_oracle=1
     emu=1
-    software=0
+    # --emu-model runs that model's cases alone.
+    software=1
+    [ -n "$emu_models" ] && software=0
     case "$EMU_BLESS" in
         1) bless_mode=", re-recording the goldens from oxrok (EMU_BLESS=1)" ;;
         missing) bless_mode=", writing the missing goldens from oxrok (EMU_BLESS=missing)" ;;
         *) bless_mode="" ;;
     esac
     echo "mode: oxrok against the goldens (--oracle adds sigrok-cli and libsigrok)$bless_mode"
+fi
+if [ $software_only = 1 ]; then
+    [ -z "$emu_models" ] && [ $gcov = 0 ] && [ $hw = 0 ] \
+        || { echo "--software runs the software cases alone: not with --emu-model, --hw or --gcov" >&2; exit 2; }
+    software=1
+    emu=0
 fi
 pass=0
 fail=0
@@ -376,6 +395,24 @@ to_cmp() {
     fi
 }
 
+# The software cases' goldens: SLUG.out, what oxrok's run of the case
+# compares (to_cmp b), recorded from oxrok (EMU_BLESS) and held to
+# sigrok-cli's by an --oracle run, which fails a golden sigrok-cli
+# disagrees with.
+CLI_GOLDEN=${CLI_GOLDEN:-$(cd "$(dirname "$0")/.." && pwd)/tests/cli}
+CLI_FIXTURES=$(cd "$(dirname "$0")/.." && pwd)/tests/fixtures/cli
+# 1 while the cases have goldens: the --hw cases, on whatever device is
+# attached, have none and compare the two tools only.
+cli_golden=1
+cli_slugs=""
+cli_bless_new=0
+cli_bless_changed=0
+cli_bless_failed=0
+# 1 while the cases need what this oxrok lacks (the Python decoders): they
+# are counted in cli_skipped, their goldens kept.
+cli_skip=0
+cli_skipped=0
+
 # case NAME [--keep-header] [--stderr] [--names] [--filter SED] -- ARGS...
 #   --names compares only the words before a colon, for listings whose
 #   descriptions are worded differently; --filter applies a sed script
@@ -394,17 +431,58 @@ case_() {
     done
     shift
     [ $software = 1 ] || return
+    slug=$(echo "$name" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C sed -E 's/[^a-z0-9]+/-/g; s/^-//; s/-$//')
+    if [ $cli_golden = 1 ]; then
+        case " $cli_slugs " in
+            *" $slug "*) fail=$((fail + 1)); echo "FAIL $name: another software case has the file name $slug"; return ;;
+        esac
+        cli_slugs="$cli_slugs $slug"
+    fi
     case "$name" in *"$filter"*) ;; *) return ;; esac
-    "$SIGROK_CLI" "$@" >"$TMP/a.out" 2>"$TMP/a.err"
+    if [ $cli_skip = 1 ]; then cli_skipped=$((cli_skipped + 1)); return; fi
     "$OXROK" "$@" >"$TMP/b.out" 2>"$TMP/b.err"
-    to_cmp a; to_cmp b
-    if cmp -s "$TMP/a.cmp" "$TMP/b.cmp"; then
+    to_cmp b
+    why=""
+    if [ $no_oracle = 0 ]; then
+        "$SIGROK_CLI" "$@" >"$TMP/a.out" 2>"$TMP/a.err"
+        to_cmp a
+        cmp -s "$TMP/a.cmp" "$TMP/b.cmp" || why="sigrok-cli and oxrok differ"
+    fi
+    if [ $cli_golden = 1 ]; then
+        golden=$CLI_GOLDEN/$slug.out
+        if [ "$EMU_BLESS" != 0 ] && [ -n "$why" ]; then
+            cli_bless_failed=$((cli_bless_failed + 1))
+        elif [ "$EMU_BLESS" = 1 ] || { [ "$EMU_BLESS" = missing ] && [ ! -f "$golden" ]; }; then
+            if [ ! -f "$golden" ]; then
+                if mkdir -p "$CLI_GOLDEN" && cp "$TMP/b.cmp" "$golden"; then
+                    cli_bless_new=$((cli_bless_new + 1))
+                else
+                    why="could not write $golden"
+                fi
+            elif ! cmp -s "$TMP/b.cmp" "$golden"; then
+                if cp "$TMP/b.cmp" "$golden"; then
+                    cli_bless_changed=$((cli_bless_changed + 1))
+                else
+                    why="could not write $golden"
+                fi
+            fi
+        elif [ ! -f "$golden" ]; then
+            why="${why:+$why; }no golden $slug.out (EMU_BLESS=missing records it)"
+        elif ! cmp -s "$golden" "$TMP/b.cmp"; then
+            why="${why:+$why; }oxrok output differs from $slug.out"
+        fi
+    fi
+    if [ -z "$why" ]; then
         pass=$((pass + 1))
         echo "PASS $name"
     else
         fail=$((fail + 1))
-        echo "FAIL $name: $*"
-        diff "$TMP/a.cmp" "$TMP/b.cmp" | head -${DIFF_LINES:-6}
+        echo "FAIL $name: $why: $*"
+        if [ $no_oracle = 0 ] && ! cmp -s "$TMP/a.cmp" "$TMP/b.cmp"; then
+            diff "$TMP/a.cmp" "$TMP/b.cmp" | head -${DIFF_LINES:-6}
+        elif [ $cli_golden = 1 ] && [ -f "$golden" ]; then
+            diff "$golden" "$TMP/b.cmp" | head -${DIFF_LINES:-6}
+        fi
     fi
 }
 
@@ -426,7 +504,9 @@ case_ "null show" --keep-header -- -O null --show
 case_ "demo csv" -- -d $D4 -g Logic -c pattern=walking-one --samples 10 -O csv:header=false:time=true
 case_ "demo csv dedup" -- -d $D4 -g Logic -c pattern=walking-one --samples 10 -O csv:header=false:dedup=true:label=channel
 case_ "demo vcd" -- -d $D4 -g Logic -c pattern=walking-one --samples 10 -O vcd
-case_ "demo binary" -- -d $D8 -g Logic -c pattern=incremental --samples 16 -O binary
+# Binary output has no header line, and strip_header's grep stops at
+# binary data (GNU grep keeps nothing, BSD grep prints a line of its own).
+case_ "demo binary" --keep-header -- -d $D8 -g Logic -c pattern=incremental --samples 16 -O binary
 case_ "demo time limit" -- -d $D4 -g Logic -c pattern=walking-one --time 1ms -O bits
 case_ "demo analog with logic falls back" -- -d $DA -c samplerate=100k -g Logic -c pattern=walking-one --samples 5 -O bits
 case_ "demo show" --keep-header -- -d $DA --show
@@ -439,6 +519,11 @@ case_ "demo option with an empty value" --stderr -- -d demo -c pattern= --set
 # The core's refusals, hwdriver.c:746-765; the last line without oxrok's reason.
 R0='s/(invalid argument).*$/\1./'
 case_ "demo samples 0" --stderr -- -d demo --samples 0
+# sigrok-cli reads 2^64-1 as 0 on x86-64 only: sr_parse_sizestring adds
+# a double to it (strutil.c, `*size += frac_part`), and the conversion of
+# 2^64 back to uint64_t, undefined, gives 0 there and saturates on
+# aarch64, where sigrok-cli then captures with no limit. The golden is
+# x86-64's.
 case_ "demo samples 2^64-1, read as 0" --stderr -- -d demo --samples 18446744073709551615
 case_ "demo limit_samples 0" --stderr --filter "$R0" -- -d demo -c limit_samples=0 --samples 5
 case_ "demo samplerate 0" --stderr --filter "$R0" -- -d demo -c samplerate=0 --set
@@ -456,28 +541,22 @@ case_ "output module show csv" --keep-header --names -- -O csv --show
 case_ "output module show vcd" --keep-header --names -- -O vcd --show
 case_ "output module show bits" --keep-header --names -- -O bits --show
 
-# Files round trips: each tool writes, the other reads.
+# Files round trips: each tool writes, the other reads. What sigrok-cli
+# wrote is in tests/fixtures/cli (tools/cli-fixtures.sh records it), so
+# that the cases run without the oracle; oxrok writes its own each run.
 if [ $software = 1 ]; then
-    "$SIGROK_CLI" -d $D8 -g Logic -c pattern=incremental --samples 100 -o "$TMP/sr.sr" 2>/dev/null
     "$OXROK" -d $D8 -g Logic -c pattern=incremental --samples 100 -o "$TMP/ox.sr" 2>/dev/null
 fi
-case_ "sr written by sigrok-cli" -- -i "$TMP/sr.sr" -O bits
+case_ "sr written by sigrok-cli" -- -i "$CLI_FIXTURES/incremental-8ch-100.sr" -O bits
 case_ "sr written by oxrok" -- -i "$TMP/ox.sr" -O bits
-case_ "sr to csv" -- -i "$TMP/sr.sr" -O csv:header=false
-if [ $software = 1 ]; then
-    "$SIGROK_CLI" -d $D4 -g Logic -c pattern=walking-one --samples 40 -o "$TMP/sr.vcd" -O vcd 2>/dev/null
-    "$OXROK" -d $D4 -g Logic -c pattern=walking-one --samples 40 -o "$TMP/ox.vcd" -O vcd 2>/dev/null
-fi
-case_ "vcd written by sigrok-cli" -- -i "$TMP/sr.vcd" -O bits
+case_ "sr to csv" -- -i "$CLI_FIXTURES/incremental-8ch-100.sr" -O csv:header=false
+case_ "vcd written by sigrok-cli" -- -i "$CLI_FIXTURES/walking-one-4ch-40.vcd" -O bits
 # A VCD written by oxrok names its scope "oxrok", which libsigrok's
 # reader prefixes to the channel names (docs/CLI.md); only the reverse
 # direction diffs clean.
-case_ "vcd downsample" -- -i "$TMP/sr.vcd" -I vcd:downsample=4 -O bits
-if [ $software = 1 ]; then
-    "$SIGROK_CLI" -d $D8 -g Logic -c pattern=incremental --samples 64 -o "$TMP/raw.bin" -O binary 2>/dev/null
-fi
-case_ "binary input" -- -i "$TMP/raw.bin" -I binary:numchannels=8 -O hex
-case_ "file show" --keep-header -- -i "$TMP/sr.sr" --show
+case_ "vcd downsample" -- -i "$CLI_FIXTURES/walking-one-4ch-40.vcd" -I vcd:downsample=4 -O bits
+case_ "binary input" -- -i "$CLI_FIXTURES/incremental-8ch-64.bin" -I binary:numchannels=8 -O hex
+case_ "file show" --keep-header -- -i "$CLI_FIXTURES/incremental-8ch-100.sr" --show
 
 # Protocol decoders on a synthetic UART capture.
 UART="$(dirname "$0")/../tests/fixtures/uart-hi.vcd"
@@ -506,8 +585,10 @@ case_ "spi real capture" --keep-header -- -l 4 -i "$SPISR" -P spi:clk=D28:miso=D
 # predates decoder tags.
 case_ "decoder show uart" --keep-header --names --filter '/^Documentation:/,$d; /^Decoder tags:/,/^Annotation classes:/{/^- /d;/^None\.$/d;}' -- -P uart --show
 
-# Python decoders, when oxrok was built with the python feature.
-if "$OXROK" -L 2>/dev/null | grep -q '^  timing '; then
+# Python decoders, when oxrok was built with the python feature (and
+# finds the decoders); otherwise skipped and counted.
+[ $software = 0 ] || "$OXROK" -L 2>/dev/null | grep -q '^  timing ' || cli_skip=1
+{
     case_ "python timing" --keep-header -- -l 4 -i "$UART" -P timing
     case_ "python timing options" --keep-header -- -i "$UART" -P timing:edge=rising:avg_period=3
     case_ "python chain uart midi" --keep-header -- -l 4 -i "$UART" -P uart,midi
@@ -516,10 +597,35 @@ if "$OXROK" -L 2>/dev/null | grep -q '^  timing '; then
     case_ "python chain spi sdcard" --keep-header -- -l 4 -i "$SPI" -P spi,sdcard_spi
     case_ "python parallel" --keep-header -- -l 4 -i "$SPI" -P parallel:clk=top.clk:d0=top.mosi
     case_ "python decoder show eeprom24xx" --keep-header --names --filter '/^Documentation:/,$d; /^Decoder tags:/,/^Annotation classes:/{/^- /d;/^None\.$/d;}' -- -P eeprom24xx --show
+    # The oracle's libsigrokdecode 0.5.3 under Python 3.14 fails to load
+    # counter when it loads every decoder ("module 'common' has no
+    # attribute 'Decoder'"; -P counter alone loads), so its listing lacks
+    # the one line oxrok's has.
     case_ "decoder listing" --keep-header --filter '1,/^Supported protocol decoders:/d' --names -- -L
+}
+cli_skip=0
+if [ $software = 1 ]; then
+    [ $cli_skipped = 0 ] \
+        || echo "SKIP $cli_skipped software cases: this oxrok lists no Python decoders (cargo build --features python, and libsigrokdecode's decoders)"
+    # Goldens no case has, after an unfiltered run.
+    if [ -z "$filter" ] && [ -d "$CLI_GOLDEN" ]; then
+        for g in "$CLI_GOLDEN"/*.out; do
+            [ -f "$g" ] || continue
+            slug=$(basename "$g" .out)
+            case " $cli_slugs " in *" $slug "*) continue ;; esac
+            if [ "$EMU_BLESS" = 1 ]; then
+                rm -f "$g"; echo "removed golden $slug of the software cases: no case has it"
+            else
+                echo "note: golden $slug of the software cases belongs to no case (EMU_BLESS=1 removes it)"
+            fi
+        done
+    fi
+    [ "$EMU_BLESS" = 0 ] \
+        || echo "bless software cases: $cli_bless_new new, $cli_bless_changed changed, $cli_bless_failed not written (case failed)"
 fi
 
 if [ $hw = 1 ]; then
+    cli_golden=0
     LP="intronix-logicport"
     gen() { [ -x "$HIL" ] && "$HIL" "$@" > /dev/null; }
     gen --clk 0 --set 0

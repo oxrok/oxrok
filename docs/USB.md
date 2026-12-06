@@ -455,15 +455,21 @@ model's guesses where they exist.
 the one it is in:
 
 - By default (`mode: oxrok against the goldens`) oxrok runs alone
-  against the committed `.out` and `.tx` goldens, on every model or the
-  ones `--emu-model` names. This is the check of a change to a driver,
-  and what CI runs. `--no-oracle` is accepted and means the same.
+  against the committed goldens: the software cases (the demo driver,
+  the input and output formats, the decoders) against `tests/cli`, then
+  the `.out` and `.tx` goldens of every model, or of the ones
+  `--emu-model` names alone. `--software` runs the software cases
+  alone, on any OS (CI's `cli` job). This is the check of a change, and
+  what CI runs. `--no-oracle` is accepted and means the same.
 - `--oracle` (`mode: with the oracle`) runs sigrok-cli and libsigrok
   alongside oxrok, as described below, for a new port or for checking
   an upstream sigrok change. It needs the oracle's environment
   (`docs/DEVICES.md`, "Oracle"). `--oracle` alone runs the software
-  cases; `--oracle --emu` adds every model after them; `--hw` and
-  `--gcov` need `--oracle`.
+  cases, oxrok held to sigrok-cli and to the golden both, so a golden
+  sigrok-cli disagrees with fails; `--oracle --emu` adds every model
+  after them; `--hw` and `--gcov` need `--oracle`. The files sigrok-cli
+  wrote that the software cases read are in `tests/fixtures/cli`,
+  recorded by `tools/cli-fixtures.sh`.
 
 `tools/diffcli.sh` runs one session
 per scenario file `tools/emu/MODEL.sh`. The file is sourced; it sets

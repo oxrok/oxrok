@@ -146,6 +146,29 @@ jobs:
           overwrite: true
       - run: cargo test --workspace --exclude oxrok-ui --doc --locked
 
+  # The software cases of tools/diffcli.sh (case_ there): the demo driver,
+  # the input and output formats and the decoders on the command line,
+  # oxrok against tests/cli's goldens, with no sigrok-cli and no emulator.
+  # On every pull request, as the test job: they go through the core, the
+  # formats and the decoders, most of src. The cases take seconds; the
+  # rest is the build.
+  cli:
+    name: cli (oxrok against the goldens)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build -p oxrok --locked
+      - env:
+          DIFF_LINES: 200
+        run: sh tools/diffcli.sh --software
+
   msrv:
     name: msrv
     runs-on: ubuntu-latest

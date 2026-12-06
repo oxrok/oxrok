@@ -1,0 +1,62 @@
+ID
+Name
+Long name
+Description
+License
+Possible decoder input IDs
+- logic
+Possible decoder output IDs
+- uart
+Decoder tags
+Annotation classes
+- rx-data
+- tx-data
+- rx-start
+- tx-start
+- rx-parity-ok
+- tx-parity-ok
+- rx-parity-err
+- tx-parity-err
+- rx-stop
+- tx-stop
+- rx-warnings
+- tx-warnings
+- rx-data-bits
+- tx-data-bits
+- rx-break
+- tx-break
+- rx-packet
+- tx-packet
+Annotation rows
+- rx-data-bits (RX bits)
+- rx-data (RX)
+- rx-warnings (RX warnings)
+- rx-break (RX break)
+- rx-packets (RX packets)
+- tx-data-bits (TX bits)
+- tx-data (TX)
+- tx-warnings (TX warnings)
+- tx-break (TX break)
+- tx-packets (TX packets)
+Binary classes
+- rx
+- tx
+- rxtx
+Required channels
+None.
+Optional channels
+- rx (RX)
+- tx (TX)
+Options
+- baudrate
+- data_bits
+- parity
+- stop_bits
+- bit_order
+- format
+- invert_rx
+- invert_tx
+- rx_packet_delim
+- tx_packet_delim
+- rx_packet_len
+- tx_packet_len

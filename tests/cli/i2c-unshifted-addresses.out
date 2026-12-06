@@ -1,0 +1,4 @@
+i2c-1: Write
+i2c-1: Address write: A2
+i2c-1: Read
+i2c-1: Address read: A3

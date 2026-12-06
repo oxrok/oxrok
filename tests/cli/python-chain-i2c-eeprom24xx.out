@@ -1,0 +1,71 @@
+i2c-1: Start
+eeprom24xx-1: Control code bits: 1010
+eeprom24xx-1: Address bit 2: 0
+eeprom24xx-1: Address bit 1: 0
+eeprom24xx-1: Address bit 0: 1
+eeprom24xx-1: R/W bit: write
+eeprom24xx-1: Control word
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 0
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: Write
+i2c-1: Address write: 51
+i2c-1: ACK
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: Data write: 55
+i2c-1: ACK
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: Data write: AA
+i2c-1: NACK
+i2c-1: Stop
+i2c-1: Start
+eeprom24xx-1: Control code bits: 1010
+eeprom24xx-1: Address bit 2: 0
+eeprom24xx-1: Address bit 1: 0
+eeprom24xx-1: Address bit 0: 1
+eeprom24xx-1: R/W bit: read
+eeprom24xx-1: Control word
+i2c-1: 1
+i2c-1: 1
+i2c-1: 0
+i2c-1: 0
+i2c-1: 0
+i2c-1: 1
+i2c-1: 0
+i2c-1: 1
+i2c-1: Read
+i2c-1: Address read: 51
+i2c-1: ACK
+i2c-1: 1
+i2c-1: 1
+i2c-1: 1
+i2c-1: 1
+i2c-1: 0
+i2c-1: 0
+i2c-1: 0
+i2c-1: 0
+i2c-1: Data read: 0F
+i2c-1: NACK
+eeprom24xx-1: Data byte 00: 0F
+eeprom24xx-1: Data
+eeprom24xx-1: Current address read: 0F
+i2c-1: Stop

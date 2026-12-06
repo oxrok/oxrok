@@ -1,0 +1,9 @@
+Acquisition with 8/8 channels at 200 kHz
+D0:cc cc cc cc cc cc cc cc cc cc cc cc c0 
+D1:78 78 78 78 78 78 78 78 78 78 78 78 70 
+D2:1f e0 1f e0 1f e0 1f e0 1f e0 1f e0 10 
+D3:01 ff fe 00 01 ff fe 00 01 ff fe 00 00 
+D4:00 01 ff ff ff fe 00 00 00 01 ff ff f0 
+D5:00 00 00 01 ff ff ff ff ff ff ff fe 00 
+D6:00 00 00 00 00 00 00 01 ff ff ff ff f0 
+D7:00 00 00 00 00 00 00 00 00 00 00 00 00 

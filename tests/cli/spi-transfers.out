@@ -1,0 +1,4 @@
+spi-1: 3C FF
+spi-1: A5 01
+spi-1: 7E
+spi-1: 80
