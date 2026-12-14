@@ -3713,9 +3713,9 @@ dependencies = [
 
 [[package]]
 name = "oxrok-firmware-fetch"
-version = "0.2.0"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54d1b3473e7ff6de6a56d767ca5b31d3b1a74d9618188f846e1d0f24d1a798d5"
+checksum = "b28c4908837dc619794c618a4a94c51b5197ce4cc731001d8d9ea0820057787c"
 dependencies = [
  "deflate64",
  "flate2",

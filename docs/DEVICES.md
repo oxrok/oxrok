@@ -1111,9 +1111,9 @@ has not cleared for distribution, so oxrok ships none of them:
 They are in the vendor's software, `PXLogic/PXView` on GitHub, under
 `PXView/res/` at commit `8be58dea` (unchanged at its `main` on
 2026-12-14). `sigrok-fwextract-px-logic` of sigrok-util pull request 19
-downloads and renames them; `oxrok firmware fetch` has no package for
-them yet (`docs/ROADMAP.md`, "Firmware fetching"). The hashes are that
-extractor's; no copy of the files was made to write this.
+downloads and renames them, and so does `oxrok firmware fetch px-logic`,
+which checks each file's size and SHA-256 against the table. The hashes
+are that extractor's; no copy of the files was made to write this.
 
 The MCU firmware stays in the analyzer's flash. The scan reads its
 version and uploads `px-logic-mcu.fw` when it is not `0x56900028`, the

@@ -18,8 +18,8 @@ release may change the library API.
   oracle's fork now carries, and has met only the emulator: 145 cases
   (`tools/emu/px-logic.sh`), 133 of them the same under sigrok-cli in
   output and USB transactions. It needs three firmware files from the
-  vendor's PXView software, which oxrok does not ship
-  (`docs/DEVICES.md`), and looks at the MCU firmware before it writes it:
+  vendor's PXView software, which oxrok does not ship and
+  `oxrok firmware fetch px-logic` downloads (`docs/DEVICES.md`), and looks at the MCU firmware before it writes it:
   a vendor image of another version than the driver speaks to is
   refused, and an unknown file is written once for an analyzer, not at
   every scan.
@@ -43,6 +43,11 @@ release may change the library API.
 
 ### Fixed
 
+- `oxrok firmware fetch oxla-tn20k` downloads the `oxla-tn20k`
+  bitstreams, as 0.3.0-alpha.2 said it would: oxrok depends on
+  `oxrok-firmware-fetch` 0.2.2, whose registry has the package (with
+  0.2.0 the fetch knew no such id), so `--list-firmware` lists the
+  driver's files and a missing one names the package.
 - `-P DECODER --show` prints "None." under each empty list (input and
   output IDs, tags, annotation classes and rows, binary classes,
   options), as sigrok-cli does; only the channel lists did. `-P

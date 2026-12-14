@@ -379,27 +379,9 @@ package is checked end to end by its `cargo test --test network --
   suggests an analyzer can be put back, and nothing here has tried);
   and whether it is a command of its own (`oxrok firmware update`), which
   asks before it writes, and never something an open does.
-- PX Logic (`px-logic`, issue 37): a `px-logic` package in
-  `oxrok-firmware-fetch`'s registry (oxrok-util, `firmware/src/registry.rs`),
-  the port of the extractor of sigrok-util pull request 19. It needs no
-  extractor code, only three pinned downloads, as the DSLogic package
-  has: `SCI_LOGIC.bin` (25804 bytes), `hspi_ddr_RST.bin` and
-  `hspi_ddr.bin` (763724 each) from
-  `github.com/PXLogic/PXView/raw/8be58dea74acc300b772915b3adc368691db3075/PXView/res/`,
-  installed as `px-logic-mcu.fw`, `px-logic-fpga-stage1.fw` and
-  `px-logic-fpga-stage2.fw`, with the SHA-256 of `docs/DEVICES.md`
-  (the extractor's; a `--ignored` network test confirms them and the
-  sizes). Once oxrok depends on a release of the crate that has it,
-  `oxrok firmware fetch px-logic` works, a missing file names the
-  package, and `--list-firmware` lists the driver's three files: the
-  driver declares them only when the registry has the package, as
-  `tests/firmware_sources.rs` wants a source for each (`oxla-tn20k`
-  waits for the same release, 0.2.1). **Before the next release tag**:
-  `tools/site-data`, which the website's build runs on the tag's tree,
-  wants every stand-in of `tools/emu/*.firmware` among the files the
-  drivers declare, and fails on `px-logic.firmware` until the driver
-  declares its three. oxrok's own CI does not run it, so nothing is red
-  until the site builds against a tag that has this driver. The files are the vendor's and go nowhere but the user's
+- PX Logic (`px-logic`): the `px-logic` package of
+  `oxrok-firmware-fetch` (0.2.2 on) pins the three files of PXView at
+  commit `8be58dea`. They are the vendor's and go nowhere but the user's
   machine: PXView's repository has no word on redistributing them, so
   they are not for oxrok-firmware unless the vendor says so in writing.
   When the vendor ships a new MCU firmware, the driver's version, its
