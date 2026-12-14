@@ -1,0 +1,3 @@
+USB running in HighSpeed mode. Expect degraded performance.
+Failed to transmit data to EP_REG: LIBUSB_ERROR_PIPE.
+Failed to read register at 0x2058.

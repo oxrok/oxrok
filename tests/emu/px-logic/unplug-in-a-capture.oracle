@@ -1,0 +1,3 @@
+sr: px-logic: USB running in HighSpeed mode. Expect degraded performance.
+sr: px-logic: Unrecoverable status LIBUSB_TRANSFER_NO_DEVICE. Aborting session.
+sr: px-logic: Failed to resubmit transfer: LIBUSB_ERROR_NO_DEVICE. Aborting session.

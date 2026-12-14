@@ -166,6 +166,7 @@ pub mod drivers {
     pub mod oxla;
     pub mod pce_322a;
     pub mod pipistrello_ols;
+    pub mod px_logic;
     pub mod raspberrypi_pico;
     pub mod rdtech_dps;
     pub mod rdtech_tc;
@@ -298,6 +299,7 @@ pub fn register_all(registry: &mut core::Registry) {
     registry.register(Box::new(drivers::beaglelogic::BeagleLogicDriver));
     registry.register(Box::new(drivers::wch_ch32h417_libusb::Ch32h417Driver));
     registry.register(Box::new(drivers::sipeed_slogic_analyzer::SlogicDriver));
+    registry.register(Box::new(drivers::px_logic::PxLogicDriver));
     registry.register(Box::new(drivers::yokogawa_dlm::YokogawaDlmDriver));
     registry.register(Box::new(drivers::pce_322a::Pce322aDriver));
     registry.register(Box::new(drivers::lascar_el_usb::LascarDriver));

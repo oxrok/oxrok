@@ -176,11 +176,17 @@ ATTRS{idVendor}=="1244", ATTRS{idProduct}=="d237", ENV{ID_OXROK}="1"
 # Testo 435, 635, 735 (testo)
 ATTRS{idVendor}=="128d", ATTRS{idProduct}=="0003", ENV{ID_OXROK}="1"
 
+# PX Logic 32, Logic 16 (px-logic)
+ATTRS{idVendor}=="16c0", ATTRS{idProduct}=="05dc", ENV{ID_OXROK}="1"
+
 # dcttech USBRelay (HID) (dcttech-usbrelay)
 ATTRS{idVendor}=="16c0", ATTRS{idProduct}=="05df", ENV{ID_OXROK}="1"
 
 # Braintechnology USB-LPS (fx2lafw)
 ATTRS{idVendor}=="16d0", ATTRS{idProduct}=="0498", ENV{ID_OXROK}="1"
+
+# PX Logic 32 (older firmware) (px-logic)
+ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="5237", ENV{ID_OXROK}="1"
 
 # WCH CH32H417 logic analyzer (WeAct Studio Logic Analyzer V2) (wch-ch32h417-libusb)
 ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="5537", ENV{ID_OXROK}="1"

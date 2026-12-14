@@ -202,6 +202,37 @@ limits = [
   "Not in sigrok: the C driver is the vendor's, proposed in sigrok pull request 275, which oxrok's oracle carries (oxrok/libsigrok).",
 ]
 
+[drivers.px-logic]
+name = "PX Logic 32 and Logic 16"
+libsigrok = ""
+ids = ["px-logic"]
+kind = "logic-analyzer"
+connection = "usb"
+vendor = "PX Logic"
+models = ["Logic 32", "Logic 16 Pro", "Logic 16 Plus", "Logic 16 Base"]
+status = ["emulated"]
+emu = ["px-logic"]
+behaviour = [
+  "Logic 32: 32 channels; Logic 16 Pro, Plus and Base: 16. Up to 1 GHz (500 MHz on the Plus, 250 MHz on the Base) into 4, 2 or 1 Gbit of sample memory; continuous=on streams instead. The samplerates are 100 MHz divided by a whole number and the clocks of 125, 200, 250, 400, 500 and 800 MHz and 1 GHz; any other is refused.",
+  "Three firmware files are needed and oxrok ships none of them: px-logic-mcu.fw, px-logic-fpga-stage1.fw and px-logic-fpga-stage2.fw, from the vendor's PXView software (docs/DEVICES.md has where and their SHA-256).",
+  "The scan uploads the MCU firmware when the analyzer reports another version than 0x56900028; the analyzer then restarts and the open waits for it. The first open after power on uploads the FPGA's two stages, about a second.",
+  "An MCU firmware file that is a vendor image of another version is refused. One the driver does not know is uploaded once for an analyzer; if the analyzer still reports another version afterwards the next scan says so and leaves it.",
+  "The trigger is the analyzer's: one stage of levels and edges on the channels, and triggerslope for its external input (off, r, f, 1, 0, e). captureratio is the share of the sample limit kept from before the trigger.",
+  "voltage_threshold is 0 to 6.668 V, the lower of its two values; filter drops pulses of one sample; clock_edge samples on the falling edge.",
+  "Two PWM outputs, channel groups PWM0 and PWM1: output_frequency, output_duty_cycle (percent) and enabled, each written when it is set.",
+  "With no sample limit a capture runs until it is stopped.",
+  "A capture whose samples stop for 3 s short of the limit, whose transfer fails or whose analyzer is unplugged fails.",
+  "On a USB 2 port the driver warns and uses smaller transfers.",
+  "Not in sigrok: the C driver is the one proposed in sigrok pull request 284, which oxrok's oracle carries (oxrok/libsigrok).",
+]
+limits = [
+  "Never run on an analyzer. The model's samples, its trigger's place and how it counts the sample limit are guesses from the C driver and the vendor's code; a capture of more than 8 channels may stop short of its limit on a real analyzer if the vendor's reading holds.",
+  "Samplerates under 3.2768 MHz use a transfer size the C driver never ran with.",
+  "The emulator attaches at USB 2 speed, so a USB 3 link's transfer sizes have a unit test only.",
+  "An analyzer with the older ids (1a86:5237) is assumed to come back as 16c0:05dc after the MCU upload.",
+  "oxrok firmware fetch has no package for the firmware files yet.",
+]
+
 [drivers.oxla-tn20k]
 name = "oxla logic analyzer on a Sipeed Tang Nano 20K"
 libsigrok = ""

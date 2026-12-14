@@ -8,6 +8,21 @@ release may change the library API.
 
 ### Added
 
+- The `px-logic` driver: the PX Logic 32, Logic 16 Pro, Logic 16 Plus and
+  Logic 16 Base logic analyzers (`16c0:05dc` with the manufacturer string
+  `PX`, `1a86:5237` with older firmware), asked for in #37. Up to 1 GHz,
+  the analyzer's trigger with its external input, the input threshold,
+  the one sample filter, the clock edge and two PWM outputs. It is a port
+  of the driver dogtopus wrote and proposed to sigrok in pull request 284,
+  from the vendor's PXView and their own protocol notes, which the
+  oracle's fork now carries, and has met only the emulator: 145 cases
+  (`tools/emu/px-logic.sh`), 133 of them the same under sigrok-cli in
+  output and USB transactions. It needs three firmware files from the
+  vendor's PXView software, which oxrok does not ship
+  (`docs/DEVICES.md`), and looks at the MCU firmware before it writes it:
+  a vendor image of another version than the driver speaks to is
+  refused, and an unknown file is written once for an analyzer, not at
+  every scan.
 - The `oxla` emulator cases run (#137): 138 goldens in `tests/emu/oxla`,
   written from oxrok on Linux and each read, as there is no C driver to
   compare with.

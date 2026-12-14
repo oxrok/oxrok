@@ -1,0 +1,3 @@
+USB running in HighSpeed mode. Expect degraded performance.
+Failed to receive data from EP_REG: LIBUSB_ERROR_TIMEOUT.
+Failed to read register at 0x2034.
