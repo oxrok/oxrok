@@ -18,7 +18,7 @@ Supported hardware drivers:
   ...</pre>
 </div>
 
-197 ids de driver, la mayoría multímetros.
+198 ids de driver, la mayoría multímetros.
 
 ## 2. Escanea y muestra
 

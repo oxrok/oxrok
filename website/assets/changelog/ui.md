@@ -1,3 +1,11 @@
+## [0.3.0-alpha.9] - 2026-12-14
+
+The ninth pre-release of 0.3.0, nine days after the eighth. Its headline is a new driver, `px-logic`, for the PX Logic 32 and the Logic 16 Pro, Plus and Base; it has run only on the emulator, never on an analyzer. Its firmware comes from the vendor's PXView software, which oxrok does not ship: `oxrok firmware fetch px-logic` downloads it, from the package that oxrok-firmware-fetch 0.2.2 adds. The drivers now log under their driver id, a change for a library user who filters log records by module path, and the release fixes `rigol-ds` on a serial port (#135) and five protocol decoders that panicked or hung on unusual input.
+
+### Changed
+
+- `Cargo.lock`, which `cargo install --locked` builds with, takes serde_json 1.0.157, clearing RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659, and moves off the yanked serde 1.0.229 and owned_ttf_parser 0.25.1.
+
 ## [0.3.0-alpha.8] - 2026-12-05
 
 The eighth pre-release of 0.3.0, on the same day as the seventh. It changes nothing in the crates or in oxrok-ui: it is the first release published to crates.io by the release workflow instead of by hand.
