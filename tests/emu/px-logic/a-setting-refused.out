@@ -1,0 +1,3 @@
+USB running in HighSpeed mode. Expect degraded performance.
+Failed to transmit data to EP_REG: LIBUSB_ERROR_PIPE.
+Failed to write 0x0000c000 to register at 0x1c.

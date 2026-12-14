@@ -1,0 +1,2 @@
+USB running in HighSpeed mode. Expect degraded performance.
+probe_device: Failed to claim the main interface: LIBUSB_ERROR_BUSY.

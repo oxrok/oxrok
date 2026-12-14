@@ -1,0 +1,14 @@
+Driver functions:
+    Logic analyzer
+    Signal generator
+Scan options:
+    conn
+px-logic:conn=BUS.ADDR - PX Logic 32 [S/N: PX32A0000001] with 34 channels: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 P0 P1
+Channel groups:
+    Logic: channels 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31
+    PWM0: channel P0
+    PWM1: channel P1
+Supported configuration options on channel group PWM1:
+    enabled: on, off (current)
+    output_frequency: 7812500.000000 (current)
+    output_duty_cycle: 25.000000 (current)

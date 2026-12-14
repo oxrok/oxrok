@@ -1,0 +1,8 @@
+# Firmware stand-ins for the px-logic model (emu/src/models/px-logic.rs):
+# the MCU firmware and the two FPGA stages the driver uploads. The sizes
+# are those of the vendor's files (SCI_LOGIC.bin, hspi_ddr_RST.bin and
+# hspi_ddr.bin of PXLogic/PXView), so the uploads pad as they would; the
+# contents are the emulator's own, which the model checks byte for byte.
+px-logic-mcu.fw 25804
+px-logic-fpga-stage1.fw 763724
+px-logic-fpga-stage2.fw 763724

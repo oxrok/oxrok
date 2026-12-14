@@ -1036,6 +1036,141 @@ Where oxrok differs from the C driver, each by choice:
   analyzer. The C core's queue has no bound in libsigrok, and grows
   until the memory is gone.
 
+## PX Logic 32 and Logic 16 (px-logic)
+
+`px-logic`: the PX Logic 32, Logic 16 Pro, Logic 16 Plus and Logic 16
+Base, `16c0:05dc` with the manufacturer string `PX` (`1a86:5237` with
+older firmware): 32 or 16 channels, up to 1 GHz into as much as 4 Gbit of
+sample memory, a hardware trigger with an external input, an adjustable
+input threshold and two PWM outputs. Asked for in
+[issue 37](https://github.com/oxrok/oxrok/issues/37).
+
+```sh
+oxrok -d px-logic --show
+oxrok -d px-logic -c samplerate=100m --samples 1m -o capture.sr
+oxrok -d px-logic -c samplerate=10m:captureratio=20 --samples 100k -t 0=r,3=1 -O bits
+oxrok -d px-logic -g PWM0 --set -c output_frequency=1000:output_duty_cycle=25:enabled=on
+```
+
+**Status: emulator only, never run on an analyzer.** 145 cases
+(`tools/emu/px-logic.sh`) on the model (`emu/src/models/px-logic.rs`),
+against the oracle's C driver (`oxrok/libsigrok` at `a6d636fa`): 133 run
+under both tools with the same output and transactions (2 of them
+`--oxrok-fails`), 9 are `--oracle-bug` and 2 `--oracle-differs`, each for
+a difference listed below, and 1 runs under oxrok alone. gcov 90.3% (1015
+of 1124 lines, `tests/emu/px-logic/gcov.txt`). The model is built from a
+reading of the same C driver, of its author's protocol notes
+(`dogtopus/pxlogic`) and of the vendor's own driver, so it shares whatever
+that reading got wrong. Three things in it are guesses that only an
+analyzer settles, and the goldens rest on them (`docs/ROADMAP.md`, "Open
+verification"):
+
+- **What `NUM_SAMPLES` counts.** The C driver writes the sample limit
+  there. The vendor's driver writes bytes (samples times channels over 8,
+  plus one transfer). The model takes the C driver's reading; were it
+  bytes, a capture of more than 8 channels would get fewer samples than
+  its limit, and stop there under either driver (oxrok fails it after 3 s
+  without samples, the C driver waits).
+- **The trigger's place.** The model reports it as the samples kept from
+  before the trigger plus one, so that it is not 0 at capture ratio 0,
+  which the C driver takes for "not triggered yet". The marker is one
+  sample after the edge in the goldens for that reason alone.
+- **The older ids.** That an analyzer on `1a86:5237` comes back as
+  `16c0:05dc` once it has the new MCU firmware.
+
+The driver is not in sigrok. Its C counterpart is the work of dogtopus,
+proposed in [sigrok pull request 284](https://github.com/sigrokproject/libsigrok/pull/284)
+(Copyright (C) 2024-2026 PXView Developers, Copyright (C) 2026 dogtopus,
+GPL-3.0-or-later), written from the vendor's PXView and documented in
+their protocol notes, [dogtopus/pxlogic](https://github.com/dogtopus/pxlogic),
+which name the registers this port uses. The oracle's fork carries it
+unchanged (`oxrok/libsigrok`, `src/hardware/px-logic`).
+
+The emulator attaches at USB 2 speed, where the driver warns and holds a
+transfer to 600000 bytes; the 4 MiB transfers of a USB 3 link have a unit
+test only.
+
+Not emulated on purpose: allocation failures, libusb's own failures (a
+device that cannot be opened, a short write, a transfer that cannot be
+submitted), a transfer of no bytes, a sequence the C driver's worker
+threads get out of order, an interface held by another program at the
+open (the scan before it fails first), and the driver's guards against
+arguments libsigrok never passes.
+
+### Firmware
+
+The analyzer needs three files in a firmware directory, which the vendor
+has not cleared for distribution, so oxrok ships none of them:
+
+| file | vendor's name | bytes | SHA-256 |
+|---|---|---|---|
+| `px-logic-mcu.fw` | `SCI_LOGIC.bin` | 25804 | `da9b1e4912d3bc3757aa1d1ef71c4a19971bdc7ab66a6d31a9754fa82769ceaa` |
+| `px-logic-fpga-stage1.fw` | `hspi_ddr_RST.bin` | 763724 | `1b4bf398a4cafd9d2fb0f118982ebc064db22ebdd50db36097610f82ec45ec69` |
+| `px-logic-fpga-stage2.fw` | `hspi_ddr.bin` | 763724 | `aa2fb803a46886dc77633c7e6fec87ca0a699a3db6a7d22732d3084bd76dd514` |
+
+They are in the vendor's software, `PXLogic/PXView` on GitHub, under
+`PXView/res/` at commit `8be58dea` (unchanged at its `main` on
+2026-12-14). `sigrok-fwextract-px-logic` of sigrok-util pull request 19
+downloads and renames them; `oxrok firmware fetch` has no package for
+them yet (`docs/ROADMAP.md`, "Firmware fetching"). The hashes are that
+extractor's; no copy of the files was made to write this.
+
+The MCU firmware stays in the analyzer's flash. The scan reads its
+version and uploads `px-logic-mcu.fw` when it is not `0x56900028`, the
+version this driver's protocol belongs to; the MCU then restarts, the
+analyzer leaves the bus for a moment and the open waits for it. The FPGA
+forgets its bitstream at power off, so the first open after it uploads the
+two stages (1.5 MB, about a second).
+
+The vendor ties each MCU firmware to a version of the host's protocol,
+and the C driver uploads whatever file has the name. oxrok looks first:
+
+- The file is the `0x56900028` image (by SHA-256): uploaded.
+- It is another image the driver knows (`0x56900027`, the one the
+  extractor pinned first): refused with a message, nothing is written.
+  Uploaded, the MCU would report that version again and every scan would
+  write the flash again.
+- It is unknown: uploaded, with a note at `-l 3`, once for an analyzer in
+  a program's run. If the MCU still reports another version at the next
+  scan, that scan says so and does not write the flash again. A frontend
+  that scans every 2 s would otherwise do so every 2 s.
+
+### Where oxrok differs from the C driver
+
+Each by choice:
+
+- A samplerate no clock makes (3 MHz, 300 MHz) is refused when it is set,
+  with the C driver's message; C takes it and fails the start.
+- 1 and 2 MHz capture. The C driver lists them and cannot start them:
+  under 3.2768 MHz its transfer size comes out as 0 and its buffers of 0
+  bytes count as a failed allocation. oxrok asks for one page a channel,
+  which is its own choice and no C run stands behind it.
+- A capture with no logic channel is refused; sigrok-cli dies of a
+  division by zero.
+- A threshold over 6.668 V, the most the reference makes, is refused; C
+  sends a duty over its period.
+- After an MCU upload an analyzer that had the older ids is found again
+  under the new ones; the C driver waits for the old ones and gives up.
+- The first open after an MCU restart always uploads the bitstream, also
+  on a device a later scan made. In C only the device of the scan that
+  restarted the MCU knows.
+- With no sample limit a capture runs until it is stopped; the C driver
+  ends it after its first transfer.
+- A capture whose transfer fails or brings part of a frame, whose
+  analyzer is unplugged, or whose samples stop for 3 s short of the
+  limit, fails (exit 1). The C driver logs the first two and ends the
+  capture as any other, and never ends on the last two.
+- The settings of one `-c` go to a PWM output with `enabled=on` last
+  (`docs/CLI.md`); sigrok-cli sends them in its hash table's order, the
+  output on before its duty cycle.
+- `-O csv:trigger=true` works with a trigger; libsigrok's csv output
+  overruns its buffer on the two unequal packets a trigger makes.
+
+As in C: a rate over the variant's list is taken (a Logic 16 Base at
+1 GHz), a trigger of two stages is merged into one set of levels and
+edges (`-t 2=01` asks for low and high at once and never fires), and
+`voltage_threshold` uses the lower of its two values.
+
 ## Rigol and Agilent oscilloscopes
 
 Emulated: model `rigol-ds`, on USBTMC, TCP and a serial port: DS1102E,
@@ -4486,6 +4621,9 @@ What the fork has over upstream, at the pinned commit:
   request 275 (`sipeed/libsigrok`, `slogic-dev`, `bf6b346e`), unchanged,
   with the `std_i32_idx()` it adds to `std.c` and a `pthread_create`
   search in `configure.ac`.
+- `px-logic` (`a6d636fa`), the driver of sigrok pull request 284
+  (`dogtopus/libsigrok`, `px-logic`, `68aca15f`), unchanged. It touches
+  no shared code.
 
 Until 2026-11-23 these were upstream `0bc24877` and four patch files in
 `tools/oracle-patches/`; the fork's tree before the WeAct driver
@@ -4495,7 +4633,7 @@ against the patched build stand.
 | Project | Commit | Notes |
 |---|---|---|
 | libserialport | `21b3dfe5f68c205be4086469335fd2fc2ce11ed2` | master, 2024-09-24 |
-| libsigrok | `61cf6c96f6179c2c65b73f5e4e471b980910f4e9` | `oxrok/libsigrok`, branch `oxrok`, 2026-11-30, `0.6.0-git-61cf6c96`; built with `CFLAGS="-O0 -g --coverage" LDFLAGS="--coverage"` for the phase 9b gcov reports, `--disable-bindings`; `hp-3478a` is off for want of libgpib (linux-gpib is not packaged for Fedora) |
+| libsigrok | `a6d636fa3ef127ac8d3f3e779e73da6d2b9b234e` | `oxrok/libsigrok`, branch `oxrok`, 2026-12-14, `0.6.0-git-a6d636fa`; built with `CFLAGS="-O0 -g --coverage" LDFLAGS="--coverage"` for the phase 9b gcov reports, `--disable-bindings`; `hp-3478a` is off for want of libgpib (linux-gpib is not packaged for Fedora) |
 | libsigrokdecode | `97991a3919da6a07c4c87308ae66fb441bd512e3` | the `libsigrokdecode-0.5.3` tag (tag object `1577c435`), the decoders oxrok follows (`docs/DECODERS.md`), with two one-line edits the script makes to build against Python 3.14: `python3-embed` added to the module list in `configure.ac`, and the `PyEval_InitThreads()` call removed (a no-op since 3.7, gone in 3.13). master (`71f45144`, 2024-10-01) renamed the uart and spi annotation classes after 0.5.3, and 17 decoder cases differ against it; its library also refuses to load the 0.5.3 decoders |
 | sigrok-cli | `f44dd91347e7ac797cefc23162b9fcf0b7329f1f` | master, 2024-08-26, `0.8.0-git-f44dd91` |
 

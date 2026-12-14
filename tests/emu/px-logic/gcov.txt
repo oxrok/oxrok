@@ -1,0 +1,58 @@
+gcov px-logic (libsigrok a6d636fa): executable lines reached
+  api.c        87.8%  324 of 369
+  protocol.c   91.5%  691 of 755
+  total        90.3%  1015 of 1124
+never reached, by function (line ranges hold no reached line):
+  api.c
+    process_descriptor: 164, 169, 177
+    probe_device: 214-216
+    scan: 343, 369-372
+    dev_open: 420-421, 433-447
+    dev_close: 467
+    config_get_general: 490, 495, 523-524
+    config_get_pwm: 538, 551-552
+    config_set_general: 596, 599-600
+    config_set_pwm: 612, 624-625
+    config_list_general: 653-655, 669-670
+    config_list_pwm: 687-688
+    config_get: 705
+    config_set: 719
+  protocol.c
+    reg_ep_trx: 247, 252-255, 272-275
+    fwram_ep_tx: 309, 313, 315, 318-321
+    fwram_program: 485, 495, 501-504, 516
+    fpga_reg_sanity_check: 555, 562, 570
+    conf_compute_sample_prepend: 607
+    conf_compute_trigger: 649
+    cap_data_init: 860-861
+    xfer_sample_resubmit: 894-897
+    xfer_sample_event: 938-939
+    xfer_sample_cmp: 980
+    cap_sample_xfer_fini: 1102-1103
+    cap_sample_xfer_init: 1136, 1141-1142, 1146-1148
+    cap_sample_xfer_begin: 1188-1190
+    cap_sample_xfer_end: 1209
+    cap_top_event_handler: 1294-1297
+    px_logic_probe_mcu: 1429
+    px_logic_probe_fpga: 1458
+    px_logic_dev_open: 1493-1495, 1510, 1514, 1524-1525
+    px_logic_send_config: 1679, 1693
+    px_logic_send_config_pwm: 1756-1757
+    px_logic_acquisition_start: 1796-1797, 1802-1804, 1809-1812
+gcov shared sources (libsigrok a6d636fa): executable lines the session reached
+  src/usb.c   67.7%  155 of 229
+  total       67.7%  155 of 229
+never reached, by function (line ranges hold no reached line):
+  src/usb.c
+    usb_source_prepare: 69, 79-82, 87
+    usb_source_dispatch: 138-139, 148
+    usb_pollfd_added: 183
+    usb_pollfd_removed: 208, 221
+    usb_source_new: 266-267, 278-279
+    sr_usb_split_conn: 337, 346, 360, 369
+    sr_usb_find: 405-406, 414-415, 423-425
+    sr_usb_open: never called (449-491)
+    sr_usb_close: never called (494-499)
+    usb_source_add: 509
+    usb_get_port_path: 558
+    usb_match_manuf_prod: never called (570-604)

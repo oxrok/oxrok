@@ -379,6 +379,33 @@ package is checked end to end by its `cargo test --test network --
   suggests an analyzer can be put back, and nothing here has tried);
   and whether it is a command of its own (`oxrok firmware update`), which
   asks before it writes, and never something an open does.
+- PX Logic (`px-logic`, issue 37): a `px-logic` package in
+  `oxrok-firmware-fetch`'s registry (oxrok-util, `firmware/src/registry.rs`),
+  the port of the extractor of sigrok-util pull request 19. It needs no
+  extractor code, only three pinned downloads, as the DSLogic package
+  has: `SCI_LOGIC.bin` (25804 bytes), `hspi_ddr_RST.bin` and
+  `hspi_ddr.bin` (763724 each) from
+  `github.com/PXLogic/PXView/raw/8be58dea74acc300b772915b3adc368691db3075/PXView/res/`,
+  installed as `px-logic-mcu.fw`, `px-logic-fpga-stage1.fw` and
+  `px-logic-fpga-stage2.fw`, with the SHA-256 of `docs/DEVICES.md`
+  (the extractor's; a `--ignored` network test confirms them and the
+  sizes). Once oxrok depends on a release of the crate that has it,
+  `oxrok firmware fetch px-logic` works, a missing file names the
+  package, and `--list-firmware` lists the driver's three files: the
+  driver declares them only when the registry has the package, as
+  `tests/firmware_sources.rs` wants a source for each (`oxla-tn20k`
+  waits for the same release, 0.2.1). **Before the next release tag**:
+  `tools/site-data`, which the website's build runs on the tag's tree,
+  wants every stand-in of `tools/emu/*.firmware` among the files the
+  drivers declare, and fails on `px-logic.firmware` until the driver
+  declares its three. oxrok's own CI does not run it, so nothing is red
+  until the site builds against a tag that has this driver. The files are the vendor's and go nowhere but the user's
+  machine: PXView's repository has no word on redistributing them, so
+  they are not for oxrok-firmware unless the vendor says so in writing.
+  When the vendor ships a new MCU firmware, the driver's version, its
+  table of known images (`protocol::MCU_IMAGES`) and the package's pins
+  move together, after the protocol was checked against the new
+  firmware's host code.
 - LeCroy LogicStudio: the extractors (`LS16Lib.dll`, and the FX2LP
   firmware from `LogicStudio16Load.spt`) are checked on synthetic input
   only. The installer is behind a Teledyne LeCroy account; once one is
@@ -453,6 +480,14 @@ The models are plain Rust with no I/O for this reason; see
   endpoint companions) and 1024 byte bulk packets. `wch-ch32h417-libusb`
   works around the same limit with a `bcdUSB` of 3.00 on a high speed
   link.
+- `px-logic`'s model has no string-descriptor fault (the scan's two
+  string reads), no MCU upload that times out while the flash is
+  written, which the C driver passes over and the author's notes call
+  normal (the model takes the image at once), no MCU that comes back
+  later than the open's 5 s, and no `flashes-to` case: a second scan in
+  one program, which is where the driver's "uploaded once" rule shows,
+  is something the CLI never does, so that rule has a unit test only.
+  Its SuperSpeed transfer sizes wait for the attach above.
 - `sipeed-slogic-analyzer`'s model has no fault that begins after the
   first run (the C driver's failed re-arm, `slogic_usb.c:1116-1117`), no
   short sample transfer (the resubmit rule's other branch) and nothing
@@ -1170,9 +1205,9 @@ oxrok/management.
 
 ## Open verification
 
-`docs/drivers.toml` has 92 entries: 7 have met a real device
+`docs/drivers.toml` has 93 entries: 7 have met a real device
 (`intronix-logicport`, `fx2lafw`, `rigol-ds`, `raspberrypi-pico`, `oxla`,
-`oxla-tn20k`, `sipeed-slogic-analyzer`), 3 a stand-in, 1 is software, 81
+`oxla-tn20k`, `sipeed-slogic-analyzer`), 3 a stand-in, 1 is software, 82
 have met only the emulator. A report from a device's owner is the only thing that moves
 those numbers, and the way in is thin:
 
@@ -1191,6 +1226,30 @@ those numbers, and the way in is thin:
 
 What each driver still needs from a device:
 
+- `px-logic` (the PX Logic 32 and Logic 16, issue 37) has met only the
+  emulator, whose model rests on three guesses (`docs/DEVICES.md`, "PX
+  Logic 32 and Logic 16"). An owner's first runs, with `-l 5` and
+  `OXROK_USB_RECORD`, settle them:
+  - A capture of 16 or 32 channels with a limit well over one transfer
+    (`--samples 10m` at 100 MHz). If it stops short and fails with "no
+    samples for 3 s", `NUM_SAMPLES` counts bytes, as the vendor's driver
+    writes it (`limit_samples * ch_num / 8` plus one transfer), and the
+    driver must write that; the C driver of sigrok pull request 284
+    then has the same fault and its author should hear of it.
+  - A capture with a trigger at `captureratio=0` and at 50, and the
+    `pos_real` the log shows for each ("Triggered after ... point at"):
+    whether it is the samples kept from before the trigger, that plus
+    one as the model says, or something else, and so where the marker
+    belongs.
+  - 1 and 2 MHz, which the C driver cannot start and oxrok runs with a
+    transfer size of one page a channel.
+  - An analyzer with firmware older than `0x56900028`, and one on the
+    older ids `1a86:5237`: that the upload takes (its 100 ms timeout is
+    passed over, as in C), that the analyzer comes back within 5 s, and
+    under which ids.
+  - A USB 3 port: every case so far is a USB 2 link.
+  - The PWM outputs and the threshold on a scope; the external trigger
+    input.
 - `sipeed-slogic-analyzer` (the Sipeed SLogic16 U3 and SLogic32 U3, issue
   38) ran on one SLogic16 U3 on macOS (`docs/DEVICES.md`, "On a real
   SLogic16 U3"). Open from it: at the full 400 MB/s samples are lost

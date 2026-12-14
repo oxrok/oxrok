@@ -1,0 +1,5 @@
+sr: px-logic: USB running in HighSpeed mode. Expect degraded performance.
+sr: px-logic: Failed to receive data from EP_REG: LIBUSB_ERROR_NO_DEVICE.
+sr: px-logic: Failed to write 0x00000000 to register at 0x2030.
+sr: px-logic: Timeout waiting for device.
+Failed to open device.
