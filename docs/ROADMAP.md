@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: 2026-12-06. `v0.2.0` is the stable release and `v0.3.0-alpha.8`
+Status: 2026-12-14. `v0.2.0` is the stable release and `v0.3.0-alpha.9`
 the newest pre-release, both on GitHub and crates.io. All 87 of
 libsigrok's `src/hardware` drivers are ported. Native decoder porting is
 complete: all 111 decoders of libsigrokdecode 0.5.3 are native.
@@ -42,7 +42,7 @@ the detail, and leaves this list when they are gone.
 ## 0.3.0 stable blockers
 
 What a stable 0.3.0 does not ship without: the open issues of the
-`0.3.0` milestone, #134, #135 and #138. Everything else on this
+`0.3.0` milestone, #134 and #138. Everything else on this
 page can follow it.
 
 - Item 1 of [Next](#next) (#134): a capture whose close can hang is not
@@ -50,9 +50,6 @@ page can follow it.
 - A decision on the breaking changes under [Structure](#structure) (#138:
   the `Device` trait's channel defaults, the typed failure kind): in before
   0.3.0 is stable, or kept for 0.4.
-- `Serial::read_data` drops a CR from a binary block
-  (#135; [Driver behaviour](#driver-behaviour)): `rigol-ds` on a serial
-  port loses a sample byte today.
 
 ## Core and library
 

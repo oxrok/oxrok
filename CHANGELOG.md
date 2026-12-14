@@ -6,6 +6,19 @@ release may change the library API.
 
 ## [Unreleased]
 
+## [0.3.0-alpha.9] - 2026-12-14
+
+The ninth pre-release of 0.3.0, nine days after the eighth. Its
+headline is a new driver, `px-logic`, for the PX Logic 32 and the
+Logic 16 Pro, Plus and Base; it has run only on the emulator, never on
+an analyzer. Its firmware comes from the vendor's PXView software, which
+oxrok does not ship: `oxrok firmware fetch px-logic` downloads it, from
+the package that oxrok-firmware-fetch 0.2.2 adds. The drivers now log
+under their driver id, a change for a library user who filters log
+records by module path, and the release fixes `rigol-ds` on a serial
+port (#135) and five protocol decoders that panicked or hung on unusual
+input.
+
 ### Added
 
 - The `px-logic` driver: the PX Logic 32, Logic 16 Pro, Logic 16 Plus and
@@ -40,6 +53,10 @@ release may change the library API.
   (`oxrok::drivers::...`): `Record::target` is now the driver id, and
   `Record::module_path` still gives the module. The rest of oxrok
   keeps its module paths as targets.
+- `Cargo.lock`, which `cargo install --locked` builds with, takes
+  serde_json 1.0.157, clearing RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
+  RUSTSEC-2026-0659, and moves off the yanked serde 1.0.229 and
+  owned_ttf_parser 0.25.1.
 
 ### Fixed
 
@@ -73,6 +90,17 @@ release may change the library API.
   dropped the 0x0d, so `rigol-ds` on a serial port lost a sample, and
   one that ended on a 0x0a ended the block early. Only a line end after
   the block's length counts, where libsigrok drops the byte too (#135).
+
+### Known issues
+
+- `px-logic` has met only the emulator, built from the C driver and the
+  vendor's protocol notes; no PX Logic analyzer has run it yet. 12 of
+  its 145 emulator cases differ from sigrok-cli, each marked with what
+  the C driver does there in `tools/emu/px-logic.sh`.
+- The open issues of the 0.3.0 milestone still stand: a stop or a close
+  can hang in 39 drivers when nobody reads the queue (#134), and the
+  breaking API changes are still to be decided, before 0.3.0 or in 0.4
+  (#138).
 
 ## [0.3.0-alpha.8] - 2026-12-05
 
