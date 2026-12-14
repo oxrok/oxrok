@@ -141,7 +141,7 @@ authors = ["Miguel Angel Ajo <mangel.ajo@gmail.com>"]
 [workspace.dependencies]
 oxrok = { path = ".", version = "0.3.0-alpha.8", default-features = false }
 # firmware/ in oxrok-util: the firmware registry and extractors.
-oxrok-firmware-fetch = { version = "0.2.0", default-features = false }
+oxrok-firmware-fetch = { version = "0.2.2", default-features = false }
 log = "0.4"
 thiserror = "2"
 clap = { version = "4", features = ["derive"] }

@@ -93,9 +93,9 @@ pub const OLD_ID: UsbId = UsbId { vendor: protocol::OLD_VID, product: protocol::
 const POLL: Duration = Duration::from_millis(20);
 /// The silence, once samples are due, that fails a capture.
 const SILENCE: Duration = Duration::from_secs(3);
-const FIRMWARE_HINT: &str = "see docs/DEVICES.md, px-logic";
-/// The package of `oxrok-firmware-fetch` the firmware files will come from.
-const PACKAGE: &str = "px-logic";
+const FIRMWARE_HINT: &str = "oxrok firmware fetch px-logic downloads it";
+/// Where the firmware files come from, for `--list-firmware`.
+const FIRMWARE_SOURCE: &str = "the vendor's PXView software, see docs/DEVICES.md";
 
 /// The driver.
 pub struct PxLogicDriver;
@@ -317,20 +317,14 @@ impl Driver for PxLogicDriver {
         &CLASSES
     }
 
-    /// The three files, once the registry of `oxrok-firmware-fetch` has
-    /// the package that says where they come from (`tests/firmware_sources.rs`
-    /// wants a source for every file a driver names; `oxla-tn20k` waits
-    /// the same way). Until then `docs/DEVICES.md` is where they are named.
+    /// The three files of the `px-logic` package of `oxrok-firmware-fetch`.
     fn firmware(&self) -> Vec<FirmwareDependency> {
-        if crate::core::firmware::fetch::package(PACKAGE).is_none() {
-            return Vec::new();
-        }
         vec![
-            FirmwareDependency::upload([protocol::MCU_FW_NAME], "oxrok firmware fetch px-logic")
+            FirmwareDependency::upload([protocol::MCU_FW_NAME], FIRMWARE_SOURCE)
                 .note("the MCU's, uploaded when the analyzer has another version"),
             FirmwareDependency::upload(
                 [protocol::FPGA_STAGE1_NAME, protocol::FPGA_STAGE2_NAME],
-                "oxrok firmware fetch px-logic",
+                FIRMWARE_SOURCE,
             )
             .note("the FPGA's two stages, uploaded after each power on"),
         ]
