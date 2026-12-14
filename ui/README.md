@@ -2,19 +2,19 @@
 
 A Rust/egui frontend for
 [oxrok](https://github.com/oxrok/oxrok): the capture, display,
-measurement and decoding UI for oxrok devices. Version `0.3.0-alpha.8`,
-built on oxrok `0.3.0-alpha.8`.
+measurement and decoding UI for oxrok devices. Version `0.3.0-alpha.9`,
+built on oxrok `0.3.0-alpha.9`.
 
 ## Install
 
 ```sh
-cargo install --locked oxrok-ui --version 0.3.0-alpha.8
+cargo install --locked oxrok-ui --version 0.3.0-alpha.9
 ```
 
 To try it without hardware, install with the built-in mock devices:
 
 ```sh
-cargo install --locked --features mock oxrok-ui --version 0.3.0-alpha.8
+cargo install --locked --features mock oxrok-ui --version 0.3.0-alpha.9
 ```
 
 `--locked` builds with the tested dependency versions; without it, a
