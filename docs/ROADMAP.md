@@ -1193,10 +1193,11 @@ oxrok/management.
   panel since then goes off again. Outputs want a set when the switch
   changes and a panel value that follows the device's read-back.
 - A write-only `enabled` stays hidden: the device-scope "all outputs"
-  of the relay boards (`devantech-eth008`, `icstation-usbrelay`,
-  `hp-59306a`) and of `juntek-jds6600`, and the `arachnid-labs-re-load-pro`
-  load's own switch. A switch cannot show a state the device does not
-  report; these want an On and an Off button.
+  of the relay boards (`devantech-eth008`, `dcttech-usbrelay`,
+  `icstation-usbrelay`) and of `juntek-jds6600`, every relay of
+  `hp-59306a`, and the `arachnid-labs-re-load-pro` load's own switch. A
+  switch cannot show a state the device does not report; these want an
+  On and an Off button.
 
 ## Open verification
 
