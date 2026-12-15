@@ -1182,6 +1182,22 @@ oxrok/management.
   each oxrok open sends the line state twice (the `.tx` normalisation
   hides it). Kept rather than relaxing `forbid(unsafe_code)`.
 
+## oxrok-ui
+
+- Device options reach the device only when a capture starts
+  (`caps::apply_options`, from the backend's `apply`). A PWM output's,
+  a supply's or a relay's `enabled`, shown since #37, switches nothing
+  until the next capture. A start also sets every writable option to
+  the panel's value, which is the one read when the device was opened
+  unless it was changed there, so an output switched on at the front
+  panel since then goes off again. Outputs want a set when the switch
+  changes and a panel value that follows the device's read-back.
+- A write-only `enabled` stays hidden: the device-scope "all outputs"
+  of the relay boards (`devantech-eth008`, `icstation-usbrelay`,
+  `hp-59306a`) and of `juntek-jds6600`, and the `arachnid-labs-re-load-pro`
+  load's own switch. A switch cannot show a state the device does not
+  report; these want an On and an Off button.
+
 ## Open verification
 
 `docs/drivers.toml` has 93 entries: 7 have met a real device
