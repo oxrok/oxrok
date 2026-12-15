@@ -460,13 +460,33 @@ The models are plain Rust with no I/O for this reason; see
   works around the same limit with a `bcdUSB` of 3.00 on a high speed
   link.
 - `px-logic`'s model has no string-descriptor fault (the scan's two
-  string reads), no MCU upload that times out while the flash is
-  written, which the C driver passes over and the author's notes call
-  normal (the model takes the image at once), no MCU that comes back
-  later than the open's 5 s, and no `flashes-to` case: a second scan in
-  one program, which is where the driver's "uploaded once" rule shows,
-  is something the CLI never does, so that rule has a unit test only.
-  Its SuperSpeed transfer sizes wait for the attach above.
+  string reads), no MCU that comes back later than the open's 5 s, and
+  no `flashes-to` case: a second scan in one program, which is where the
+  driver's "uploaded once" and "not again after a part" rules show, is
+  something the CLI never does, so those rules have unit tests only.
+  `mcu-late` past the driver's timeout ends with no bytes counted, as
+  vusb completes an unlinked OUT transfer empty; the count a real host
+  controller gives there (`mcu-takes` stands in for it) needs vusb to
+  report the bytes taken before an unlink. Its SuperSpeed transfer sizes
+  wait for the attach above.
+- `px-logic`'s MCU upload window differs from the vendor's: PXView's
+  `firmware_config()` (PXLogic/libsigrok, branch `pxview-fork`,
+  `src/hardware/pxlogic/pxlogic.c`) sends the padded 48 KiB image three
+  times over (144 KiB) and writes `FWRAM_WRITE_END` as start plus
+  length (`0x30000`), where the C driver of pull request 284 and this
+  port send it once with `FWRAM_WRITE_END` the length (`0xc000`, equal
+  to the start). Why the vendor repeats it, and whether the MCU takes
+  the single copy as the whole image, only an analyzer (or a capture of
+  PXView's upload) shows; it bears on issue 37, and the author of the C
+  driver should hear of it.
+- `px-logic` reads a register's answer without checking it is the
+  answer to its request. The answer has the request's layout (the
+  author's notes; neither the C driver nor PXView checks it), so the key
+  and address may be echoed, which would let the driver drop a late
+  answer to an earlier request (after a timed-out read) rather than take
+  it for the MCU's version and upload firmware to a healthy analyzer.
+  Whether a real analyzer echoes them is for an owner's `-l 5` log
+  (`reg ... =>` lines with `OXROK_USB_RECORD`) to show.
 - `sipeed-slogic-analyzer`'s model has no fault that begins after the
   first run (the C driver's failed re-arm, `slogic_usb.c:1116-1117`), no
   short sample transfer (the resubmit rule's other branch) and nothing
@@ -1223,9 +1243,13 @@ What each driver still needs from a device:
   - 1 and 2 MHz, which the C driver cannot start and oxrok runs with a
     transfer size of one page a channel.
   - An analyzer with firmware older than `0x56900028`, and one on the
-    older ids `1a86:5237`: that the upload takes (its 100 ms timeout is
-    passed over, as in C), that the analyzer comes back within 5 s, and
-    under which ids.
+    older ids `1a86:5237`: how long the 48 KiB upload takes (the driver
+    waits up to 10 s, C 100 ms), that the analyzer comes back within
+    5 s, and under which ids. Issue 37 reported an upload that went out
+    in part and left an analyzer soft bricked: whether the MCU writes its
+    flash as the image arrives or once it is all in, and what it runs
+    after a restart that follows a part, decide whether a part needs
+    more than the driver's "no restart, no second upload in the run".
   - A USB 3 port: every case so far is a USB 2 link.
   - The PWM outputs and the threshold on a scope; the external trigger
     input.

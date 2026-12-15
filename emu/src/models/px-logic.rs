@@ -42,8 +42,10 @@
 //! **Firmware**: `MCU_FW_VERSION` (`2034`) holds the MCU firmware's
 //! version; the driver wants `56900028` (`mcu=HEX` sets it at the attach,
 //! that by default). A firmware upload writes `FWRAM_WRITE_START`, `_END`
-//! (the length, not an end address: both drivers write the padded size
-//! there) and `_BANK`, then sends the image on endpoint 3 OUT: bank 0 at
+//! (the length, as the C driver writes it; the vendor's driver writes
+//! start plus length, the same for the FPGA at 0, and sends the MCU's
+//! image three times over to `30000`, which the model does not take) and
+//! `_BANK`, then sends the image on endpoint 3 OUT: bank 0 at
 //! `c000` for the MCU, 48 KiB padded with `ff`, bank 4 at 0 for the FPGA,
 //! padded with zeros to whole pages (one more page when the size is
 //! already whole, the driver's `ALIGN_4K`), stage 1 and then stage 2. The
@@ -119,7 +121,18 @@
 //! merges into one; that trigger never fires), a PWM duty over its period
 //! or a period that wrapped below 0 (a huge frequency).
 //!
-//! **Faults**, all off by default: `stall-reg=HEX` STALLs every request
+//! **Faults**, all off by default: `mcu-late=MS` NAKs the MCU image for
+//! MS ms from its first offer and then takes it whole (assumed: an MCU
+//! that writes its flash before it takes more; nothing says how long a
+//! real one takes); over the driver's timeout, the host gives up and,
+//! as vusb completes an OUT transfer it unlinks with no bytes, counts
+//! none sent (a host controller would count what the device took).
+//! `mcu-takes=N` takes the first N bytes of the MCU image and ends the
+//! transfer there, short (an emulation artifact: a device cannot end an
+//! OUT transfer, the host's timeout would; what the host counts is the
+//! same). A restart after a part of the image leaves the MCU on the
+//! version it had (assumed: whether a real MCU then runs its old
+//! firmware, a broken one or none, no source says). `stall-reg=HEX` STALLs every request
 //! for that register on endpoint 1 OUT, `mute-reg=HEX` answers none,
 //! `nack-reg=HEX` answers a write of it without `fefefefe` (a STALL that
 //! comes once for each request is an emulation artifact: a real one halts
@@ -133,6 +146,7 @@ use crate::descriptor::{self, DeviceDescriptor};
 use crate::model::{Descriptors, DeviceModel, Reply, Setup, Speed, Violations};
 use crate::{Error, Result};
 use sha2::{Digest, Sha256};
+use std::time::{Duration, Instant};
 
 /// The model name.
 pub const NAME: &str = "px-logic";
@@ -140,8 +154,8 @@ pub const NAME: &str = "px-logic";
 pub const ABOUT: &str = "PX Logic 32 and 16 logic analyzers (16c0:05dc, registers over bulk, MCU firmware \
                          and FPGA bitstream uploads); model=32|16pro|16plus|16base, variant=N, ids=old, \
                          manufacturer=TEXT, serial=TEXT, mcu=HEX, flashes-to=HEX, fpga=0|1, reg=HEX:HEX, ti=0|1, \
-                         trigger-polls=N; faults: stall-reg=HEX, mute-reg=HEX, nack-reg=HEX, \
-                         fpga-late=N, stall-status=N, stall-in=N, ragged=N";
+                         trigger-polls=N; faults: mcu-late=MS, mcu-takes=N, stall-reg=HEX, mute-reg=HEX, \
+                         nack-reg=HEX, fpga-late=N, stall-status=N, stall-in=N, ragged=N";
 
 /// The ids of current MCU firmware, the shared libusb id.
 pub const VID: u16 = 0x16c0;
@@ -394,6 +408,8 @@ pub struct PxLogic {
     product: String,
     serial: String,
     flashes_to: u32,
+    mcu_late: Option<Duration>,
+    mcu_takes: Option<usize>,
     ti: bool,
     trigger_polls: u32,
     stall_reg: Vec<u32>,
@@ -414,6 +430,8 @@ pub struct PxLogic {
     window: Window,
     /// The MCU image uploaded whole since the attach.
     mcu_uploaded: bool,
+    /// When the MCU image under `mcu-late` was first offered.
+    late_since: Option<Instant>,
     late_left: u32,
     /// `STOP` `ffffffff` written, and the settings since.
     setting: Option<Settings>,
@@ -477,6 +495,8 @@ pub fn build(options: &[(String, String)]) -> Result<Box<dyn DeviceModel>> {
             "serial" => dev.serial = text()?,
             "mcu" => dev.mcu = hex(k, v)?,
             "flashes-to" => dev.flashes_to = hex(k, v)?,
+            "mcu-late" => dev.mcu_late = Some(Duration::from_millis(number(1, 60_000)?.into())),
+            "mcu-takes" => dev.mcu_takes = Some(number(1, FWRAM_MCU_SIZE as u32 - 1)? as usize),
             "fpga" => fpga = number(0, 1)? == 1,
             "reg" => {
                 let (a, val) = v
@@ -526,6 +546,8 @@ impl PxLogic {
             product: KINDS[0].product.to_owned(),
             serial: SERIAL.to_owned(),
             flashes_to: MCU_FW_VERSION,
+            mcu_late: None,
+            mcu_takes: None,
             ti: false,
             trigger_polls: 0,
             stall_reg: Vec::new(),
@@ -547,6 +569,7 @@ impl PxLogic {
             reply: None,
             window: Window::default(),
             mcu_uploaded: false,
+            late_since: None,
             late_left: 0,
             setting: None,
             capture: None,
@@ -693,6 +716,7 @@ impl PxLogic {
             self.old_ids = false;
         }
         self.mcu_uploaded = false;
+        self.late_since = None;
         self.out_of_step = self.fpga != Fpga::Blank;
         self.regs.retain(|a, _| *a < 0x2000);
         self.window = Window::default();
@@ -873,6 +897,16 @@ impl PxLogic {
     }
 
     fn upload(&mut self, data: &[u8], v: &mut Violations) -> Reply {
+        if self.window.bank == Some(FWRAM_MCU) {
+            if self.mcu_held() {
+                // The window stays for the transfer, offered again.
+                return Reply::Nak;
+            }
+            if let Some(n) = self.mcu_takes {
+                self.window = Window::default();
+                return Reply::Data(vec![0; n.min(data.len())]);
+            }
+        }
         let w = std::mem::take(&mut self.window);
         let (Some(start), Some(end), Some(bank)) = (w.start, w.end, w.bank) else {
             v.report("a firmware upload with FWRAM_WRITE_START, _END or _BANK unwritten since the last");
@@ -916,6 +950,17 @@ impl PxLogic {
             other => v.report(format!("a firmware upload to bank {other}, not 0 (MCU) or 4 (FPGA)")),
         }
         Reply::ack()
+    }
+
+    /// Whether the MCU image is held back (`mcu-late`).
+    fn mcu_held(&mut self) -> bool {
+        let Some(late) = self.mcu_late else { return false };
+        let since = *self.late_since.get_or_insert_with(Instant::now);
+        if since.elapsed() < late {
+            return true;
+        }
+        self.late_since = None;
+        false
     }
 
     fn samples(&mut self, max: usize, v: &mut Violations) -> Reply {
@@ -1218,6 +1263,33 @@ mod tests {
         write(dev.as_mut(), REG_FWRAM_WRITE_BANK, FWRAM_FPGA, &mut v);
         dev.out(EP_FWRAM, &[0; 100], &mut v);
         expect(&mut v, &["FWRAM_WRITE_END says 4096", "not whole pages", "not 0", "neither stage"]);
+    }
+
+    #[test]
+    fn mcu_image_late_or_in_part() {
+        let mut v = Violations::default();
+        let image = padded(&stand_in(MCU_FW.0, MCU_FW.1), FWRAM_MCU_SIZE, 0xff);
+        let window = |dev: &mut dyn DeviceModel, v: &mut Violations| {
+            write(dev, REG_FWRAM_WRITE_START, FWRAM_MCU_ADDR, v);
+            write(dev, REG_FWRAM_WRITE_END, FWRAM_MCU_SIZE as u32, v);
+            write(dev, REG_FWRAM_WRITE_BANK, FWRAM_MCU, v);
+        };
+        let mut late = build(&opts(&[("mcu", "56900027"), ("mcu-late", "50")])).unwrap();
+        window(late.as_mut(), &mut v);
+        assert_eq!(late.out(EP_FWRAM, &image, &mut v), Reply::Nak);
+        assert_eq!(late.out(EP_FWRAM, &image, &mut v), Reply::Nak);
+        std::thread::sleep(Duration::from_millis(60));
+        assert_eq!(late.out(EP_FWRAM, &image, &mut v), Reply::ack());
+        expect(&mut v, &[]);
+        late.out(EP_REG, &request(KEY_WRITE, REG_MCU_RESET, 0), &mut v);
+        assert_eq!(read(late.as_mut(), REG_MCU_FW_VERSION, &mut v), MCU_FW_VERSION);
+        let mut part = build(&opts(&[("mcu", "56900027"), ("mcu-takes", "20480")])).unwrap();
+        window(part.as_mut(), &mut v);
+        assert_eq!(part.out(EP_FWRAM, &image, &mut v), Reply::Data(vec![0; 20480]));
+        expect(&mut v, &[]);
+        part.out(EP_REG, &request(KEY_WRITE, REG_MCU_RESET, 0), &mut v);
+        assert_eq!(read(part.as_mut(), REG_MCU_FW_VERSION, &mut v), 0x5690_0027);
+        assert!(build(&opts(&[("mcu-takes", "0")])).is_err());
     }
 
     #[test]

@@ -244,6 +244,19 @@ emu_cases() {
     emu_case "MCU upload, scan" --keep-header --filter "$C" -- -d $P --scan
     emu_options mcu=56900000 fpga=1
     emu_case "MCU upload from the boot loader's version" --digest --filter "$B" -- -d $P -C $CH -c samplerate=$R --samples $S -O bits
+    # An MCU that takes its image slowly or in part (issue 37). The model
+    # takes it after 1 s, ten times the C driver's timeout: C restarts the
+    # MCU after 100 ms with none of it in, oxrok waits and uploads it
+    # whole.
+    emu_options mcu=56900027 mcu-late=1000
+    emu_case "MCU upload, slow" --oracle-differs "protocol.c:34, 1427-1433: MCU_PROGRAM_DELAY is 100 ms and a timeout is taken for the MCU writing its flash, so the MCU is restarted with none of the image in and the capture runs on the old firmware" --digest --filter "$B" -- -d $P -C $CH -c samplerate=$R --samples $S -O bits
+    # Part of the image, after which the transfer ends: both drivers stop
+    # the scan without restarting the MCU; oxrok says what to do.
+    emu_options mcu=56900027 mcu-takes=20480
+    emu_case "MCU upload in part" --oracle-bug "protocol.c:1428: a part of the MCU image ends the scan with the transfer's message alone, nothing on the analyzer's state or what to do" --expect-fail --stderr --filter "$E" -- -d $P --samples $S
+    # None of it within oxrok's 10 s: no restart either.
+    emu_options mcu=56900027 mcu-late=20000
+    emu_case "MCU upload never taken" --oracle-differs "protocol.c:1427-1433: a timeout of the MCU image is taken for the MCU writing its flash and the MCU is restarted whatever went out (here nothing), so the capture runs on the old firmware" --expect-fail --stderr --filter "$E" --timeout 40 -- -d $P --samples $S
     # The older ids with current firmware.
     emu_options ids=old
     emu_case "older ids" --digest --filter "$B" -- -d $P -C $CH -c samplerate=$R --samples $S -O bits

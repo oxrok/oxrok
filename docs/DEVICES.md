@@ -1052,11 +1052,11 @@ oxrok -d px-logic -c samplerate=10m:captureratio=20 --samples 100k -t 0=r,3=1 -O
 oxrok -d px-logic -g PWM0 --set -c output_frequency=1000:output_duty_cycle=25:enabled=on
 ```
 
-**Status: emulator only, never run on an analyzer.** 145 cases
+**Status: emulator only, never run on an analyzer.** 148 cases
 (`tools/emu/px-logic.sh`) on the model (`emu/src/models/px-logic.rs`),
 against the oracle's C driver (`oxrok/libsigrok` at `a6d636fa`): 133 run
 under both tools with the same output and transactions (2 of them
-`--oxrok-fails`), 9 are `--oracle-bug` and 2 `--oracle-differs`, each for
+`--oxrok-fails`), 10 are `--oracle-bug` and 4 `--oracle-differs`, each for
 a difference listed below, and 1 runs under oxrok alone. gcov 90.3% (1015
 of 1124 lines, `tests/emu/px-logic/gcov.txt`). The model is built from a
 reading of the same C driver, of its author's protocol notes
@@ -1135,6 +1135,26 @@ and the C driver uploads whatever file has the name. oxrok looks first:
   scan, that scan says so and does not write the flash again. A frontend
   that scans every 2 s would otherwise do so every 2 s.
 
+The upload waits up to 10 s for the analyzer to take the 48 KiB image
+(the vendor's PXView waits as long as it takes; the C driver 100 ms).
+When the analyzer takes only a part of it in that time, oxrok says how
+many bytes went out, leaves the MCU running (no restart, as PXView does
+after a failed upload) and does not upload again in the same run of the
+program, so a frontend that scans every 2 s does not write the flash
+every 2 s. What to do then:
+
+1. Leave the analyzer plugged in and run the program again: its first
+   scan uploads the whole image once more while the old firmware still
+   runs.
+2. If the analyzer no longer answers, unplug it, plug it in again and
+   scan once more.
+3. If it does not come back, the vendor's PXView uploads the MCU
+   firmware too. Failing that, the analyzer's boot button (beside the
+   USB-C port, reached with a SIM tool) held while plugging it in starts
+   the CH569's ROM loader, which tools such as `wch-isp` can write the
+   flash through ([dogtopus/pxlogic](https://github.com/dogtopus/pxlogic),
+   "Boot button").
+
 ### Where oxrok differs from the C driver
 
 Each by choice:
@@ -1149,6 +1169,10 @@ Each by choice:
   division by zero.
 - A threshold over 6.668 V, the most the reference makes, is refused; C
   sends a duty over its period.
+- The MCU image gets 10 s to go out, not 100 ms, and an image that
+  went out only in part is not followed by an MCU restart; C restarts
+  the MCU after any timeout. The next scan of the run does not upload
+  again.
 - After an MCU upload an analyzer that had the older ids is found again
   under the new ones; the C driver waits for the old ones and gives up.
 - The first open after an MCU restart always uploads the bitstream, also
