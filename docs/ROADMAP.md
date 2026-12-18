@@ -1253,6 +1253,11 @@ What each driver still needs from a device:
   threshold's real levels, the key, and whether 200 MHz with 16
   channels (400 MB/s) holds through nusb: the transfers are the C
   driver's 32 of 256 KiB. Record a capture and hold the model to it.
+  The firmware's own threshold is unread: `a5` answers a byte neither
+  driver uses, so what the DAC holds after power-on is unknown and
+  `voltage_threshold` reports `DEFAULT_THRESHOLD` until a capture sets
+  one. What that byte says, and the board's real power-on level, are
+  worth recording — they would settle whether the default is right.
   The original board (serial `01`, with the ADC mode) is in nobody's
   hands; its ADC path follows the C and oxrok's own choices
   (`docs/DEVICES.md`).

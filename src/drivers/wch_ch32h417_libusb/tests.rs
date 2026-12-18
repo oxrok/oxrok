@@ -407,8 +407,10 @@ fn settings_that_go_to_the_device_at_once() {
     assert_eq!(taken(&state), ["af 37", "answer bf"]);
     assert_eq!(dev.get(&LED_BRIGHTNESS, None).unwrap(), Value::U64(55));
     assert!(dev.set(&LED_BRIGHTNESS, &Value::U64(101), None).is_err());
-    // 0.6 V on the pins is 1.0 V at the input: ten tenths, bit 15 set.
-    assert_eq!(dev.get(&Key::VoltageThreshold, None).unwrap(), Value::RangeF64(0.0, 0.0));
+    // Nothing was set, so the threshold in force is reported: 0 would be
+    // no voltage on either board, and a frontend clamping it onto the
+    // range would probe at 0.6 V.
+    assert_eq!(dev.get(&Key::VoltageThreshold, None).unwrap(), Value::RangeF64(1.5, 1.5));
     dev.set(&Key::VoltageThreshold, &Value::RangeF64(0.6, 0.6), None).unwrap();
     assert_eq!(taken(&state), ["a1 80 0a", "answer b1"]);
     assert_eq!(dev.get(&Key::VoltageThreshold, None).unwrap(), Value::RangeF64(0.6, 0.6));
