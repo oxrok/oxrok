@@ -9,6 +9,31 @@ decoders run unchanged, on a built-in RustPython interpreter (feature
 
 oxrok *is not* part of the sigrok project.
 
+## The ui
+
+`oxrok-ui` is the capture, display, measurement and decoding frontend, in
+Rust and egui. It lives in [`ui/`](https://github.com/oxrok/oxrok/tree/main/ui);
+its [README](https://github.com/oxrok/oxrok/blob/main/ui/README.md) has the
+install commands, the packages and more screenshots.
+
+The capture view, zoomed to a 2 ms window:
+
+![Capture](https://raw.githubusercontent.com/oxrok/oxrok/main/ui/docs/screenshots/capture.png)
+
+Protocol analyzers: bubbles above their channels and the searchable data
+table:
+
+![Analyzers](https://raw.githubusercontent.com/oxrok/oxrok/main/ui/docs/screenshots/analyzers.png)
+
+A marker pair, a range measurement with its metrics popup, and the Timing
+Markers panel:
+
+![Markers and measurements](https://raw.githubusercontent.com/oxrok/oxrok/main/ui/docs/screenshots/markers.png)
+
+The start screen:
+
+![Start screen](https://raw.githubusercontent.com/oxrok/oxrok/main/ui/docs/screenshots/start-screen.png)
+
 ## How it was written
 
 oxrok was translated from the sigrok C and Python code into Rust, using
