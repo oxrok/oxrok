@@ -1139,4 +1139,90 @@ mod tests {
         name_by_conn(&mut own, "SN42", "/dev/cu.usbmodem3", Some("USB"));
         assert_eq!((own.id.clone(), own.conn.as_deref()), (info().id, Some("/dev/cu.usbmodem3")));
     }
+
+    /// Finds one [`caps::tests::pwm::Pwm`], whose outputs outlive a scan.
+    struct PwmDriver {
+        out: Arc<std::sync::Mutex<[caps::tests::pwm::Out; 2]>>,
+    }
+
+    impl Driver for PwmDriver {
+        fn id(&self) -> &'static str {
+            "test-pwm"
+        }
+        fn long_name(&self) -> &'static str {
+            "A logic analyzer with two PWM outputs"
+        }
+        fn classes(&self) -> &'static [DeviceClass] {
+            &[DeviceClass::LogicAnalyzer]
+        }
+        fn scan(&self, _: &[(Key, Value)]) -> oxrok::core::Result<Vec<Box<dyn OxDevice>>> {
+            let mut d = caps::tests::pwm::Pwm::new();
+            d.out = self.out.clone();
+            Ok(vec![Box::new(d)])
+        }
+    }
+
+    /// Issue #37: the device options of a PWM output have its switch,
+    /// and it reaches the device's settings. With `OXROK_UI_SHOTS` set to
+    /// a folder, saves `pwm_options.png` there.
+    #[test]
+    fn a_pwm_outputs_switch_is_in_the_device_options() {
+        use crate::app::dialogs::FixedDialogs;
+        use crate::app::{AppOptions, LaApp};
+        use egui_kittest::Harness;
+        use egui_kittest::kittest::Queryable;
+
+        let out = caps::tests::pwm::Pwm::new().out;
+        let mut registry = Registry::new();
+        registry.register(Box::new(PwmDriver { out: out.clone() }));
+        let backend = OxrokBackend { registry, only: None, cache: Arc::default(), conns: Mutex::new(Vec::new()) };
+        let mut h = Harness::builder().with_size([1000.0, 1100.0]).build_eframe(move |cc| {
+            LaApp::with_options(
+                cc,
+                AppOptions {
+                    backend: Arc::new(backend),
+                    clock: Arc::new(crate::core::ManualClock::new()),
+                    dialogs: Arc::new(FixedDialogs(None)),
+                    settings_path: None,
+                    animation_speed: 0.0,
+                    scan_sync: true,
+                    profiles_dir: None,
+                    extra_builtin_profiles: Vec::new(),
+                    mock_decoders: false,
+                },
+            )
+        });
+        h.run();
+        let name = h.state().devices().unwrap().iter().find(|d| d.driver == "test-pwm").expect("found").display_name();
+        h.get_by_label(&name).click();
+        let t0 = std::time::Instant::now();
+        while !h.state().session().is_some_and(|s| s.caps.is_some()) {
+            assert!(t0.elapsed() < std::time::Duration::from_secs(30), "timed out opening");
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num1);
+        h.run_steps(3);
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Device options").click();
+        h.run_steps(3);
+        h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "PWM0").click();
+        h.run_steps(3);
+        h.get_by_role_and_label(egui::accesskit::Role::Switch, "Enabled").scroll_to_me();
+        h.run_steps(20);
+        if let Some(dir) = std::env::var_os("OXROK_UI_SHOTS") {
+            h.render().expect("render").save(std::path::Path::new(&dir).join("pwm_options.png")).expect("save");
+        }
+        h.get_by_role_and_label(egui::accesskit::Role::Switch, "Enabled").click();
+        h.run_steps(3);
+        let pwm0 = crate::backend::OptionScope::Group("PWM0".into());
+        let s = h.state().session().unwrap();
+        assert_eq!(s.settings.device_options[&pwm0]["enabled"], ConfValue::Bool(true));
+        // The next capture's configuration sets it.
+        let cfg = s.device_config(Vec::new());
+        assert_eq!(cfg.options[&pwm0]["enabled"], ConfValue::Bool(true));
+        if let Some(dir) = std::env::var_os("OXROK_UI_SHOTS") {
+            h.render().expect("render").save(std::path::Path::new(&dir).join("pwm_options_on.png")).expect("save");
+        }
+    }
 }

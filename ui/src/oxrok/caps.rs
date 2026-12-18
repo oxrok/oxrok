@@ -27,7 +27,6 @@ const EXCLUDED: &[&str] = &[
     "logic_threshold_custom",
     "logic_channels",
     "analog_channels",
-    "enabled",
     "sessionfile",
     "capturefile",
     "capture_unitsize",
@@ -38,8 +37,49 @@ const EXCLUDED: &[&str] = &[
     "continuous",
 ];
 
-fn excluded(key: &Key) -> bool {
-    EXCLUDED.contains(&key.id())
+/// Whether the options panel leaves `desc` out.
+///
+/// `enabled` is shown only where the device reads it back. In oxrok it
+/// never enables a capture channel (`Device::enable_channel` does that,
+/// and the channel list has its checkboxes): it switches an output, a
+/// PWM output's (px-logic, kingst-la2016), a power supply's or a load's,
+/// a generator's, a relay's. Where it is write-only it is a command, as a
+/// relay board's "all outputs" at device scope, and a switch could not
+/// show the state it left.
+fn excluded(desc: &OptionDesc) -> bool {
+    EXCLUDED.contains(&desc.key.id()) || (desc.key == Key::Enabled && !desc.access.get)
+}
+
+/// The options of a scope in the order `apply_options` sets them: an
+/// output switched on after the settings it switches on (a PWM output's
+/// frequency, a supply's voltage), switched off before them.
+fn apply_order(
+    mut descs: Vec<OptionDesc>,
+    want: Option<&std::collections::BTreeMap<String, ConfValue>>,
+) -> Vec<OptionDesc> {
+    let on = want.and_then(|w| w.get(Key::Enabled.id())).is_some_and(|v| matches!(v, ConfValue::Bool(true)));
+    if let Some(i) = descs.iter().position(|d| d.key == Key::Enabled) {
+        let d = descs.remove(i);
+        if on {
+            descs.push(d);
+        } else {
+            descs.insert(0, d);
+        }
+    }
+    descs
+}
+
+/// The name the panel shows for `key`. The `enabled` key's own name,
+/// "Channel enabled", is sigrok's; the panel shows it in a group named
+/// after the output (PWM0, CH1), where "Enabled" reads better.
+fn option_name(key: &Key) -> String {
+    match key {
+        Key::Enabled => "Enabled".to_owned(),
+        _ => {
+            let n = key.name();
+            if n.is_empty() { title_case(key.id()) } else { n.to_owned() }
+        }
+    }
 }
 
 /// The options of `group` with their key, when the device has them.
@@ -157,7 +197,7 @@ pub(crate) fn option_groups(
         let mut options = Vec::new();
         for desc in options_of(dev, group) {
             let key = &desc.key;
-            if excluded(key) {
+            if excluded(&desc) {
                 continue;
             }
             let (can_get, can_set) = (desc.access.get, desc.access.set);
@@ -179,10 +219,7 @@ pub(crate) fn option_groups(
                 OptionKind::Free
             };
             let id = key.id().to_owned();
-            let name = {
-                let n = key.name();
-                if n.is_empty() { title_case(&id) } else { n.to_owned() }
-            };
+            let name = option_name(key);
             let description = match key {
                 Key::Custom(c) => c.description.to_owned(),
                 _ => String::new(),
@@ -226,9 +263,9 @@ pub(crate) fn apply_options(dev: &mut dyn Device, wanted: &DeviceOptions) -> (De
     for (scope, group) in scopes {
         let group = group.as_deref();
         let want = wanted.get(&scope);
-        for desc in options_of(dev, group) {
+        for desc in apply_order(options_of(dev, group), want) {
             let key = &desc.key;
-            if excluded(key) {
+            if excluded(&desc) {
                 continue;
             }
             let id = key.id();
@@ -478,7 +515,7 @@ pub(crate) fn apply_threshold(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -571,5 +608,223 @@ mod tests {
         assert_eq!((range.min, range.max, range.step), (0.6, 1.5, 0.05));
         // 0 V is below the range: the current is kept on it, not sent raw.
         assert_eq!(current, Some(crate::core::device::ThresholdChoice::Custom(0.6)));
+    }
+
+    /// A px-logic-shaped device: two PWM outputs as channel groups, each
+    /// with `enabled`, `output_frequency` and `duty_cycle`, and a
+    /// write-only `enabled` at device scope, as a relay board's "all".
+    /// Like px-logic, an output refuses to run at 0 Hz.
+    pub(crate) mod pwm {
+        use oxrok::core::{Access, Channel, ChannelGroup, ChannelKind, DeviceClass, DeviceInfo, PacketSink};
+        use oxrok::core::{Device, Key, OptionDesc, Value, ValueList};
+        use std::sync::{Arc, Mutex};
+
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        pub(crate) struct Out {
+            pub(crate) enabled: bool,
+            pub(crate) freq: f64,
+            pub(crate) duty: f64,
+        }
+
+        /// What the device was asked, in order, shared with the test.
+        pub(crate) type Log = Arc<Mutex<Vec<(String, String, Value)>>>;
+
+        pub(crate) struct Pwm {
+            info: DeviceInfo,
+            channels: Vec<Channel>,
+            groups: Vec<ChannelGroup>,
+            pub(crate) out: Arc<Mutex<[Out; 2]>>,
+            pub(crate) log: Log,
+        }
+
+        impl Pwm {
+            pub(crate) fn new() -> Self {
+                let mut channels: Vec<Channel> =
+                    (0..4).map(|i| Channel::new(i, ChannelKind::Logic, format!("{i}"))).collect();
+                channels.push(Channel::new(4, ChannelKind::Logic, "PWM0"));
+                channels.push(Channel::new(5, ChannelKind::Logic, "PWM1"));
+                Self {
+                    info: DeviceInfo {
+                        driver: "test-pwm",
+                        vendor: "Test".into(),
+                        model: "PWM".into(),
+                        version: String::new(),
+                        serial: "1".into(),
+                        conn: None,
+                    },
+                    channels,
+                    groups: vec![
+                        ChannelGroup::new("Logic", (0..4).collect()),
+                        ChannelGroup::new("PWM0", vec![4]),
+                        ChannelGroup::new("PWM1", vec![5]),
+                    ],
+                    out: Arc::new(Mutex::new([Out { enabled: false, freq: 0.0, duty: 50.0 }; 2])),
+                    log: Log::default(),
+                }
+            }
+
+            fn index(group: Option<&str>) -> Option<usize> {
+                match group {
+                    Some("PWM0") => Some(0),
+                    Some("PWM1") => Some(1),
+                    _ => None,
+                }
+            }
+        }
+
+        fn unknown(key: &Key) -> oxrok::core::Error {
+            oxrok::core::Error::UnknownKey(key.id().to_owned())
+        }
+
+        impl Device for Pwm {
+            fn info(&self) -> &DeviceInfo {
+                &self.info
+            }
+            fn classes(&self) -> &[DeviceClass] {
+                &[DeviceClass::LogicAnalyzer]
+            }
+            fn channels(&self) -> &[Channel] {
+                &self.channels
+            }
+            fn channel_groups(&self) -> &[ChannelGroup] {
+                &self.groups
+            }
+            fn enable_channel(&mut self, _: usize, _: bool) -> oxrok::core::Result<()> {
+                Ok(())
+            }
+            fn rename_channel(&mut self, _: usize, _: &str) -> oxrok::core::Result<()> {
+                Ok(())
+            }
+            fn options(&self, group: Option<&str>) -> oxrok::core::Result<Vec<OptionDesc>> {
+                Ok(match (group, Self::index(group)) {
+                    (None, _) => vec![
+                        OptionDesc::new(Key::Samplerate, Access::GET_SET_LIST),
+                        OptionDesc::new(Key::Enabled, Access { get: false, set: true, list: false }),
+                    ],
+                    (_, Some(_)) => vec![
+                        OptionDesc::new(Key::Enabled, Access::GET_SET),
+                        OptionDesc::new(Key::OutputFrequency, Access::GET_SET),
+                        OptionDesc::new(Key::DutyCycle, Access::GET_SET),
+                    ],
+                    _ => Vec::new(),
+                })
+            }
+            fn get(&self, key: &Key, group: Option<&str>) -> oxrok::core::Result<Value> {
+                let Some(i) = Self::index(group) else {
+                    return match key {
+                        Key::Samplerate => Ok(Value::U64(1_000_000)),
+                        _ => Err(unknown(key)),
+                    };
+                };
+                let o = self.out.lock().unwrap()[i];
+                match key {
+                    Key::Enabled => Ok(Value::Bool(o.enabled)),
+                    Key::OutputFrequency => Ok(Value::F64(o.freq)),
+                    Key::DutyCycle => Ok(Value::F64(o.duty)),
+                    _ => Err(unknown(key)),
+                }
+            }
+            fn set(&mut self, key: &Key, value: &Value, group: Option<&str>) -> oxrok::core::Result<()> {
+                self.log.lock().unwrap().push((group.unwrap_or("").to_owned(), key.id().to_owned(), value.clone()));
+                let Some(i) = Self::index(group) else {
+                    return match key {
+                        Key::Samplerate | Key::Enabled => Ok(()),
+                        _ => Err(unknown(key)),
+                    };
+                };
+                let mut out = self.out.lock().unwrap();
+                let mut o = out[i];
+                let bad = || oxrok::core::Error::Arg(format!("invalid value for {}", key.id()));
+                match key {
+                    Key::Enabled => o.enabled = value.as_bool().ok_or_else(bad)?,
+                    Key::OutputFrequency => o.freq = value.as_f64().ok_or_else(bad)?,
+                    Key::DutyCycle => o.duty = value.as_f64().ok_or_else(bad)?,
+                    _ => return Err(unknown(key)),
+                }
+                if o.enabled && o.freq == 0.0 {
+                    return Err(oxrok::core::Error::arg("the PWM frequency is 0"));
+                }
+                out[i] = o;
+                Ok(())
+            }
+            fn list(&self, key: &Key, _: Option<&str>) -> oxrok::core::Result<ValueList> {
+                match key {
+                    Key::Samplerate => Ok(ValueList::U64(vec![1_000_000])),
+                    _ => Err(unknown(key)),
+                }
+            }
+            fn start(&mut self, _: PacketSink) -> oxrok::core::Result<()> {
+                Ok(())
+            }
+            fn stop(&mut self) -> oxrok::core::Result<()> {
+                Ok(())
+            }
+        }
+    }
+
+    fn pwm_group<'a>(groups: &'a [OptionGroup], name: &str) -> &'a OptionGroup {
+        groups.iter().find(|g| g.scope == OptionScope::Group(name.into())).expect("the group")
+    }
+
+    /// The PWM outputs' switch is shown (issue #37); the write-only
+    /// device-scope `enabled` is not.
+    #[test]
+    fn a_channel_groups_enabled_switch_is_shown() {
+        let dev = pwm::Pwm::new();
+        let groups = option_groups(&dev, &mut None);
+        assert!(
+            groups.iter().all(|g| g.scope != OptionScope::Device),
+            "device scope: samplerate and a write-only enabled"
+        );
+        for name in ["PWM0", "PWM1"] {
+            let ids: Vec<&str> = pwm_group(&groups, name).options.iter().map(|o| o.id.as_str()).collect();
+            assert_eq!(ids, ["enabled", "output_frequency", "output_duty_cycle"], "{name}");
+            let e = &pwm_group(&groups, name).options[0];
+            assert_eq!((e.name.as_str(), &e.kind, e.writable), ("Enabled", &OptionKind::Bool, true));
+            assert_eq!(e.value, Some(ConfValue::Bool(false)));
+        }
+    }
+
+    /// Switched on, the output gets its frequency first (px-logic refuses
+    /// to run at 0 Hz); switched off, before its other settings. The
+    /// read-back follows the device.
+    #[test]
+    fn an_output_is_switched_on_after_its_settings() {
+        let mut dev = pwm::Pwm::new();
+        let log = dev.log.clone();
+        let mut wanted = DeviceOptions::new();
+        let pwm0 = wanted.entry(OptionScope::Group("PWM0".into())).or_default();
+        pwm0.insert("enabled".into(), ConfValue::Bool(true));
+        pwm0.insert("output_frequency".into(), ConfValue::Float(1000.0));
+        let (read, rejected) = apply_options(&mut dev, &wanted);
+        assert!(rejected.is_empty(), "{rejected:?}");
+        let sets: Vec<String> = log.lock().unwrap().iter().map(|(g, k, _)| format!("{g}:{k}")).collect();
+        assert_eq!(sets, ["PWM0:output_frequency", "PWM0:enabled"]);
+        let got = &read[&OptionScope::Group("PWM0".into())];
+        assert_eq!(got["enabled"], ConfValue::Bool(true));
+        assert_eq!(dev.out.lock().unwrap()[0], pwm::Out { enabled: true, freq: 1000.0, duty: 50.0 });
+        assert_eq!(read[&OptionScope::Group("PWM1".into())]["enabled"], ConfValue::Bool(false));
+        assert_eq!(pwm_group(&option_groups(&dev, &mut None), "PWM0").options[0].value, Some(ConfValue::Bool(true)));
+
+        log.lock().unwrap().clear();
+        let pwm0 = wanted.get_mut(&OptionScope::Group("PWM0".into())).unwrap();
+        pwm0.insert("enabled".into(), ConfValue::Bool(false));
+        pwm0.insert("output_frequency".into(), ConfValue::Float(0.0));
+        let (read, rejected) = apply_options(&mut dev, &wanted);
+        assert!(rejected.is_empty(), "{rejected:?}");
+        let sets: Vec<String> = log.lock().unwrap().iter().map(|(g, k, _)| format!("{g}:{k}")).collect();
+        assert_eq!(sets, ["PWM0:enabled", "PWM0:output_frequency"]);
+        assert_eq!(read[&OptionScope::Group("PWM0".into())]["enabled"], ConfValue::Bool(false));
+    }
+
+    /// The write-only device-scope `enabled` is never set, even when asked.
+    #[test]
+    fn a_write_only_enabled_is_left_alone() {
+        let mut dev = pwm::Pwm::new();
+        let log = dev.log.clone();
+        let mut wanted = DeviceOptions::new();
+        wanted.entry(OptionScope::Device).or_default().insert("enabled".into(), ConfValue::Bool(true));
+        apply_options(&mut dev, &wanted);
+        assert!(log.lock().unwrap().iter().all(|(_, k, _)| k != "enabled"), "{:?}", log.lock().unwrap());
     }
 }
