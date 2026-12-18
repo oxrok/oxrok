@@ -131,7 +131,7 @@ members = ["ui", "hil/oxrok-hil", "emu"]
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "0.3.0-alpha.9"
+version = "0.3.0-alpha.10"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
@@ -139,7 +139,7 @@ repository = "https://github.com/oxrok/oxrok"
 authors = ["Miguel Angel Ajo <mangel.ajo@gmail.com>"]
 
 [workspace.dependencies]
-oxrok = { path = ".", version = "0.3.0-alpha.9", default-features = false }
+oxrok = { path = ".", version = "0.3.0-alpha.10", default-features = false }
 # firmware/ in oxrok-util: the firmware registry and extractors.
 oxrok-firmware-fetch = { version = "0.2.2", default-features = false }
 log = "0.4"
