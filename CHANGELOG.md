@@ -6,6 +6,31 @@ release may change the library API.
 
 ## [Unreleased]
 
+## [0.3.0-alpha.10] - 2026-12-18
+
+The tenth pre-release of 0.3.0, four days after the ninth. It carries one
+fix: `wch-ch32h417-libusb` reported no threshold until a capture set one,
+and a frontend that clamps what a device reports onto its range read that
+as the bottom of it, so a fresh WeAct Studio Logic Analyzer V2 was probed
+at 0.6 V — below the 3.3 V its logic runs at. The driver now reports
+1.5 V until one is set.
+
+### Fixed
+
+- `wch-ch32h417-libusb` reports 1.5 V as `voltage_threshold` until a
+  capture sets one, not 0 (#191). The C driver leaves it at 0, which is no
+  voltage on either board and means only that nothing has been written
+  yet; oxrok-ui clamps what a device reports onto its listed range, so the
+  0 became 0.6 V, the bottom of the V2's 0.6-1.5 V, and a capture ran at
+  it. A new user's first capture therefore probed at the one level least
+  likely to work. 1.5 V is the top of that range and right for 3.3 V
+  logic, and lies inside the original board's 0.8-2.3 V. Nothing is sent
+  for it: `get` stays pure, so the board keeps whatever the firmware left
+  until a capture sets one, as before. The firmware never answers for its
+  own DAC (`a5` is unused by both drivers), so what it holds after
+  power-on is unknown and 1.5 V is a choice, not a reading; the roadmap
+  records what would settle it.
+
 ## [0.3.0-alpha.9] - 2026-12-14
 
 The ninth pre-release of 0.3.0, nine days after the eighth. Its
