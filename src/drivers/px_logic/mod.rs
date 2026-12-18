@@ -35,6 +35,19 @@
 //!   and uploads again. A file the driver does not know is uploaded, once
 //!   for each analyzer in a program's run: when the MCU still reports
 //!   another version afterwards, the next scan says so and leaves it.
+//! - The MCU image gets [`protocol::MCU_PROGRAM_TIMEOUT`], 10 s, to go
+//!   out; C gives it 100 ms, treats a timeout as the device busy with
+//!   its flash and restarts the MCU whatever went out. The vendor's
+//!   `PXView` waits without a limit and restarts the MCU only after the
+//!   whole image, refusing the restart after a failed upload, as the MCU
+//!   may then not come back. This driver does the same: an image that
+//!   went out in part (a timeout, or a failed transfer) leaves the MCU
+//!   running, is logged with the bytes sent, and the analyzer's port is
+//!   remembered, so that the next scan of the run refuses to upload
+//!   again rather than write the flash at every scan of a frontend. A
+//!   timeout on libusb's backend does not count the bytes sent, nusb's
+//!   does; both are a part. In the emulator (`mcu-late=MS`,
+//!   `mcu-takes=N`) these cases differ from the oracle's.
 //! - After the MCU restarted, an analyzer that had the older ids is
 //!   found by its port under either pair. The C driver waits for the ids
 //!   it scanned and gives up after 5 s.
@@ -77,7 +90,7 @@ use crate::core::{
 use crate::usb::{
     BulkStream, Speed, Transport, UsbDeviceInfo, UsbId, libusb_error_name, split_conn,
 };
-use protocol::{LOG_TARGET, Link, Masks, McuImage, Setup, VARIANTS, Variant};
+use protocol::{LOG_TARGET, Link, Masks, McuImage, McuUpload, Setup, VARIANTS, Variant};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -143,29 +156,33 @@ fn port_path(d: &UsbDeviceInfo) -> String {
     format!("{}-{}", d.bus, ports.join("."))
 }
 
-/// An MCU restart this program caused, by the analyzer's port.
+/// An MCU firmware upload this program made, by the analyzer's port.
 #[derive(Clone, Debug)]
-struct Restart {
+struct Upload {
     port: String,
-    /// SHA-256 of the image uploaded before it.
+    /// SHA-256 of the image.
     image: String,
-    /// No open has given the FPGA its bitstream again since.
+    /// The device took the whole image and the MCU was restarted. When
+    /// not, the image went out only in part and the MCU was left as it
+    /// was.
+    whole: bool,
+    /// No open has given the FPGA its bitstream again since the restart.
     fpga_stale: bool,
 }
 
-/// The restarts of this program's run. A scan keeps no device, and a
+/// The MCU uploads of this program's run. A scan keeps no device, and a
 /// frontend scans again while the devices of the scan before live, so
 /// what one scan did to an analyzer is kept here, not in a device.
-static RESTARTS: Mutex<Vec<Restart>> = Mutex::new(Vec::new());
+static UPLOADS: Mutex<Vec<Upload>> = Mutex::new(Vec::new());
 
-fn restarts() -> std::sync::MutexGuard<'static, Vec<Restart>> {
-    RESTARTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+fn uploads() -> std::sync::MutexGuard<'static, Vec<Upload>> {
+    UPLOADS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Whether the FPGA at `port` still has the bitstream of before an MCU
 /// restart; asking marks it as given a new one.
 fn take_fpga_stale(port: &str) -> bool {
-    restarts().iter_mut().filter(|r| r.port == port).any(|r| std::mem::take(&mut r.fpga_stale))
+    uploads().iter_mut().filter(|r| r.port == port).any(|r| std::mem::take(&mut r.fpga_stale))
 }
 
 /// What the scan learnt of an analyzer.
@@ -209,7 +226,16 @@ fn probe_mcu(link: &mut Link, port: &str, firmware: FirmwareReader) -> Result<bo
             "{name} (SHA-256 {sum}) is no MCU firmware this driver knows; uploading it."
         ),
     }
-    if restarts().iter().any(|r| r.port == port && r.image == sum) {
+    if uploads().iter().any(|r| r.port == port && !r.whole) {
+        log::error!(
+            target: LOG_TARGET,
+            "An earlier scan of this program sent {name} to this analyzer only in part, and its MCU still reports firmware {version:#010x}. Not uploaded again in this run: leave the analyzer plugged in and run the program again, or recover it with the vendor's PXView (docs/DEVICES.md)."
+        );
+        return Err(Error::Firmware(format!(
+            "{name} went out only in part at an earlier scan; not uploaded again"
+        )));
+    }
+    if uploads().iter().any(|r| r.port == port && r.image == sum) {
         log::error!(
             target: LOG_TARGET,
             "{name} was uploaded to this analyzer and its MCU still reports firmware {version:#010x}, not {:#010x}: the file is not the firmware this driver speaks to. Not uploaded again.",
@@ -220,10 +246,31 @@ fn probe_mcu(link: &mut Link, port: &str, firmware: FirmwareReader) -> Result<bo
             protocol::MCU_FW_VERSION
         )));
     }
-    link.program_mcu(&image)?;
+    match link.program_mcu(&image)? {
+        McuUpload::Whole => {}
+        McuUpload::Partial { sent, total, error } => {
+            // No restart: the vendor's PXView does not restart the MCU
+            // after a failed upload either, as the MCU may then not come
+            // back on the bus.
+            uploads().push(Upload {
+                port: port.to_owned(),
+                image: sum,
+                whole: false,
+                fpga_stale: false,
+            });
+            let went = sent.map_or_else(|| "an unknown part".to_owned(), |n| format!("{n}"));
+            log::error!(
+                target: LOG_TARGET,
+                "The MCU firmware upload stopped ({error}) after {went} of {total} bytes; the MCU was not restarted and its flash may hold a part of {name}. Leave the analyzer plugged in and run the program again to upload it once more. If the analyzer stops answering, unplug it, plug it in again and scan once more; if it does not come back, recover it with the vendor's PXView or its boot button (docs/DEVICES.md)."
+            );
+            return Err(Error::Firmware(format!(
+                "{name}: the upload stopped after {went} of {total} bytes"
+            )));
+        }
+    }
     // The MCU does not answer its restart.
     link.reset_mcu();
-    restarts().push(Restart { port: port.to_owned(), image: sum, fpga_stale: true });
+    uploads().push(Upload { port: port.to_owned(), image: sum, whole: true, fpga_stale: true });
     Ok(true)
 }
 

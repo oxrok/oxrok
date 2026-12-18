@@ -79,9 +79,14 @@ pub const REQ_TRIGGER_STATUS: u8 = 0xb0;
 
 /// `REQ_TIMEOUT`: a register request's and a bitstream's.
 pub const REQ_TIMEOUT: Duration = Duration::from_millis(1000);
-/// `MCU_PROGRAM_DELAY`: the MCU image's, which the device may well miss
-/// while it writes its flash; the driver goes on regardless.
-pub const MCU_PROGRAM_TIMEOUT: Duration = Duration::from_millis(100);
+/// The MCU image's timeout. The C driver's `MCU_PROGRAM_DELAY` is 100 ms
+/// and it restarts the MCU whatever went out by then; the vendor's
+/// `PXView` sends the image with no timeout at all (`usb_wr_data_update()`
+/// with 0) and restarts the MCU only once the whole image went out. A
+/// cut in the middle of the image is the dangerous case, so this driver
+/// waits as long as a device writing 48 KiB of its flash may plausibly
+/// take, and a device that never takes the rest costs one scan this long.
+pub const MCU_PROGRAM_TIMEOUT: Duration = Duration::from_secs(10);
 /// `POLL_TIMEOUT`, the C driver's timeout of a trigger poll and its pause
 /// between two. oxrok waits longer for the answer
 /// ([`TRIGGER_STATUS_TIMEOUT`]).
@@ -530,6 +535,17 @@ pub struct Received {
     pub ext_slope: Option<u32>,
 }
 
+/// How an MCU image upload ended ([`Link::program_mcu`]).
+#[derive(Debug)]
+pub enum McuUpload {
+    /// The device took the whole image.
+    Whole,
+    /// The transfer ended before the device took the whole image: `sent`
+    /// of `total` bytes went out (`None`: an unknown part, which libusb's
+    /// backend does not count on a timeout), with `error`.
+    Partial { sent: Option<usize>, total: usize, error: Error },
+}
+
 /// The registers and the firmware memory of an open analyzer.
 pub struct Link {
     t: Box<dyn Transport>,
@@ -629,17 +645,16 @@ impl Link {
         let _ = self.write_reg(REG_MCU_RESET, 0);
     }
 
-    /// `fwram_program()`: the window, then the image padded with `fill`
-    /// to whole pages (one more when whole already) or `erase` bytes,
-    /// after a clear of the endpoint's halt.
-    fn fwram_program(
+    /// `fwram_program()`'s first half: the window, and the image padded
+    /// with `fill` to whole pages (one more when whole already) or
+    /// `erase` bytes.
+    fn fwram_window(
         &mut self,
         image: &[u8],
         bank: u32,
         address: u32,
         erase: usize,
-        timeout: Duration,
-    ) -> Result<()> {
+    ) -> Result<Vec<u8>> {
         let size = (image.len() / 4096 + 1) * 4096;
         let size = size.max(erase);
         self.write_reg(REG_FWRAM_WRITE_START, address)?;
@@ -647,8 +662,16 @@ impl Link {
         self.write_reg(REG_FWRAM_WRITE_BANK, bank)?;
         let mut data = image.to_vec();
         data.resize(size, if erase == 0 { 0x00 } else { 0xff });
+        Ok(data)
+    }
+
+    /// `fwram_program()`'s second half: the padded image, after a clear
+    /// of the endpoint's halt. The bytes the device took, fewer than
+    /// `data.len()` only when the transfer timed out on a backend that
+    /// counts them (nusb); libusb's gives [`Error::Timeout`] and no count.
+    fn fwram_send(&mut self, data: &[u8], timeout: Duration) -> Result<usize> {
         let _ = self.t.clear_halt(EP_FWRAM);
-        let sent = self.t.bulk_out(EP_FWRAM, &data, timeout).inspect_err(|e| {
+        let sent = self.t.bulk_out(EP_FWRAM, data, timeout).inspect_err(|e| {
             log::error!(
                 target: LOG_TARGET,
                 "Failed to transmit data to EP_FIFO_FWRAM: {}.",
@@ -661,31 +684,39 @@ impl Link {
                 "Incomplete data transmitted to EP_FIFO_FWRAM: expecting {}B, actually sent {sent}B.",
                 data.len()
             );
-            return Err(Error::device("a short firmware upload"));
         }
-        Ok(())
+        Ok(sent)
     }
 
-    /// `mcu_program()`: a timeout is no error, the MCU may be writing its
-    /// flash.
-    pub fn program_mcu(&mut self, image: &[u8]) -> Result<()> {
+    /// `mcu_program()`, with [`MCU_PROGRAM_TIMEOUT`]. The device taking
+    /// the whole image is a success, whatever it answers after. A failed
+    /// write of the window is an error: nothing went out. Once the image
+    /// is on its way, a timeout or any other failure of the transfer is
+    /// [`McuUpload::Partial`], as the flash may hold a part of it.
+    pub fn program_mcu(&mut self, image: &[u8]) -> Result<McuUpload> {
         log::info!(target: LOG_TARGET, "Uploading MCU firmware file '{MCU_FW_NAME}'");
-        match self.fwram_program(
+        let data = self.fwram_window(
             image,
             FWRAM_MCU_PROG_FLASH,
             FWRAM_ADDR_MCU_USER,
             FWRAM_SIZE_MCU_USER,
-            MCU_PROGRAM_TIMEOUT,
-        ) {
-            Err(Error::Timeout) => Ok(()),
-            r => r,
-        }
+        )?;
+        let total = data.len();
+        Ok(match self.fwram_send(&data, MCU_PROGRAM_TIMEOUT) {
+            Ok(sent) if sent == total => McuUpload::Whole,
+            Ok(sent) => McuUpload::Partial { sent: Some(sent), total, error: Error::Timeout },
+            Err(error) => McuUpload::Partial { sent: None, total, error },
+        })
     }
 
     /// `fpga_program()`.
     pub fn program_fpga(&mut self, name: &str, image: &[u8]) -> Result<()> {
         log::info!(target: LOG_TARGET, "Uploading FPGA bitstream file '{name}'");
-        self.fwram_program(image, FWRAM_FPGA_CFGRAM, 0, 0, REQ_TIMEOUT)
+        let data = self.fwram_window(image, FWRAM_FPGA_CFGRAM, 0, 0)?;
+        if self.fwram_send(&data, REQ_TIMEOUT)? != data.len() {
+            return Err(Error::device("a short firmware upload"));
+        }
+        Ok(())
     }
 
     /// `fpga_reg_sanity_check()`: whether the FPGA's registers read as a

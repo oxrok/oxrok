@@ -371,7 +371,10 @@ pub trait Transport: Send {
     -> Result<Vec<u8>>;
 
     /// Writes to a bulk OUT endpoint. Returns the number of bytes the
-    /// device took, which is less than `data.len()` only on a timeout.
+    /// device took, which is less than `data.len()` only on a timeout
+    /// after some of it went out (nusb's backend). libusb's backend
+    /// (rusb) returns [`Error::Timeout`] there and loses the count, so a
+    /// caller for whom a part matters takes a timeout as an unknown part.
     fn bulk_out(&mut self, endpoint: u8, data: &[u8], timeout: Duration) -> Result<usize>;
 
     /// Reads up to `len` bytes from a bulk IN endpoint. `len` is rounded

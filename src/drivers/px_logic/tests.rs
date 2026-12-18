@@ -29,6 +29,25 @@ struct State {
     transfers: VecDeque<Result<Vec<u8>>>,
     /// Interface 0 is claimed through one of the handles.
     claimed: bool,
+    /// How the analyzer takes an MCU image.
+    mcu_upload: McuFault,
+}
+
+/// How the analyzer takes an MCU image.
+#[derive(Clone, Copy, Debug, Default)]
+enum McuFault {
+    /// At once.
+    #[default]
+    Whole,
+    /// After this long: whole when the transfer's timeout is longer, none
+    /// of it otherwise.
+    Late(Duration),
+    /// This many bytes, then no more until the timeout, counted as nusb's
+    /// backend does.
+    Takes(usize),
+    /// A part, then no more until the timeout, uncounted as libusb's
+    /// backend does.
+    TimesOut,
 }
 
 /// One open handle of the analyzer.
@@ -158,7 +177,7 @@ impl Transport for Analyzer {
             _ => Err(Error::device("stalled")),
         }
     }
-    fn bulk_out(&mut self, endpoint: u8, data: &[u8], _t: Duration) -> Result<usize> {
+    fn bulk_out(&mut self, endpoint: u8, data: &[u8], t: Duration) -> Result<usize> {
         let mut s = self.state.lock().unwrap();
         if endpoint == protocol::EP_FWRAM {
             let bank = s.regs.get(&protocol::REG_FWRAM_WRITE_BANK).copied().unwrap_or(9);
@@ -173,6 +192,18 @@ impl Transport for Analyzer {
                 data[data.len() - 1]
             ));
             if bank == 0 {
+                match s.mcu_upload {
+                    McuFault::Whole => {}
+                    McuFault::Late(late) if t > late => {}
+                    McuFault::Late(_) | McuFault::TimesOut => {
+                        s.log.push(format!("timed out after {} ms", t.as_millis()));
+                        return Err(Error::Timeout);
+                    }
+                    McuFault::Takes(n) => {
+                        s.log.push(format!("took {n}"));
+                        return Ok(n);
+                    }
+                }
                 s.uploaded = true;
             } else {
                 s.stages += 1;
@@ -385,6 +416,64 @@ fn other_mcu_firmware_is_uploaded_once_for_an_analyzer() {
     assert_eq!(other.lock().unwrap().mcu, protocol::MCU_FW_VERSION);
 }
 
+/// The MCU upload's transactions, at the first of a scan's.
+const MCU_UPLOAD: [&str; 6] = [
+    "r 2034",
+    "w 2018 c000",
+    "w 201c c000",
+    "w 2020 0",
+    "clear 03",
+    "upload bank 0 at 0xc000: 49152 of px-logic-mcu, ends ff",
+];
+
+#[test]
+fn a_slow_mcu_upload_is_waited_for() {
+    let (t, state) = analyzer(7);
+    drop(t);
+    {
+        let mut s = state.lock().unwrap();
+        s.mcu = 0x5690_0027;
+        // Ten times what the C driver waits.
+        s.mcu_upload = McuFault::Late(Duration::from_secs(1));
+    }
+    let first = scan_on(vec![info(7)], |_| Ok(handle(7, &state)), firmware);
+    assert_eq!(first.len(), 1);
+    assert!(first[0].restarted);
+    let log = taken(&state);
+    assert_eq!(log[6..12], MCU_UPLOAD);
+    assert_eq!(log[12..], ["w 2030 0", "release"]);
+    assert_eq!(state.lock().unwrap().mcu, protocol::MCU_FW_VERSION);
+}
+
+#[test]
+fn a_partly_sent_mcu_image_is_not_restarted_nor_sent_again() {
+    for (port, fault) in [(8, McuFault::Takes(20480)), (9, McuFault::TimesOut)] {
+        let (t, state) = analyzer(port);
+        drop(t);
+        {
+            let mut s = state.lock().unwrap();
+            s.mcu = 0x5690_0027;
+            s.mcu_upload = fault;
+        }
+        let scan = || scan_on(vec![info(port)], |_| Ok(handle(port, &state)), firmware);
+        assert!(scan().is_empty(), "{fault:?}: an analyzer with part of an image was listed");
+        let log = taken(&state);
+        assert_eq!(log[6..12], MCU_UPLOAD, "{fault:?}");
+        // No restart: the MCU goes on with the firmware it runs.
+        let after = match fault {
+            McuFault::Takes(n) => format!("took {n}"),
+            _ => "timed out after 10000 ms".to_owned(),
+        };
+        assert_eq!(log[12..], [after.as_str(), "release"], "{fault:?}");
+        assert_eq!(state.lock().unwrap().mcu, 0x5690_0027);
+        // A frontend's next scan of the run reads the old version again
+        // and does not upload again.
+        assert!(scan().is_empty());
+        assert_eq!(taken(&state)[6..], ["r 2034", "release"], "{fault:?}");
+        assert!(!take_fpga_stale(&port_path(&info(port))), "no restart, no stale bitstream");
+    }
+}
+
 #[test]
 fn the_open_uploads_the_bitstream_a_blank_fpga_lacks() {
     let (t, state) = analyzer(5);
@@ -436,7 +525,12 @@ fn a_running_fpga_keeps_its_bitstream_unless_the_mcu_restarted() {
     dev.close().unwrap();
     // A scan restarted the MCU at this port: the device a later scan made
     // knows nothing of it, and its open still loads the bitstream.
-    restarts().push(Restart { port: "2-1.6".into(), image: String::new(), fpga_stale: true });
+    uploads().push(Upload {
+        port: "2-1.6".into(),
+        image: String::new(),
+        whole: true,
+        fpga_stale: true,
+    });
     let mut later = PxLogicDevice::on_transport(handle(6, &state), firmware).unwrap();
     later.open().unwrap();
     assert_eq!(taken(&state).iter().filter(|l| l.starts_with("upload bank 4")).count(), 2);
