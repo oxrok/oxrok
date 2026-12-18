@@ -19,7 +19,7 @@ Supported hardware drivers:
   ...</pre>
 </div>
 
-197 driver ids, most of them multimeters.
+198 driver ids, most of them multimeters.
 
 ## 2. Scan and show
 

@@ -18,7 +18,7 @@ Supported hardware drivers:
   ...</pre>
 </div>
 
-197 个驱动 id，其中大多数是万用表。
+198 个驱动 id，其中大多数是万用表。
 
 ## 2. 扫描并查看
 
