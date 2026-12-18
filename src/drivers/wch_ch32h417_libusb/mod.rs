@@ -42,6 +42,10 @@
 //!   open claims interface 0. The C driver's scan claims it and keeps the
 //!   handle until the close, so a frontend's rescan while the board is
 //!   listed fails to claim it and the board drops out of the list.
+//! - `voltage_threshold` reads [`DEFAULT_THRESHOLD`] until one is set, not
+//!   0: the firmware never answers for its own threshold, and 0 is no
+//!   voltage on either board. A frontend that clamps what a device reports
+//!   onto its range would otherwise probe the `WeAct` V2 at 0.6 V.
 
 #![forbid(unsafe_code)]
 
@@ -71,6 +75,17 @@ const LOGIC_CHANNELS: usize = 16;
 /// `LINK_STOP_NONE` and `LINK_STOP_NO_DATA`.
 const LINK_STOP_NONE: u64 = 0;
 const LINK_STOP_NO_DATA: u64 = 1;
+/// The threshold reported before one is set *(design choice, not the C
+/// driver's)*. The firmware answers nothing for its own DAC (`a5` is
+/// unused), so what it holds after power-on is unknown; a 0 from us means
+/// only that no capture has written one yet, and is no voltage on either
+/// board. A frontend that clamps what a device reports onto its range reads
+/// that 0 as "the bottom of the range": the `WeAct` V2 would then be probed
+/// at 0.6 V, below the 3.3 V its logic runs at. 1.5 V is the top of that
+/// board's range and right for 3.3 V logic; on the original board it lies
+/// inside 0.8-2.3 V. Nothing is sent for it — the board keeps whatever the
+/// firmware left until a capture sets one, as before.
+const DEFAULT_THRESHOLD: f64 = 1.5;
 
 static KEY_HARDWARE_VERSION: CustomKey = CustomKey {
     id: "hardware_version",
@@ -297,7 +312,9 @@ struct Settings {
     num_channels: i32,
     adc_ten_bit: bool,
     adc_channel: u8,
-    /// The threshold last set; 0 until one is, as in C.
+    /// The threshold in force: what was last set, or [`DEFAULT_THRESHOLD`]
+    /// while nothing has been. Not the board's own value, which the
+    /// firmware never answers for (`a5` is unused).
     threshold: f64,
     key_stop: bool,
     led_brightness: u8,
@@ -419,7 +436,7 @@ impl Ch32h417Device {
                 num_channels: 16,
                 adc_ten_bit: false,
                 adc_channel: 0,
-                threshold: 0.0,
+                threshold: DEFAULT_THRESHOLD,
                 key_stop: false,
                 led_brightness: 20,
             },

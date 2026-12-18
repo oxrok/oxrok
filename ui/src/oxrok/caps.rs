@@ -427,8 +427,9 @@ pub(crate) fn thresholds(dev: &dyn Device) -> (Option<ThresholdCaps>, Option<cra
         };
         if let Some(range) = as_range(&pairs) {
             // A device can report a current level outside the range it
-            // lists — the WeAct V2's unset threshold reads 0 V — and the
-            // capture's set is then refused; keep the current on the range.
+            // lists, and the capture's set is then refused; keep the
+            // current on the range. (The WeAct V2 used to read 0 V until
+            // one was set; its driver now reports 1.5 V.)
             let current = now.map(|(a, b)| ThresholdChoice::Custom(range.snap((a + b) / 2.0)));
             let caps = ThresholdCaps { options: Vec::new(), custom: Some(range) };
             return (Some(caps), current);
@@ -500,10 +501,11 @@ mod tests {
         assert_eq!(value(&ConfValue::Pair(1.0, 2.0), None), Value::RangeF64(1.0, 2.0));
     }
 
-    /// The WeAct V2 lists a voltage threshold of 0.6-1.5 V, but reports
-    /// its unset current as 0 V. The current must come back kept on the
-    /// range: sent as it stands the capture's set is refused ("Input Level
-    /// value out of range: -5 (must be 10-33)").
+    /// A device that lists a voltage threshold range but reports a current
+    /// outside it (the WeAct V2 did, reading 0 V until one was set). The
+    /// current must come back kept on the range: sent as it stands the
+    /// capture's set is refused ("Input Level value out of range: -5
+    /// (must be 10-33)").
     #[test]
     fn an_out_of_range_current_threshold_is_kept_on_the_range() {
         use oxrok::core::{Access, Channel, DeviceClass, DeviceInfo, PacketSink};
