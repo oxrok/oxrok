@@ -90,6 +90,8 @@
   spdif                Sony/Philips Digital Interface Format
   spi                  Serial Peripheral Interface
   spiflash             SPI flash/EEPROM chips
+  ssd1306              Solomon SSD1306 (I2C)
+  ssd1306_spi          Solomon SSD1306 (4-wire SPI)
   ssi32                Synchronous Serial Interface (32bit)
   st7735               Sitronix ST7735
   stepper_motor        Stepper motor position / speed

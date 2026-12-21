@@ -24,12 +24,17 @@ pub mod frames;
 pub mod info;
 pub mod radix;
 pub mod stream;
+pub mod virtual_device;
 
 pub use analyzer::{Analyzer, InstanceInfo, Poll, Source, Status as AnalyzerStatus};
 pub use frames::{Frame, FrameStore, MetaItem, RawBinary};
 pub use info::{AnnClass, AnnRow, BinClass, ChannelDesc, DecoderInfo, OptionDesc, OptionValue};
 pub use radix::{Radix, RadixSupport};
 pub use stream::{Cond, CondKind, Pins, Stream, StreamWriter};
+pub use virtual_device::{
+    Framebuffer, PixelFormat, VirtualDevice, VirtualDeviceDef, VirtualDeviceInfo,
+    VirtualDeviceRegistry,
+};
 
 use crate::core::{Error, Result};
 use std::collections::HashMap;

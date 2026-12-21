@@ -144,14 +144,21 @@ pub struct RawAnn {
     pub value: Option<(u64, u32)>,
 }
 
+/// Annotations and binary data from one decode step.
+#[derive(Clone, Debug, Default)]
+pub struct DecodeChunk {
+    pub anns: Vec<RawAnn>,
+    pub binary: Vec<RawBinary>,
+}
+
 /// A running decoder instance. Not `Send`: it lives on the decoder
 /// thread, where the engine was created.
 pub trait DecodeSession {
     /// Feeds `[start, start + n)` as packed units; returns the
-    /// annotations completed so far.
-    fn send(&mut self, start: u64, data: &[u8], unit_size: usize) -> Result<Vec<RawAnn>, String>;
-    /// End of data: flushes and returns the last annotations.
-    fn finish(&mut self) -> Result<Vec<RawAnn>, String>;
+    /// annotations and binary data completed so far.
+    fn send(&mut self, start: u64, data: &[u8], unit_size: usize) -> Result<DecodeChunk, String>;
+    /// End of data: flushes and returns the last annotations and binary.
+    fn finish(&mut self) -> Result<DecodeChunk, String>;
 }
 
 /// The decoder library.

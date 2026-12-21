@@ -304,6 +304,8 @@ pub(crate) struct UiState {
     /// Inner heights of the analog rows, from the last frame.
     pub row_inner_height: std::collections::HashMap<crate::core::ChannelId, f32>,
     pub gallery: GalleryState,
+    /// Virtual display windows.
+    pub vdisplay: ui::virtual_display::VirtualDisplayState,
 }
 
 /// What evaluates `t` on a device with `caps`, or why nothing can.
@@ -441,6 +443,8 @@ pub struct LaApp {
     pub(crate) backend: Arc<dyn Backend>,
     /// The decoder thread.
     pub(crate) decode: crate::decode::runner::DecodeService,
+    /// Virtual device definitions (display decoders).
+    pub(crate) vdev_registry: oxrok::decode::VirtualDeviceRegistry,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) dialogs: Arc<dyn FileDialogs>,
     pub(crate) worker: Worker,
@@ -566,6 +570,7 @@ impl LaApp {
                 let mock = o.mock_decoders;
                 crate::decode::runner::DecodeService::spawn(move || decoder_engine(extra, mock))
             },
+            vdev_registry: oxrok::virtual_device_registry(),
             backend: o.backend,
             clock: o.clock,
             dialogs: o.dialogs,
@@ -2094,6 +2099,7 @@ impl eframe::App for LaApp {
             },
         );
         self.observe_history();
+        self.virtual_displays(&ctx);
         self.dialogs_ui(&ctx);
         self.onboarding_ui(&ctx);
         self.palette_ui(&ctx);

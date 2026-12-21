@@ -2,7 +2,8 @@
 //! metadata and annotations shaped like sigrok's, so tests need no Python.
 
 use crate::decode::{
-    AnnRow, DecChannel, DecOption, DecodeSession, DecodeSpec, DecoderEngine, DecoderInfo, OptionValue, RawAnn,
+    AnnRow, DecChannel, DecOption, DecodeChunk, DecodeSession, DecodeSpec, DecoderEngine, DecoderInfo, OptionValue,
+    RawAnn,
 };
 
 fn ch(id: &str, name: &str, desc: &str) -> DecChannel {
@@ -289,7 +290,7 @@ impl Uart {
 }
 
 impl DecodeSession for Uart {
-    fn send(&mut self, start: u64, data: &[u8], us: usize) -> Result<Vec<RawAnn>, String> {
+    fn send(&mut self, start: u64, data: &[u8], us: usize) -> Result<DecodeChunk, String> {
         let n = data.len() / us;
         let mut out = Vec::new();
         let bt = self.bit;
@@ -345,13 +346,12 @@ impl DecodeSession for Uart {
             self.lines[slot] = Some(line);
         }
         self.next = start + n as u64;
-        // Annotations in start order, as the frame store expects mostly.
         out.sort_by_key(|a| a.start);
-        Ok(out)
+        Ok(DecodeChunk { anns: out, ..Default::default() })
     }
 
-    fn finish(&mut self) -> Result<Vec<RawAnn>, String> {
-        Ok(Vec::new())
+    fn finish(&mut self) -> Result<DecodeChunk, String> {
+        Ok(DecodeChunk::default())
     }
 }
 
@@ -377,7 +377,7 @@ struct Spi {
 }
 
 impl DecodeSession for Spi {
-    fn send(&mut self, start: u64, data: &[u8], us: usize) -> Result<Vec<RawAnn>, String> {
+    fn send(&mut self, start: u64, data: &[u8], us: usize) -> Result<DecodeChunk, String> {
         let n = data.len() / us;
         let mut out = Vec::new();
         for i in 0..n {
@@ -411,11 +411,11 @@ impl DecodeSession for Spi {
         }
         self.next = start + n as u64;
         out.sort_by_key(|a| a.start);
-        Ok(out)
+        Ok(DecodeChunk { anns: out, ..Default::default() })
     }
 
-    fn finish(&mut self) -> Result<Vec<RawAnn>, String> {
-        Ok(Vec::new())
+    fn finish(&mut self) -> Result<DecodeChunk, String> {
+        Ok(DecodeChunk::default())
     }
 }
 
@@ -447,7 +447,7 @@ struct I2c {
 }
 
 impl DecodeSession for I2c {
-    fn send(&mut self, start: u64, data: &[u8], us: usize) -> Result<Vec<RawAnn>, String> {
+    fn send(&mut self, start: u64, data: &[u8], us: usize) -> Result<DecodeChunk, String> {
         let n = data.len() / us;
         let mut out = Vec::new();
         for i in 0..n {
@@ -523,11 +523,11 @@ impl DecodeSession for I2c {
         }
         self.next = start + n as u64;
         out.sort_by_key(|a| a.start);
-        Ok(out)
+        Ok(DecodeChunk { anns: out, ..Default::default() })
     }
 
-    fn finish(&mut self) -> Result<Vec<RawAnn>, String> {
-        Ok(Vec::new())
+    fn finish(&mut self) -> Result<DecodeChunk, String> {
+        Ok(DecodeChunk::default())
     }
 }
 
@@ -568,14 +568,13 @@ mod tests {
             e.start(&spec("uart", 1_152_000, &[("rx", 0)], &[("format", OptionValue::Str("ascii".into()))])).unwrap();
         let samples = uart_bytes(b"Hi!", 10);
         let mut anns = Vec::new();
-        // Odd chunk sizes: state carries over.
         for (k, chunk) in samples.chunks(7).enumerate() {
-            anns.extend(sess.send(k as u64 * 7, chunk, 1).unwrap());
+            anns.extend(sess.send(k as u64 * 7, chunk, 1).unwrap().anns);
         }
         assert_eq!(data_of(&anns, 0), ["H", "i", "!"]);
         assert_eq!(anns.iter().filter(|a| a.class == 12).count(), 24, "data bits");
         let mut sess = e.start(&spec("uart", 1_152_000, &[("rx", 0)], &[])).unwrap();
-        let anns = sess.send(0, &samples, 1).unwrap();
+        let anns = sess.send(0, &samples, 1).unwrap().anns;
         assert_eq!(data_of(&anns, 0), ["48", "69", "21"], "hex by default");
     }
 
@@ -591,7 +590,7 @@ mod tests {
         v.extend([0b100u8; 4]);
         let mut e = MockEngine::new();
         let mut sess = e.start(&spec("spi", 1_000_000, &[("clk", 0), ("mosi", 1), ("cs", 2)], &[])).unwrap();
-        let anns = sess.send(0, &v, 1).unwrap();
+        let anns = sess.send(0, &v, 1).unwrap().anns;
         assert_eq!(data_of(&anns, 1), ["A5"]);
 
         // I²C: bit 0 SCL, bit 1 SDA. Start, address 0x50 write, NACK, stop.
@@ -604,7 +603,7 @@ mod tests {
         v.extend([0b10, 0b11, 0b11, 0b10]); // NACK
         v.extend([0b00, 0b01, 0b11, 0b11]); // stop
         let mut sess = e.start(&spec("i2c", 1_000_000, &[("scl", 0), ("sda", 1)], &[])).unwrap();
-        let anns = sess.send(0, &v, 1).unwrap();
+        let anns = sess.send(0, &v, 1).unwrap().anns;
         let names: Vec<&str> = anns.iter().filter(|a| a.class != 5).map(|a| a.texts[0].as_str()).collect();
         assert_eq!(names, ["Start", "Address write: 50", "NACK", "Stop"]);
     }

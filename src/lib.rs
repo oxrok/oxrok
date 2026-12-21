@@ -208,6 +208,13 @@ pub fn decoder_registry() -> decode::Registry {
     r
 }
 
+/// Every virtual device this build has.
+pub fn virtual_device_registry() -> decode::VirtualDeviceRegistry {
+    let mut r = decode::VirtualDeviceRegistry::new();
+    r.register(&decoders::VIRTUAL_DEVICES);
+    r
+}
+
 /// Registers every driver.
 pub fn register_all(registry: &mut core::Registry) {
     registry.register(Box::new(drivers::demo::DemoDriver));
