@@ -127,13 +127,14 @@ fn field_for(o: &DecOption, current: Option<&OptionValue>) -> OptField {
 }
 
 impl AnalyzerDialog {
-    pub fn new(info: &DecoderInfo, existing: Option<&Analyzer>) -> Self {
+    pub fn new(info: &DecoderInfo, base: Option<&DecoderInfo>, existing: Option<&Analyzer>) -> Self {
         let chan = |role: &str| existing.and_then(|a| a.channels.iter().find(|c| c.0 == role).map(|c| c.1));
-        let channels = info
+        let ch_info = base.unwrap_or(info);
+        let channels = ch_info
             .channels
             .iter()
             .map(|c| (c.id.clone(), c.name.clone(), true, chan(&c.id)))
-            .chain(info.opt_channels.iter().map(|c| (c.id.clone(), c.name.clone(), false, chan(&c.id))))
+            .chain(ch_info.opt_channels.iter().map(|c| (c.id.clone(), c.name.clone(), false, chan(&c.id))))
             .collect();
         let options = info
             .options
@@ -188,13 +189,19 @@ impl AnalyzerDialog {
     }
 }
 
-/// Decoders taking logic input that match `filter` (long name,
-/// id, display name or tags): the suggested ones first, then the rest by
-/// long name.
+/// Whether a decoder can be used: it takes logic input directly,
+/// or it stacks on a decoder that does (e.g. `ssd1306` on `i2c`).
+fn usable(d: &DecoderInfo, list: &[DecoderInfo]) -> bool {
+    d.inputs.iter().any(|i| i == "logic")
+        || d.inputs.iter().any(|i| list.iter().any(|base| base.id == *i && base.inputs.iter().any(|j| j == "logic")))
+}
+
+/// Decoders that match `filter` (long name, id, display name or
+/// tags): the suggested ones first, then the rest by long name.
 pub(crate) fn picker_items<'a>(list: &'a [DecoderInfo], filter: &str) -> Vec<&'a DecoderInfo> {
     let q = filter.to_lowercase();
     let matches = |d: &DecoderInfo| {
-        d.inputs.iter().any(|i| i == "logic")
+        usable(d, list)
             && (q.is_empty()
                 || d.longname.to_lowercase().contains(&q)
                 || d.id.contains(&q)
@@ -208,6 +215,15 @@ pub(crate) fn picker_items<'a>(list: &'a [DecoderInfo], filter: &str) -> Vec<&'a
     rest.sort_by_key(|d| d.longname.to_lowercase());
     items.extend(rest);
     items
+}
+
+/// For a stacked decoder, the base decoder it needs; `None` for
+/// logic-input decoders.
+pub(crate) fn base_decoder<'a>(d: &DecoderInfo, list: &'a [DecoderInfo]) -> Option<&'a DecoderInfo> {
+    if d.inputs.iter().any(|i| i == "logic") {
+        return None;
+    }
+    d.inputs.iter().find_map(|i| list.iter().find(|base| base.id == *i))
 }
 
 impl LaApp {
@@ -234,8 +250,10 @@ impl LaApp {
             return;
         }
         let Some(info) = self.decoder_info(decoder) else { return };
+        let list = self.decoder_list();
+        let base = base_decoder(&info, &list).cloned();
         let a = existing.and_then(|id| self.session.as_ref()?.analyzers.iter().find(|a| a.id == id).cloned());
-        let mut d = AnalyzerDialog::new(&info, a.as_ref());
+        let mut d = AnalyzerDialog::new(&info, base.as_ref(), a.as_ref());
         d.from_inspector = self.ui.in_inspector;
         self.ui.analyzer_dialog = Some(d);
     }
@@ -593,13 +611,17 @@ impl LaApp {
         }
         if reset {
             let (editing, from_inspector) = (d.editing, d.from_inspector);
-            d = AnalyzerDialog::new(&info, None);
+            let list = self.decoder_list();
+            let base = base_decoder(&info, &list).cloned();
+            d = AnalyzerDialog::new(&info, base.as_ref(), None);
             d.editing = editing;
             d.from_inspector = from_inspector;
         }
         if save {
+            let list = self.decoder_list();
+            let ch_info = base_decoder(&info, &list).cloned().unwrap_or_else(|| info.clone());
             let chosen: Vec<(String, Option<ChannelId>)> = d.channels.iter().map(|c| (c.0.clone(), c.3)).collect();
-            if let Err(e) = validate_channels(&info, &chosen) {
+            if let Err(e) = validate_channels(&ch_info, &chosen) {
                 d.error = Some(tr(e).into());
                 d.bad = d.channels.iter().filter(|c| c.2 && c.3.is_none()).map(|c| c.0.clone()).collect();
                 self.ui.analyzer_dialog = Some(d);
@@ -859,6 +881,12 @@ impl LaApp {
                     if menu_check_item(ui, tr("Show in Data Table"), a.show_in_table, None).clicked() {
                         act = Some((id, Act::Table));
                     }
+                    if self.has_virtual_device(&a.decoder) {
+                        let showing = self.ui.vdisplay.active.contains_key(&id);
+                        if menu_check_item(ui, tr("Show Display"), showing, None).clicked() {
+                            act = Some((id, Act::Display));
+                        }
+                    }
                     menu_separator(ui);
                     for r in Radix::ALL {
                         let support = info.as_ref().map(crate::decode::radix_support);
@@ -908,7 +936,6 @@ impl LaApp {
             Act::Restart => self.restart_analyzer(id),
             Act::Export => self.open_table_export(Some(id)),
             Act::Delete => {
-                // Undoable for 5 s.
                 let s = self.session.as_mut().unwrap();
                 if let Some(k) = s.analyzers.iter().position(|x| x.id == id) {
                     let gone = s.analyzers.remove(k);
@@ -919,6 +946,13 @@ impl LaApp {
                         .lifetime(std::time::Duration::from_secs(5));
                     self.ui.deleted_analyzer = Some((k, gone));
                     self.toast(toast);
+                }
+            }
+            Act::Display => {
+                if self.ui.vdisplay.active.contains_key(&id) {
+                    self.ui.vdisplay.active.remove(&id);
+                } else {
+                    self.open_virtual_display(id);
                 }
             }
             _ => {
@@ -976,6 +1010,7 @@ enum Act {
     Delete,
     Terminal,
     Table,
+    Display,
     Radix(Radix),
     Row(String),
     Color([u8; 3]),
