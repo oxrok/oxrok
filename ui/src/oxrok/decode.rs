@@ -109,8 +109,17 @@ impl DecoderEngine for OxrokDecoders {
             .cloned()
             .ok_or_else(|| format!("no decoder named {}", spec.decoder))?;
         let bin_targets = (0..info.binary.len()).map(|b| crate::decode::binary_target(&info, b)).collect();
+        // Stacked decoder: resolve the base decoder it needs.
+        let base = if !def.info.inputs.iter().any(|i| *i == "logic") {
+            let input = def.info.inputs.first().ok_or("decoder has no inputs")?;
+            let base_def = self.registry.find(input).ok_or_else(|| format!("base decoder {input} not found"))?;
+            Some(base_def)
+        } else {
+            None
+        };
         Ok(Box::new(Session {
             def,
+            base,
             info,
             bin_targets,
             samplerate: spec.samplerate,
@@ -129,6 +138,8 @@ impl DecoderEngine for OxrokDecoders {
 /// unit size is the caller's.
 struct Session {
     def: &'static DecoderDef,
+    /// The base decoder for a stacked decoder (e.g. `i2c` for `ssd1306`).
+    base: Option<&'static DecoderDef>,
     info: DecoderInfo,
     /// Binary class → annotation class, computed once.
     bin_targets: Vec<Option<usize>>,
@@ -157,8 +168,28 @@ impl Session {
             return Ok(());
         }
         let mut stack = Stack::new();
-        let instance = format!("{}-1", self.def.info.id);
-        stack.add(instance, (self.def.new)(), &self.config(), unit_size, self.samplerate).map_err(|e| e.to_string())?;
+        if let Some(base) = self.base {
+            let base_instance = format!("{}-1", base.info.id);
+            // The base decoder's channels come from the user's assignments,
+            // keyed by the base decoder's channel roles.
+            let base_ids = base.info.channels.iter().chain(base.info.optional_channels.iter()).map(|c| c.id);
+            let base_channels = base_ids.map(|id| self.channels.get(id).copied()).collect();
+            let base_config = Config { options: HashMap::new(), channels: base_channels };
+            let upper_instance = format!("{}-1", self.def.info.id);
+            let upper_config = Config { options: self.options.clone(), channels: Vec::new() };
+            stack
+                .add_chain(
+                    vec![(base_instance, (base.new)(), base_config), (upper_instance, (self.def.new)(), upper_config)],
+                    unit_size,
+                    self.samplerate,
+                )
+                .map_err(|e| e.to_string())?;
+        } else {
+            let instance = format!("{}-1", self.def.info.id);
+            stack
+                .add(instance, (self.def.new)(), &self.config(), unit_size, self.samplerate)
+                .map_err(|e| e.to_string())?;
+        }
         self.rx = stack.outputs();
         self.stack = Some(stack);
         Ok(())
