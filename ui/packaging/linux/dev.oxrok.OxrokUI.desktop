@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Oxrok UI
+GenericName=Logic Analyzer
+Comment=Capture and decode signals with a logic analyzer
+Exec=oxrok-ui
+Icon=dev.oxrok.OxrokUI
+Terminal=false
+Categories=Development;Electronics;
+Keywords=logic;analyzer;sigrok;signal;protocol;decoder;capture;
+# The window's Wayland app id and X11 class, which eframe takes from the
+# application name: it ties the running window to this entry.
+StartupWMClass=Oxrok UI

@@ -63,6 +63,7 @@ Name=Oxrok UI
 Exec=oxrok-ui
 Icon=oxrok-ui
 Categories=Development;Electronics;
+StartupWMClass=Oxrok UI
 DESK
 cp assets/icon.png "$APPDIR/oxrok-ui.png"
 
