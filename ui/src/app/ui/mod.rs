@@ -32,6 +32,7 @@ mod shortcuts;
 mod start;
 pub(crate) mod trigger_ui;
 pub(crate) mod trim;
+pub(crate) mod virtual_display;
 
 use crate::ui::Token;
 use crate::ui::theme::ThemeExt;

@@ -40,10 +40,18 @@ pub enum Status {
     Error(String),
 }
 
+/// Accumulated binary data from one binary class.
+#[derive(Debug, Default)]
+pub struct BinaryStream {
+    pub bytes: Vec<u8>,
+}
+
 /// What the UI reads of one analyzer.
 #[derive(Debug, Default)]
 pub struct Output {
     pub frames: RwLock<FrameStore>,
+    /// Binary data per class, accumulated in decode order.
+    pub binary: RwLock<Vec<BinaryStream>>,
     pub status: Mutex<Status>,
     /// 0–1.
     pub progress: Mutex<f32>,
@@ -158,6 +166,7 @@ impl Task {
         self.session = None;
         self.done = false;
         *self.out.frames.write() = FrameStore::default();
+        *self.out.binary.write() = Vec::new();
         *self.out.status.lock() = Status::Idle;
         *self.out.progress.lock() = 0.0;
         self.out.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -273,7 +282,7 @@ impl Runner {
         t.next = t.next.max(begin);
         let to = (t.next + CHUNK).min(end);
         let chans: Vec<ChannelId> = t.spec.channels.iter().map(|c| c.1).collect();
-        let anns = if to > t.next {
+        let chunk = if to > t.next {
             let Some((buf, us)) = src.pack(&chans, t.next, to) else {
                 fail(t, "A channel of this analyzer has no data.".into());
                 return;
@@ -282,19 +291,18 @@ impl Runner {
             t.next = to;
             r
         } else if src.finished() {
-            // After the capture ends, feed to the end, then finish.
             let r = t.session.as_mut().unwrap().finish();
             t.done = true;
             r
         } else {
             return;
         };
-        match anns {
-            Ok(anns) => {
+        match chunk {
+            Ok(chunk) => {
                 let rows = class_rows(&info);
                 let ours = radix_support(&info) == RadixSupport::RawValues && t.spec.radix != Radix::Native;
                 let mut store = t.out.frames.write();
-                for a in anns {
+                for a in chunk.anns {
                     let row = rows.get(a.class).copied().unwrap_or(0);
                     let error = is_error_class(&info, a.class);
                     let texts = match a.value {
@@ -302,6 +310,16 @@ impl Runner {
                         _ => a.texts,
                     };
                     store.push(Frame { start: a.start, end: a.end, class: a.class, row, texts: texts.into(), error });
+                }
+                drop(store);
+                if !chunk.binary.is_empty() {
+                    let mut bin = t.out.binary.write();
+                    for b in chunk.binary {
+                        if bin.len() <= b.class {
+                            bin.resize_with(b.class + 1, BinaryStream::default);
+                        }
+                        bin[b.class].bytes.extend_from_slice(&b.bytes);
+                    }
                 }
             }
             Err(e) => {

@@ -97,6 +97,9 @@ pub mod signature;
 pub mod spdif;
 pub mod spi;
 pub mod spiflash;
+pub mod ssd1306;
+pub mod ssd1306_spi;
+pub mod ssd1306_vdev;
 pub mod ssi32;
 pub mod st7735;
 pub mod stepper_motor;
@@ -118,9 +121,10 @@ pub mod xfp;
 pub mod z80;
 
 use crate::decode::DecoderDef;
+use crate::decode::VirtualDeviceDef;
 
 /// Every decoder in this crate.
-pub static ALL: [&DecoderDef; 111] = [
+pub static ALL: [&DecoderDef; 113] = [
     &ac97::DEF,
     &ade77xx::DEF,
     &adf435x::DEF,
@@ -213,6 +217,8 @@ pub static ALL: [&DecoderDef; 111] = [
     &spdif::DEF,
     &spi::DEF,
     &spiflash::DEF,
+    &ssd1306::DEF,
+    &ssd1306_spi::DEF,
     &ssi32::DEF,
     &st7735::DEF,
     &stepper_motor::DEF,
@@ -232,4 +238,10 @@ pub static ALL: [&DecoderDef; 111] = [
     &x2444m::DEF,
     &xfp::DEF,
     &z80::DEF,
+];
+
+/// Every virtual device in this crate.
+pub static VIRTUAL_DEVICES: [&VirtualDeviceDef; 2] = [
+    &ssd1306_vdev::DEF,
+    &ssd1306_vdev::DEF_SPI,
 ];

@@ -6,8 +6,8 @@
 //! the binary.
 
 use crate::decode::{
-    AnnRow, DecChannel, DecOption, DecodeSession, DecodeSpec, DecoderEngine, DecoderInfo, OptionValue, RawAnn,
-    RawBinary, attach_binary,
+    AnnRow, DecChannel, DecOption, DecodeChunk, DecodeSession, DecodeSpec, DecoderEngine, DecoderInfo, OptionValue,
+    RawAnn, RawBinary, attach_binary,
 };
 use oxrok::decode::{Config, DecoderDef, Output, Registry, Stack};
 use std::collections::HashMap;
@@ -109,8 +109,17 @@ impl DecoderEngine for OxrokDecoders {
             .cloned()
             .ok_or_else(|| format!("no decoder named {}", spec.decoder))?;
         let bin_targets = (0..info.binary.len()).map(|b| crate::decode::binary_target(&info, b)).collect();
+        // Stacked decoder: resolve the base decoder it needs.
+        let base = if !def.info.inputs.iter().any(|i| *i == "logic") {
+            let input = def.info.inputs.first().ok_or("decoder has no inputs")?;
+            let base_def = self.registry.find(input).ok_or_else(|| format!("base decoder {input} not found"))?;
+            Some(base_def)
+        } else {
+            None
+        };
         Ok(Box::new(Session {
             def,
+            base,
             info,
             bin_targets,
             samplerate: spec.samplerate,
@@ -129,6 +138,8 @@ impl DecoderEngine for OxrokDecoders {
 /// unit size is the caller's.
 struct Session {
     def: &'static DecoderDef,
+    /// The base decoder for a stacked decoder (e.g. `i2c` for `ssd1306`).
+    base: Option<&'static DecoderDef>,
     info: DecoderInfo,
     /// Binary class → annotation class, computed once.
     bin_targets: Vec<Option<usize>>,
@@ -157,17 +168,40 @@ impl Session {
             return Ok(());
         }
         let mut stack = Stack::new();
-        let instance = format!("{}-1", self.def.info.id);
-        stack.add(instance, (self.def.new)(), &self.config(), unit_size, self.samplerate).map_err(|e| e.to_string())?;
+        if let Some(base) = self.base {
+            let base_instance = format!("{}-1", base.info.id);
+            // The base decoder's channels come from the user's assignments,
+            // keyed by the base decoder's channel roles.
+            let base_ids = base.info.channels.iter().chain(base.info.optional_channels.iter()).map(|c| c.id);
+            let base_channels = base_ids.map(|id| self.channels.get(id).copied()).collect();
+            let base_config = Config { options: HashMap::new(), channels: base_channels };
+            let upper_instance = format!("{}-1", self.def.info.id);
+            let upper_config = Config { options: self.options.clone(), channels: Vec::new() };
+            stack
+                .add_chain(
+                    vec![(base_instance, (base.new)(), base_config), (upper_instance, (self.def.new)(), upper_config)],
+                    unit_size,
+                    self.samplerate,
+                )
+                .map_err(|e| e.to_string())?;
+        } else {
+            let instance = format!("{}-1", self.def.info.id);
+            stack
+                .add(instance, (self.def.new)(), &self.config(), unit_size, self.samplerate)
+                .map_err(|e| e.to_string())?;
+        }
         self.rx = stack.outputs();
         self.stack = Some(stack);
         Ok(())
     }
 
     /// Takes everything the decoders emitted so far.
-    fn drain(&mut self, wait: bool) -> Vec<RawAnn> {
+    fn drain(&mut self, wait: bool) -> DecodeChunk {
         let mut anns = Vec::new();
-        let Some(rx) = &self.rx else { return anns };
+        let mut binary = Vec::new();
+        let Some(rx) = &self.rx else {
+            return DecodeChunk::default();
+        };
         loop {
             let out = if wait {
                 match rx.recv_timeout(Duration::from_millis(200)) {
@@ -189,7 +223,7 @@ impl Session {
                     anns.push(RawAnn { start: ss, end: es, class, texts, value: None });
                 }
                 Output::Binary { ss, es, class, data, .. } => {
-                    self.pending.push(RawBinary { start: ss, end: es, class, bytes: data });
+                    binary.push(RawBinary { start: ss, end: es, class, bytes: data });
                 }
                 Output::End { error, .. } => {
                     self.ended = true;
@@ -200,8 +234,8 @@ impl Session {
                 Output::Python { .. } | Output::Meta { .. } => {}
             }
         }
+        self.pending.extend(binary.iter().cloned());
         attach_binary(&self.info, &mut anns, &self.pending);
-        // Consumed items go; the rest may pair with a later annotation.
         let pending = std::mem::take(&mut self.pending);
         let seen: std::collections::HashSet<(u64, usize)> = anns.iter().map(|a| (a.start, a.class)).collect();
         self.pending = pending
@@ -211,12 +245,12 @@ impl Session {
                 None => false,
             })
             .collect();
-        anns
+        DecodeChunk { anns, binary }
     }
 }
 
 impl DecodeSession for Session {
-    fn send(&mut self, _start: u64, data: &[u8], unit_size: usize) -> Result<Vec<RawAnn>, String> {
+    fn send(&mut self, _start: u64, data: &[u8], unit_size: usize) -> Result<DecodeChunk, String> {
         if let Some(e) = &self.error {
             return Err(e.clone());
         }
@@ -227,22 +261,25 @@ impl DecodeSession for Session {
         Ok(self.drain(false))
     }
 
-    fn finish(&mut self) -> Result<Vec<RawAnn>, String> {
+    fn finish(&mut self) -> Result<DecodeChunk, String> {
         if let Some(stack) = &mut self.stack {
             stack.end();
         }
-        let mut anns = Vec::new();
-        // Wait for the decoders to reach their end, or give up on a stuck one.
+        let mut chunk = DecodeChunk::default();
         let deadline = std::time::Instant::now() + Duration::from_secs(60);
         while !self.ended && self.rx.is_some() && std::time::Instant::now() < deadline {
-            anns.extend(self.drain(true));
+            let c = self.drain(true);
+            chunk.anns.extend(c.anns);
+            chunk.binary.extend(c.binary);
         }
-        anns.extend(self.drain(false));
+        let c = self.drain(false);
+        chunk.anns.extend(c.anns);
+        chunk.binary.extend(c.binary);
         self.stack = None;
         self.rx = None;
         match self.error.take() {
             Some(e) => Err(e),
-            None => Ok(anns),
+            None => Ok(chunk),
         }
     }
 }
