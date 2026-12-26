@@ -20,6 +20,15 @@ The published tarballs up to 0.2.0 predate those rules, so `Source0`
 builds from the release after 0.2.0 on; until then, the tarball comes
 from `make vendor-src`, as Packit makes it.
 
+The `oxrok-ui` subpackage installs the GUI with what a desktop needs to
+list it: the desktop entry and the AppStream metadata of
+`ui/packaging/linux/` (`dev.oxrok.OxrokUI.desktop` and `.metainfo.xml`,
+both validated in `%check`) and the icon of `ui/assets/` in the hicolor
+theme, so GNOME, KDE and the others show Oxrok UI among the applications.
+The entry's `StartupWMClass` is the window's app id, `Oxrok UI`, which
+eframe takes from the application name; a change of `APP_NAME` changes
+it too.
+
 [Packit](https://packit.dev) reads `.packit.yaml` at the root and builds
 in COPR:
 

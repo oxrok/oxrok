@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.oxrok.OxrokUI</id>
+  <name>Oxrok UI</name>
+  <summary>Capture and decode signals with a logic analyzer</summary>
+  <metadata_license>FSFAP</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="dev.oxrok">
+    <name>The oxrok developers</name>
+  </developer>
+  <description>
+    <p>
+      Oxrok UI is a logic analyzer application built on oxrok, a sigrok
+      compatible stack in Rust. It captures from the devices of
+      libsigrok's drivers, shows the signals on a zoomable timeline with
+      markers and measurements, and runs libsigrokdecode's protocol
+      decoders on the capture.
+    </p>
+  </description>
+  <launchable type="desktop-id">dev.oxrok.OxrokUI.desktop</launchable>
+  <url type="homepage">https://oxrok.dev</url>
+  <url type="bugtracker">https://github.com/oxrok/oxrok/issues</url>
+  <url type="vcs-browser">https://github.com/oxrok/oxrok</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>A capture with decoded protocols</caption>
+      <image>https://raw.githubusercontent.com/oxrok/oxrok/main/ui/docs/screenshots/capture.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The start screen</caption>
+      <image>https://raw.githubusercontent.com/oxrok/oxrok/main/ui/docs/screenshots/start-screen.png</image>
+    </screenshot>
+  </screenshots>
+  <categories>
+    <category>Development</category>
+    <category>Electronics</category>
+  </categories>
+  <provides>
+    <binary>oxrok-ui</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+</component>

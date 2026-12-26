@@ -11,6 +11,10 @@
 # with a tilde, which sorts before the release it leads to.
 %global upstream_version 0.3.0-alpha.10
 
+# The GUI's application id: the name of its desktop entry, its icon and
+# its AppStream metadata (ui/packaging/linux).
+%global app_id dev.oxrok.OxrokUI
+
 Name:           oxrok
 Version:        0.3.0~alpha.10
 Release:        %autorelease
@@ -83,6 +87,9 @@ BuildRequires:  libxkbcommon-devel
 BuildRequires:  wayland-devel
 BuildRequires:  libxcb-devel
 BuildRequires:  vulkan-loader-devel
+# The validators of the desktop entry and the AppStream metadata.
+BuildRequires:  desktop-file-utils
+BuildRequires:  appstream
 # The decoders run on the built-in RustPython, so no system Python is
 # needed; the decoder scripts still come from libsigrokdecode.
 %if 0%{?rhel}
@@ -128,12 +135,21 @@ install -Dpm 0644 contrib/61-oxrok-uaccess.rules %{buildroot}%{_udevrulesdir}/61
 # %%cargo_install only installs the crate in the current directory, so the
 # workspace member's binary is taken from the build output by hand.
 install -Dpm 0755 target/rpm/oxrok-ui %{buildroot}%{_bindir}/oxrok-ui
+# The entry GNOME, KDE and the other desktops list the GUI by, its icon
+# and the metadata the software centers show. The files are named by the
+# application id, which is also the icon's name.
+desktop-file-install --dir=%{buildroot}%{_datadir}/applications ui/packaging/linux/%{app_id}.desktop
+install -Dpm 0644 ui/assets/icon.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
+install -Dpm 0644 ui/assets/icon.png %{buildroot}%{_datadir}/icons/hicolor/512x512/apps/%{app_id}.png
+install -Dpm 0644 ui/packaging/linux/%{app_id}.metainfo.xml %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
 
 %check
 # The test suite needs the emulator and the bundled decoders; the binary
 # answering is the check here.
 %{buildroot}%{_bindir}/oxrok --version
 %{buildroot}%{_bindir}/oxrok --udev-rules | cmp - contrib/60-oxrok.rules
+desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+appstreamcli validate --no-net %{buildroot}%{_metainfodir}/%{app_id}.metainfo.xml
 
 %files
 %license LICENSE LICENSE.dependencies cargo-vendor.txt
@@ -144,6 +160,10 @@ install -Dpm 0755 target/rpm/oxrok-ui %{buildroot}%{_bindir}/oxrok-ui
 
 %files ui
 %{_bindir}/oxrok-ui
+%{_datadir}/applications/%{app_id}.desktop
+%{_datadir}/icons/hicolor/scalable/apps/%{app_id}.svg
+%{_datadir}/icons/hicolor/512x512/apps/%{app_id}.png
+%{_metainfodir}/%{app_id}.metainfo.xml
 
 %changelog
 %autochangelog

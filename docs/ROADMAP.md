@@ -288,6 +288,14 @@ skills and `track.py` are in
   CentOS Stream 10 runs without the Python decoders unless the user
   finds them elsewhere: package `libsigrokdecode` for EPEL, or ship the
   bundled decoders in the RPM there.
+- The desktop entry of `oxrok-ui` (`ui/packaging/linux/`) finds the
+  window through `StartupWMClass=Oxrok UI`, because eframe makes the
+  app id from `APP_NAME`. A Flatpak needs the app id to be the
+  application id, `dev.oxrok.OxrokUI`; eframe names its storage
+  directory after the app id, so setting it has to carry the saved
+  settings over. The AppStream metadata has no `<releases>`, which
+  the software centers show as the version history: generate it from
+  `CHANGELOG.md` at release time.
 - A Homebrew formula or tap.
 - An AUR `PKGBUILD`.
 
