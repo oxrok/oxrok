@@ -74,7 +74,9 @@
 //! left running), `no_end=1` (`C5` passes nothing), `pib=N` (errors at
 //! the parallel port), `lost=N` (the FPGA counts N more words than
 //! arrive), `thrown=1` (register 2A bit 0), `overflow=N` (sampling stops
-//! after N words).
+//! after N words), `stall_in=1` (the first read that data would end
+//! gets a STALL, once, and its data is lost: an emulation artifact, as a
+//! real STALL halts the endpoint until it is cleared).
 
 use crate::descriptor::{self, DeviceDescriptor};
 use crate::model::{Descriptors, DeviceModel, Reply, Setup, Speed, VENDOR, Violations};
@@ -188,6 +190,7 @@ pub struct Faults {
     lost: u64,
     thrown: bool,
     overflow: Option<u64>,
+    stall_in: bool,
 }
 
 fn flag(k: &str, v: &str) -> Result<bool> {
@@ -236,6 +239,7 @@ impl Faults {
             "lost" => self.lost = number(k, v)?,
             "thrown" => self.thrown = flag(k, v)?,
             "overflow" => self.overflow = Some(number(k, v)?),
+            "stall_in" => self.stall_in = flag(k, v)?,
             _ => return Ok(false),
         }
         Ok(true)
@@ -881,6 +885,14 @@ impl LogicBoole {
     }
 
     fn stream_in(&mut self, max: usize, v: &mut Violations) -> Reply {
+        let reply = self.stream_data(max, v);
+        if matches!(reply, Reply::Data(_)) && std::mem::take(&mut self.faults.stall_in) {
+            return Reply::Stall;
+        }
+        reply
+    }
+
+    fn stream_data(&mut self, max: usize, v: &mut Violations) -> Reply {
         let buffer = usize::from(self.buffer.0) * 1024;
         if self.flags & FLAG_STREAM == 0 || buffer == 0 {
             // A read queued before the stream, or left after its stop.
@@ -1362,6 +1374,14 @@ mod tests {
         out(&mut dev, 0xc4, 0, 0, &[], &mut v);
         out(&mut dev, 0xc5, 0, 0, &[], &mut v);
         assert_eq!(dev.transfer_in(1, 16384, &mut v), Reply::Nak);
+        let mut dev = with(("stall_in", "1"));
+        arm(&mut dev, 10, &[], 0, &mut v);
+        out(&mut dev, 0xc4, 1, 0, &[], &mut v);
+        assert_eq!(dev.transfer_in(1, 16384, &mut v), Reply::Nak);
+        out(&mut dev, 0xc4, 0, 0, &[], &mut v);
+        out(&mut dev, 0xc5, 0, 0, &[], &mut v);
+        assert_eq!(dev.transfer_in(1, 16384, &mut v), Reply::Stall);
+        assert_eq!(dev.transfer_in(1, 16384, &mut v), Reply::Data(Vec::new()));
         let mut dev = with(("overflow", "2"));
         arm(&mut dev, 100, &[], 0, &mut v);
         out(&mut dev, 0xc4, 1, 0, &[], &mut v);

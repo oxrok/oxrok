@@ -1,0 +1,39 @@
+Driver functions:
+    Logic analyzer
+Scan options:
+    conn
+logic-boole-16:conn=BUS.ADDR - Near Field Supply Logic Boole 16 V1.0.1 [S/N: 0123456789ABCDEF] with 16 channels: A0 A1 A2 A3 A4 A5 A6 A7 B0 B1 B2 B3 B4 B5 B6 B7
+Channel groups:
+    A: channels A0 A1 A2 A3 A4 A5 A6 A7
+    B: channels B0 B1 B2 B3 B4 B5 B6 B7
+Supported configuration options across all channel groups:
+    continuous: on, off
+    limit_samples: 0 (current)
+    limit_time: 0 (current)
+    conn: BUS.ADDR (current)
+    samplerate - supported samplerates:
+      100 Hz
+      200 Hz
+      500 Hz
+      1 kHz
+      2 kHz
+      5 kHz
+      10 kHz
+      20 kHz
+      50 kHz
+      100 kHz
+      200 kHz
+      500 kHz
+      1 MHz (current)
+      2 MHz
+      5 MHz
+      10 MHz
+      20 MHz
+      25 MHz
+      40 MHz
+      50 MHz
+      100 MHz
+      200 MHz
+    voltage_threshold: 0.6-0.6, 0.9-0.9, 1.2-1.2, 1.4-1.4, 1.6-1.6 (current), 2.5-2.5, 4.0-4.0, 6.0-6.0
+    Supported triggers: 0 1 r f e 
+    captureratio: 0 (current)

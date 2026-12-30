@@ -1180,12 +1180,65 @@ each pod of eight inputs. The board, its FPGA design, its firmware's
 source and its protocol are published by its maker
 (<https://github.com/mgwalkerjr95/logic-boole-16>, `docs/protocol.md`).
 
-Status: ported from the maker's C driver (`oxrok/libsigrok`,
-`src/hardware/logic-boole-16`, issue 195), with unit tests of the driver
-and of the emulator's model. **Not yet run**: no case of
-`tools/emu/logic-boole-16.sh` has run under the emulator, with or without
-the oracle, so no golden is recorded and nothing here has been compared
-with the C driver's transactions. No board has run it either.
+Status: emulated, 2026-12-30; no board has run it. Ported from the
+maker's C driver (`oxrok/libsigrok`, `src/hardware/logic-boole-16`, issue
+195), and held to it by 127 cases (`tools/emu/logic-boole-16.sh`) on the
+model (`emu/src/models/logic-boole-16.rs`), against the oracle's C driver
+at `95003926`: all 127 run under both tools with the same output and
+transactions, and none is `--oracle-bug` or `--oracle-differs`. Three are
+`--oxrok-fails` (RUN that cannot be lowered, a read that is refused, an
+unplug while the capture waits for its trigger), and three trigger
+refusals leave out two reads sigrok-cli makes first; both are differences
+listed below. gcov 92.6% (883 of 954 lines,
+`tests/emu/logic-boole-16/gcov.txt`). Two cases are recorded for
+`tests/emu_replay.rs`, a plain capture and a triggered one, on a board
+that has its firmware and its design. The model is built from the maker's
+`docs/protocol.md` and a reading of the same C driver, with no board and
+no recording at hand, so it shares whatever that reading got wrong
+(`docs/ROADMAP.md`, "Open verification").
+
+The emulator attaches at USB 2 speed, so every case is the board on a
+USB 2 port, with packets of 512 bytes; the board is a USB 3 device.
+
+What the first run found: the port logged a read that fails as
+`**UNKNOWN**`, where libusb names a transfer's status
+(`LIBUSB_TRANSFER_STALL`); the model had no fault for such a read
+(`stall_in=1` now); and the scenario lacked the cases for 57 of the C
+driver's lines (requests refused at each step of the scan, the open and
+the start, the firmware file's other faults, an FX3 that does not return
+or returns as another device, an interface held by another program, a
+trigger on either edge and one later than what the board keeps).
+
+Not emulated on purpose, which is what `gcov.txt` lists as never reached:
+
+- libusb's own failures: a board or a boot loader that cannot be opened
+  (`api.c` 139-141, 360, `protocol.c` 238-240), a list of devices that
+  cannot be had (`api.c` 260-264, 316-317), a claim that fails otherwise
+  than busy (376), a read that cannot be submitted or has no packet size
+  (`protocol.c` 788, 991, 1005-1009), reads that do not come back once
+  called off (763-765, 818-829, 1047-1049).
+- A second board that was there before the firmware load (`api.c` 325):
+  a session has one device.
+- A firmware or a design that answers with another id (`protocol.c` 136,
+  264-265): there is none.
+- What libsigrok or sigrok-cli refuses first: a capture ratio above 100
+  (`api.c` 495), a trigger on a channel that is off or with a match the
+  driver does not list (`protocol.c` 688, 711-712, 716), a samplerate of
+  0 (464), keys and channel groups the driver does not have, a threshold
+  set on a device that is not open and the other guards against arguments
+  libsigrok never passes (`api.c` 399, 419, 430, 436, 457, 461-462, 501,
+  524-526, 562-563, `protocol.c` 868, 1224-1225).
+- A stop: sigrok-cli has no handler for an interrupt, and every capture
+  it can ask for ends by its limit, so a capture with a trigger and no
+  limit, a stop request and a second capture in one session are not
+  reached (`protocol.c` 488, 839, 911-912, 1068, 1206). A unit test stops
+  oxrok's capture.
+- A capture left running, met at the start (`protocol.c` 872): the open
+  before it has stopped it, which the `running=1` case shows.
+- A read that ends within a word (`protocol.c` 622-627, 635): the FX3
+  passes on buffers of whole words.
+- The board gone at a status poll (`protocol.c` 1113-1114): in the unplug
+  case the queued reads fail first, and the C driver polls no more.
 
 ```
 oxrok -d logic-boole-16 --scan
@@ -1227,8 +1280,16 @@ fetch` will use once the package exists (`docs/ROADMAP.md`).
   every FX3 boot loader a scan sees.
 - With `conn=`, the board that returns from the load is told from every
   board that was there, not only from those the `conn` named.
-- A trigger of more than four stages is refused when it is set, C
-  refuses it at the start.
+- A trigger of more than four stages is refused when it is set, and one
+  of two edges in a stage, or of more stages than the design has, before
+  the capture's first request. C refuses each at the start, after it has
+  read the status and the registers.
+- A capture whose read fails, whose board leaves USB or whose RUN cannot
+  be lowered is a failed capture (exit status 1). C logs the first two,
+  drops the data that comes after, and ends as any other: sigrok-cli
+  exits 0 with what came before, which with a sample limit is nothing.
+- A value that is refused is said with its range ("the samplerate is 1
+  Hz to 200000000 Hz"), where sigrok-cli prints the error's name.
 - A threshold cannot be set during a capture.
 - A capture whose read fails or whose board leaves USB fails; C logs it
   and ends as any other.

@@ -176,6 +176,7 @@ Emulator and replay only, never run on hardware:
 | `zketech-ebd-usb` | 109 | 86.6% |
 | `wch-ch32h417-libusb` | 101 | 77.1% |
 | `px-logic` | 145 | 90.3% |
+| `logic-boole-16` | 127 | 92.6% |
 
 `demo` is software, covered by the software cases of
 `tools/diffcli.sh`. The native decoders were compared with libsigrokdecode on captures from an ESP32.

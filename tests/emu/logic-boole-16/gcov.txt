@@ -1,0 +1,45 @@
+gcov logic-boole-16 (libsigrok 95003926): executable lines reached
+  api.c        90.6%  232 of 256
+  protocol.c   93.3%  651 of 698
+  total        92.6%  883 of 954
+never reached, by function (line ranges hold no reached line):
+  api.c
+    probe_device: 139-141
+    scan: 260-264, 316-317, 325
+    dev_open: 360, 376
+    dev_close: 399
+    pod_index: 419
+    config_get: 430, 436, 457, 461-462
+    config_set: 495, 501, 524-526
+    config_list: 562-563
+  protocol.c
+    read_design: 136
+    lb16_upload_firmware: 238-240
+    lb16_get_status: 264-265
+    lb16_nearest_samplerate: 464
+    lb16_stream_reset: 488
+    lb16_stream_bytes: 622-623, 626-627, 635
+    convert_trigger: 688, 711-712, 716
+    receive_transfer: 763-765, 788
+    abandon_transfers: never called (818-829)
+    free_acquisition: 839
+    lb16_acquisition_start: 868, 872, 911-912, 991, 1005-1009, 1047-1049
+    lb16_acquisition_stop: 1068
+    poll_board: 1113-1114
+    lb16_receive_data: 1206, 1224-1225
+gcov shared sources (libsigrok 95003926): executable lines the session reached
+  src/usb.c   83.4%  191 of 229
+  total       83.4%  191 of 229
+never reached, by function (line ranges hold no reached line):
+  src/usb.c
+    usb_source_prepare: 69, 79-82, 87
+    usb_source_dispatch: 138-139, 148
+    usb_pollfd_added: 183
+    usb_pollfd_removed: 208, 221
+    usb_source_new: 266-267, 278-279
+    sr_usb_split_conn: 337, 346, 360, 369
+    sr_usb_find: 405-406, 414-415, 423-425
+    sr_usb_open: 458-460, 466-468, 477-479
+    usb_source_add: 509
+    usb_get_port_path: 558
+    usb_match_manuf_prod: 585, 589, 591, 595

@@ -1222,15 +1222,10 @@ those numbers, and the way in is thin:
 What each driver still needs from a device:
 
 - `logic-boole-16` (the Near Field Supply Logic Boole 16, issue 195) has
-  met nothing yet: its cases (`tools/emu/logic-boole-16.sh`) have not run
-  under the emulator, so it has no goldens, no gcov report of the C
-  driver and no replay fixture. First: `EMU_BLESS=1 sh tools/diffcli.sh
-  --oracle --gcov --emu-model logic-boole-16` on a tester, each
-  difference decided and marked, the script's "NOT YET RUN" paragraph and
-  the status in `docs/DEVICES.md` replaced by what ran, two cases marked
-  `--record` and the driver added to `RECORDED` in `tests/emu_replay.rs`.
-  Then the maker's boards (he offered runs on V1.0.1), with `-l 5` and
-  `OXROK_USB_RECORD`:
+  met no board: it is held to the C driver on the emulator alone, whose
+  model was written from the maker's protocol notes and the same C
+  source, with no recording. The maker's boards (he offered runs on
+  V1.0.1), with `-l 5` and `OXROK_USB_RECORD`:
   - The firmware load from the boot loader on Linux, macOS and Windows,
     and where the board comes back (another bus on Linux).
   - A capture with a trigger at `captureratio` 0, 50 and 100, and where
@@ -1242,6 +1237,21 @@ What each driver still needs from a device:
   - Which design version each tag's `gateware.bin` reports, and that the
     driver loads the standard design over `gateware-fast.bin`.
   - A threshold on each pod against a scope, on both board revisions.
+  - The stream on a USB 3 port: the emulator attaches at high speed, so
+    its cases have packets of 512 bytes and the end of the data told by
+    them; 1024 byte packets have unit tests only.
+- `logic-boole-16` on the emulator has no case that stops a capture: one
+  with no limit, or one with a trigger and no limit, ends only by a stop,
+  which sigrok-cli cannot give (no SIGINT handler), so the C driver's
+  stop path is unmeasured and oxrok's has a unit test only. An
+  `--interrupt` case of oxrok alone (`--oracle-bug`, as px-logic's) on a
+  trigger that does not come would pin it; the status polls before the
+  signal are wall clock and need a `--tx-filter`.
+- To tell the Logic Boole 16's maker: when RUN cannot be lowered at the
+  end of a capture (`begin_ending()`, `protocol.c` 1084-1086) the C
+  driver sets its failed flag and drops the whole capture without a
+  message, and sigrok-cli exits 0 with no output (the `RUN stays high`
+  case).
 - oxrok-ui cannot load the Logic Boole 16's firmware: its list is a scan
   of every driver, which leaves an FX3's boot loader alone. It needs a
   way to name a driver for a scan (a "load firmware" action on a device

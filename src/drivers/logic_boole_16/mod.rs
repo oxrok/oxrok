@@ -21,10 +21,11 @@
 //! of every FX3, and `04b4:00f1` the id of the SDK's examples, so on the
 //! second the scan also asks for the manufacturer and product strings.
 //!
-//! The scan, the open and a capture are written to send what the C driver
-//! sends, in its order; the emulator's cases (`tools/emu/logic-boole-16.sh`)
-//! have not run yet, so that is not checked. Where this driver differs
-//! from it by intent:
+//! The scan, the open and a capture send what the C driver sends, in its
+//! order: the emulator's 127 cases (`tools/emu/logic-boole-16.sh`) ran
+//! under both tools on 2026-12-30 with the same output and transactions,
+//! but for the differences below. No board has run it. Where this driver
+//! differs from the C driver by intent:
 //!
 //! - The firmware is loaded only by a scan that names the driver
 //!   (`-d logic-boole-16`). A scan of every driver that meets an FX3's
@@ -36,12 +37,17 @@
 //!   from every board that was there before. The C driver only remembers
 //!   those the `conn` named, and takes another board for the returning
 //!   one.
-//! - A trigger of more stages than the design has is refused when it is
-//!   set. The C driver refuses it when the capture starts.
+//! - A trigger of more than four stages is refused when it is set, and
+//!   one of two edges in a stage, or of more stages than the design has,
+//!   before the capture's first request (`check_capture`). The C driver
+//!   refuses each when the capture starts, after it has read the status
+//!   and the registers.
 //! - A threshold cannot be set during a capture: the capture's thread has
 //!   the board. The C driver writes it between the capture's requests.
-//! - A capture whose read fails, or whose board leaves USB, is a failed
-//!   capture. The C driver logs it and ends as any other.
+//! - A capture whose read fails, whose board leaves USB, or whose RUN
+//!   cannot be lowered, is a failed capture. The C driver logs the first
+//!   two, drops the data that comes after any of them, and ends as any
+//!   other.
 //! - The capture's requests come from one thread, so a status poll never
 //!   runs while a read's data is taken, and the reads still queued at the
 //!   end are called off at once, where C waits for each to come back.
@@ -1004,11 +1010,16 @@ impl Capture {
                 Err(Error::Timeout) => break,
                 Err(e) => {
                     if self.failure.is_none() {
-                        // What libusb_error_name() makes of a transfer's
-                        // status, which is what the C driver gives it.
+                        // libusb_error_name() of the transfer's status,
+                        // which names those too.
+                        let status = match &e {
+                            Error::Disconnected => "LIBUSB_TRANSFER_NO_DEVICE",
+                            Error::Device(m) if m.contains("stalled") => "LIBUSB_TRANSFER_STALL",
+                            _ => "LIBUSB_TRANSFER_ERROR",
+                        };
                         log::error!(
                             target: LOG_TARGET,
-                            "Reading from the board failed: **UNKNOWN**."
+                            "Reading from the board failed: {status}."
                         );
                         self.failure = Some(e);
                     }

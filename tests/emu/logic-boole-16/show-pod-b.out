@@ -1,0 +1,10 @@
+Driver functions:
+    Logic analyzer
+Scan options:
+    conn
+logic-boole-16:conn=BUS.ADDR - Near Field Supply Logic Boole 16 V1.0.1 [S/N: 0123456789ABCDEF] with 16 channels: A0 A1 A2 A3 A4 A5 A6 A7 B0 B1 B2 B3 B4 B5 B6 B7
+Channel groups:
+    A: channels A0 A1 A2 A3 A4 A5 A6 A7
+    B: channels B0 B1 B2 B3 B4 B5 B6 B7
+Supported configuration options on channel group B:
+    voltage_threshold: 0.6-0.6, 0.9-0.9, 1.2-1.2, 1.4-1.4, 1.6-1.6 (current), 2.5-2.5, 4.0-4.0, 6.0-6.0

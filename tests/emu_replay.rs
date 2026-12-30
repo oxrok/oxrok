@@ -21,7 +21,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 /// The drivers with an emulator model: each must have a recording.
-const RECORDED: [&str; 42] = [
+const RECORDED: [&str; 43] = [
     "asix-sigma",
     "chronovu-la",
     "fx2lafw",
@@ -64,6 +64,7 @@ const RECORDED: [&str; 42] = [
     "scpi-dmm",
     "sipeed-slogic-analyzer",
     "px-logic",
+    "logic-boole-16",
 ];
 
 /// How long one replay may take; a driver that waits for ever on a
