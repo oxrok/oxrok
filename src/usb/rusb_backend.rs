@@ -424,6 +424,12 @@ impl BulkStream for RusbStream {
             Err(RecvTimeoutError::Disconnected) => Err(Error::device("stream ended")),
         }
     }
+
+    /// `read_bulk` gives what came before its timeout as a read that
+    /// succeeded.
+    fn cuts_at_timeouts(&self) -> bool {
+        true
+    }
 }
 
 impl Drop for RusbStream {

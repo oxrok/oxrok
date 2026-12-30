@@ -486,7 +486,7 @@ impl Host {
         } else {
             let mut all = Vec::new();
             for d in self.registry.drivers().filter(|d| self.driver_allowed(d.id())) {
-                match d.scan(&[]) {
+                match d.scan_unnamed() {
                     Ok(devs) => all.extend(devs),
                     Err(e) => log::warn!("{}: scan failed: {e}", d.id()),
                 }

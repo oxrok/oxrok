@@ -41,6 +41,12 @@ ATTRS{idVendor}=="0403", ATTRS{idProduct}=="8a98", ENV{ID_OXROK}="1"
 # Intronix LogicPort LA1034 (intronix-logicport)
 ATTRS{idVendor}=="0403", ATTRS{idProduct}=="dc48", ENV{ID_OXROK}="1"
 
+# Near Field Supply Logic Boole 16 (logic-boole-16)
+ATTRS{idVendor}=="04b4", ATTRS{idProduct}=="00f1", ENV{ID_OXROK}="1"
+
+# Near Field Supply Logic Boole 16 (the FX3's boot loader) (logic-boole-16)
+ATTRS{idVendor}=="04b4", ATTRS{idProduct}=="00f3", ENV{ID_OXROK}="1"
+
 # Voltcraft DSO2020 (hantek-6xxx)
 ATTRS{idVendor}=="04b4", ATTRS{idProduct}=="2020", ENV{ID_OXROK}="1"
 

@@ -393,6 +393,14 @@ package is checked end to end by its `cargo test --test network --
   table of known images (`protocol::MCU_IMAGES`) and the package's pins
   move together, after the protocol was checked against the new
   firmware's host code.
+- Logic Boole 16 (`logic-boole-16`, issue 195): a `logic-boole-16`
+  package in `oxrok-firmware-fetch` for the two files, with the URLs of
+  the board's `firmware-3` release asset and of `gateware.bin`, and the
+  SHA-256 pins the board's own software has
+  (`software/logicboole/board.py`). The firmware image holds code of
+  Infineon's FX3 SDK: it goes nowhere but the user's machine. Then the
+  dependency moves here and `Driver::firmware()` names the files (it
+  names none while the registry has no package, as px-logic's did).
 - LeCroy LogicStudio: the extractors (`LS16Lib.dll`, and the FX2LP
   firmware from `LogicStudio16Load.spt`) are checked on synthetic input
   only. The installer is behind a Teledyne LeCroy account; once one is
@@ -1213,6 +1221,48 @@ those numbers, and the way in is thin:
 
 What each driver still needs from a device:
 
+- `logic-boole-16` (the Near Field Supply Logic Boole 16, issue 195) has
+  met no board: it is held to the C driver on the emulator alone, whose
+  model was written from the maker's protocol notes and the same C
+  source, with no recording. The maker's boards (he offered runs on
+  V1.0.1), with `-l 5` and `OXROK_USB_RECORD`:
+  - The firmware load from the boot loader on Linux, macOS and Windows,
+    and where the board comes back (another bus on Linux).
+  - A capture with a trigger at `captureratio` 0, 50 and 100, and where
+    the marker lands against a known edge.
+  - Quiet inputs with no limit: the FX3 passes on full 16 KB buffers
+    only, so nothing may show until the capture is stopped, and the
+    driver passes samples on in packets of 256k besides. If a frontend
+    shows nothing for seconds, the packets must go out at each read.
+  - Which design version each tag's `gateware.bin` reports, and that the
+    driver loads the standard design over `gateware-fast.bin`.
+  - A threshold on each pod against a scope, on both board revisions.
+  - The stream on a USB 3 port: the emulator attaches at high speed, so
+    its cases have packets of 512 bytes and the end of the data told by
+    them; 1024 byte packets have unit tests only.
+- `logic-boole-16` on the emulator has no case that stops a capture: one
+  with no limit, or one with a trigger and no limit, ends only by a stop,
+  which sigrok-cli cannot give (no SIGINT handler), so the C driver's
+  stop path is unmeasured and oxrok's has a unit test only. An
+  `--interrupt` case of oxrok alone (`--oracle-bug`, as px-logic's) on a
+  trigger that does not come would pin it; the status polls before the
+  signal are wall clock and need a `--tx-filter`.
+- To tell the Logic Boole 16's maker: when RUN cannot be lowered at the
+  end of a capture (`begin_ending()`, `protocol.c` 1084-1086) the C
+  driver sets its failed flag and drops the whole capture without a
+  message, and sigrok-cli exits 0 with no output (the `RUN stays high`
+  case). And a slow samplerate gets slower at each start, the divider
+  being worked out again from the rate cut to whole hertz (`protocol.c`
+  883-885; the `samplerate 31` case): 31 Hz asked for is 30, then 29,
+  then 28.
+- oxrok-ui cannot load the Logic Boole 16's firmware: its list is a scan
+  of every driver, which leaves an FX3's boot loader alone. It needs a
+  way to name a driver for a scan (a "load firmware" action on a device
+  it shows as waiting), or the user runs `oxrok -d logic-boole-16 --scan`
+  once after plugging the board in.
+- `tools/oracle-build.sh` does not link libsigrok on macOS (clang 21:
+  `--coverage` gives duplicate `___gcov_dump` symbols in `libdrivers.o`),
+  so the oracle builds on Linux only.
 - `px-logic` (the PX Logic 32 and Logic 16, issue 37) has met only the
   emulator, whose model rests on three guesses (`docs/DEVICES.md`, "PX
   Logic 32 and Logic 16"). An owner's first runs, with `-l 5` and

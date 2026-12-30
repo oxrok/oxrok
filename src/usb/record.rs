@@ -881,6 +881,10 @@ impl BulkStream for RecordedStream {
     fn set_depth(&mut self, depth: usize) {
         self.inner.set_depth(depth);
     }
+
+    fn cuts_at_timeouts(&self) -> bool {
+        self.inner.cuts_at_timeouts()
+    }
 }
 
 /// A transport that answers from a [`Fixture`] and fails on any call

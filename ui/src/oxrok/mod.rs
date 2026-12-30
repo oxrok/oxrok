@@ -234,7 +234,8 @@ impl OxrokBackend {
     ) -> Result<Vec<DeviceInfo>, oxrok::core::Error> {
         let options = conn.map_or_else(Vec::new, |c| vec![(Key::Conn, Value::Str(c.to_owned()))]);
         log::begin(driver.id());
-        let found = driver.scan(&options);
+        // The list is a scan of every driver unless a connection was asked for.
+        let found = if conn.is_some() { driver.scan(&options) } else { driver.scan_unnamed() };
         log::end();
         let (found, error) = match found {
             Ok(found) => (found, None),

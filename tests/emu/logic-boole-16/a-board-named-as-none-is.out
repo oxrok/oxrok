@@ -1,0 +1,2 @@
+sr: logic-boole-16: LOGICBOOLE_BOARD names no revision of the board that this driver knows.
+sr: logic-boole-16: The board does not say which revision it is: taken for V1.0.0. Set LOGICBOOLE_BOARD if it is another.
