@@ -166,6 +166,10 @@ pub const RENUM_ROUND: Duration = Duration::from_millis(100);
 pub const RENUM_ROUNDS: usize = 97;
 
 pub const NUM_TRANSFERS: usize = 8;
+/// On a backend that cuts a read at its own timeout: how long nothing
+/// must follow a read that looks like the end of the data for it to be
+/// that. More than libusb's 100 ms of a cut read, and a round after it.
+pub const END_SETTLE: Duration = Duration::from_millis(300);
 const TRANSFER_SIZE_MIN: u64 = 16 * 1024;
 const TRANSFER_SIZE_MAX: u64 = 1024 * 1024;
 /// Samples in one packet to the session.
@@ -566,6 +570,15 @@ pub enum Feed {
     Trigger,
 }
 
+/// Where a [`Stream`] passes its feeds on as they are made.
+struct Deliver(Box<dyn FnMut(Feed) + Send>);
+
+impl std::fmt::Debug for Deliver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Deliver")
+    }
+}
+
 /// The stream's words as samples (`lb16_stream_*()`).
 #[derive(Debug, Default)]
 pub struct Stream {
@@ -593,7 +606,9 @@ pub struct Stream {
     trigger_pos: u64,
     /// Samples of the stream seen so far.
     pos: u64,
+    /// Feeds nobody was named for ([`Stream::deliver_to`]).
     feeds: Vec<Feed>,
+    deliver: Option<Deliver>,
 }
 
 impl Stream {
@@ -612,9 +627,25 @@ impl Stream {
         self.held.is_some() && !self.trigger_known
     }
 
-    /// What there is for the session since the last call.
+    /// Names who gets each feed as it is made, as the C driver sends a
+    /// packet to the session when it is full. A word stands for up to
+    /// 65536 samples, so one read of quiet inputs is gigabytes of them:
+    /// they must not wait for the read's last word in a queue here.
+    pub fn deliver_to(&mut self, to: impl FnMut(Feed) + Send + 'static) {
+        self.deliver = Some(Deliver(Box::new(to)));
+    }
+
+    /// The feeds made since the last call, when nobody was named for them.
+    #[cfg(test)]
     pub fn take(&mut self) -> Vec<Feed> {
         std::mem::take(&mut self.feeds)
+    }
+
+    fn feed(&mut self, feed: Feed) {
+        match &mut self.deliver {
+            Some(to) => (to.0)(feed),
+            None => self.feeds.push(feed),
+        }
     }
 
     /// `flush_samples()`.
@@ -624,7 +655,7 @@ impl Stream {
         }
         self.samples_sent += (self.out.len() / 2) as u64;
         let out = std::mem::replace(&mut self.out, Vec::with_capacity(OUT_SAMPLES * 2));
-        self.feeds.push(Feed::Samples(out));
+        self.feed(Feed::Samples(out));
     }
 
     /// `emit_words()`.
@@ -632,7 +663,7 @@ impl Stream {
         for w in words.as_chunks::<4>().0 {
             if self.mark_trigger && self.pos >= self.trigger_pos {
                 self.flush();
-                self.feeds.push(Feed::Trigger);
+                self.feed(Feed::Trigger);
                 self.mark_trigger = false;
             }
             let mut n = u64::from(rl16(&w[2..])) + 1;
@@ -1170,6 +1201,25 @@ mod tests {
         assert_eq!(s.take(), [], "samples wait for a full packet or the end");
         s.finish();
         assert_eq!(s.take(), [samples(&[1, 0x8002, 0x8002, 0x8002, 3])]);
+    }
+
+    #[test]
+    fn packets_are_passed_on_as_they_fill_not_at_the_reads_end() {
+        use std::sync::{Arc, Mutex};
+        let plan = Plan::new(&design(), 1_000_000, 0, 0, 0, Vec::new()).unwrap();
+        let mut s = Stream::new(&plan);
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let to = Arc::clone(&got);
+        s.deliver_to(move |feed| {
+            let Feed::Samples(bytes) = feed else { panic!() };
+            to.lock().unwrap().push(bytes.len());
+        });
+        // One read of 64 words of quiet inputs: 16 packets of 256k
+        // samples, none of them kept here.
+        s.bytes(&word(7, 0xffff).repeat(64));
+        assert_eq!(*got.lock().unwrap(), [OUT_SAMPLES * 2; 16]);
+        assert_eq!(s.take(), []);
+        assert_eq!(s.out, [0u8; 0]);
     }
 
     #[test]

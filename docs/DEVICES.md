@@ -1182,10 +1182,11 @@ source and its protocol are published by its maker
 
 Status: emulated, 2026-12-30; no board has run it. Ported from the
 maker's C driver (`oxrok/libsigrok`, `src/hardware/logic-boole-16`, issue
-195), and held to it by 127 cases (`tools/emu/logic-boole-16.sh`) on the
+195), and held to it by 128 cases (`tools/emu/logic-boole-16.sh`) on the
 model (`emu/src/models/logic-boole-16.rs`), against the oracle's C driver
-at `95003926`: all 127 run under both tools with the same output and
-transactions, and none is `--oracle-bug` or `--oracle-differs`. Three are
+at `95003926`: 127 run under both tools with the same output and
+transactions, one is `--oracle-differs` (a slow samplerate, below) and
+none `--oracle-bug`. Three are
 `--oxrok-fails` (RUN that cannot be lowered, a read that is refused, an
 unplug while the capture waits for its trigger), and three trigger
 refusals leave out two reads sigrok-cli makes first; both are differences
@@ -1288,6 +1289,22 @@ fetch` will use once the package exists (`docs/ROADMAP.md`).
   be lowered is a failed capture (exit status 1). C logs the first two,
   drops the data that comes after, and ends as any other: sigrok-cli
   exits 0 with what came before, which with a sample limit is nothing.
+- A samplerate keeps the divider of the rate that was asked for. C keeps
+  the rate cut to whole hertz and works the divider out again from it at
+  each start (`protocol.c` 883-885), so 31 Hz asked for is reported as
+  30 Hz, captured at divider 6666666 as 29 Hz, and slower again at the
+  next capture of the session; oxrok stays at divider 6451612 and 30 Hz
+  (the `samplerate 31` case). The rates of the list are the same in both.
+- If the reads cannot be queued, the stream that was started for them is
+  stopped before the start fails, as on C's other failed starts.
+- Samples go to the session packet by packet as a read is decoded, as in
+  C; a read of quiet inputs stands for gigabytes of samples.
+- With the libusb backend (`OXROK_USB_BACKEND=libusb`), whose reads are
+  cut at 100 ms with what came, a read of whole packets that is not full
+  ends the data only once nothing has followed it for 300 ms. Unit tests
+  only: the emulator's cases run on the default backend.
+- Where the system gives every device bus 0 and address 0 (Windows), the
+  boards are told apart by their ports too. Unit test only.
 - A value that is refused is said with its range ("the samplerate is 1
   Hz to 200000000 Hz"), where sigrok-cli prints the error's name.
 - A threshold cannot be set during a capture.

@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 use std::sync::mpsc::Receiver;
 
 /// What the board is and does, shared with the test.
+#[allow(clippy::struct_excessive_bools)]
 struct BoardState {
     /// Every transfer, as a line.
     log: Vec<String>,
@@ -36,6 +37,8 @@ struct BoardState {
     corrupts: bool,
     /// Interface 0 is claimed through one of the board's handles.
     claimed: bool,
+    /// The reads cannot be queued.
+    no_stream: bool,
 }
 
 impl Default for BoardState {
@@ -67,6 +70,7 @@ impl Default for BoardState {
             entry: None,
             corrupts: false,
             claimed: false,
+            no_stream: false,
         }
     }
 }
@@ -309,7 +313,11 @@ impl Transport for Board {
         size: usize,
         depth: usize,
     ) -> Result<Box<dyn BulkStream>> {
-        self.state.lock().unwrap().log.push(format!("stream {endpoint:02x} {depth}x{size}"));
+        let mut s = self.state.lock().unwrap();
+        s.log.push(format!("stream {endpoint:02x} {depth}x{size}"));
+        if s.no_stream {
+            return Err(Error::Disconnected);
+        }
         Ok(Box::new(Words(Arc::clone(&self.state))))
     }
 }
@@ -582,6 +590,22 @@ fn a_named_scan_loads_the_firmware_and_takes_the_board_that_returns() {
     assert_eq!(s.entry, Some(0x4000_3000));
     assert_eq!(s.memory[2].1, [0x00, 0x01, 0, 0, 0x01, 0x01, 0, 0]);
     assert_eq!(Arc::strong_count(&state), 1);
+}
+
+#[test]
+fn boards_are_told_apart_where_every_address_is_0() {
+    // Windows: bus 0 and address 0 for every device, the ports its own.
+    let at = |id: UsbId, port: u8| UsbDeviceInfo {
+        bus: 0,
+        address: 0,
+        ports: vec![port],
+        ..info(id, 0)
+    };
+    let state = Arc::new(Mutex::new(BoardState::default()));
+    let present = [at(ID, 1), at(BOOT_ID, 2), at(BOOT_ID, 3)];
+    let after = [at(ID, 1), at(ID, 2), at(ID, 3)];
+    let found = scan(&present, &after, true, firmware, &state);
+    assert_eq!(found.len(), 3, "the board that ran, and both that returned");
 }
 
 #[test]
@@ -1001,6 +1025,78 @@ fn a_read_that_fails_fails_the_capture() {
     assert!(matches!(packets[1], Packet::Failed(_)));
     // The stream is stopped all the same.
     assert!(taken(&state).contains(&"stream stop".to_owned()));
+}
+
+#[test]
+fn reads_that_cannot_be_queued_leave_no_stream_running() {
+    let (mut dev, state) = open_board();
+    state.lock().unwrap().no_stream = true;
+    let (tx, _rx) = std::sync::mpsc::sync_channel(8);
+    assert!(dev.start(PacketSink::new(tx, 0)).is_err());
+    let log = taken(&state);
+    let from = log.iter().position(|l| l.starts_with("stream 81 ")).expect("the reads were tried");
+    assert_eq!(log[from + 1..], ["run 0", "stream stop"], "{log:?}");
+    // The board is the device's again.
+    dev.set(&Key::VoltageThreshold, &Value::RangeF64(1.0, 1.0), None).unwrap();
+}
+
+#[test]
+fn a_slow_rate_keeps_its_divider_from_capture_to_capture() {
+    let (mut dev, state) = open_board();
+    dev.set(&Key::Samplerate, &Value::U64(31), None).unwrap();
+    dev.set(&Key::LimitSamples, &Value::U64(1), None).unwrap();
+    // 200 MHz / 6451613 is 30.99 Hz, said in whole hertz.
+    assert_eq!(dev.get(&Key::Samplerate, None).unwrap(), Value::U64(30));
+    for _ in 0..3 {
+        capture(&mut dev);
+        // The divider of the 31 Hz asked for, not of the 30 Hz it is
+        // called: the C driver's would be 6666666, then 6896551.
+        assert!(taken(&state).contains(&"w 08 9c7162".to_owned()));
+        assert_eq!(dev.get(&Key::Samplerate, None).unwrap(), Value::U64(30));
+    }
+}
+
+#[test]
+fn a_read_cut_by_the_backend_is_not_the_end_of_the_data() {
+    let ending = |cut: bool| Capture {
+        decoder: Stream::default(),
+        transfer_size: 16384,
+        packet_size: 1024,
+        stream: None,
+        cut,
+        state: State::Ending,
+        ended: false,
+        maybe_ended: None,
+        failure: None,
+        listening: Arc::new(AtomicBool::new(true)),
+        last_data: Instant::now(),
+        last_poll: Instant::now(),
+        ending: Instant::now(),
+    };
+    // A read of whole packets that is not full: the data's last read is
+    // one, and it is the end where reads come back as the board ends them.
+    let packet = word(2, 0).repeat(256);
+    let mut c = ending(false);
+    c.received(&packet);
+    assert!(c.ended);
+    // Where the backend cuts reads it may be a cut one: data follows.
+    let mut c = ending(true);
+    c.received(&packet);
+    assert!(!c.ended && c.maybe_ended.is_some());
+    c.reads();
+    assert!(!c.ended, "not before it has settled");
+    c.received(&word(3, 0));
+    assert!(!c.ended && c.maybe_ended.is_none());
+    assert_eq!(c.decoder.words_received, 257);
+    // The empty packet is the end on any backend.
+    c.received(&[]);
+    assert!(c.ended);
+    // And with nothing after it, such a read is the end once it settled.
+    let mut c = ending(true);
+    c.received(&packet);
+    c.maybe_ended = Some(Instant::now().checked_sub(protocol::END_SETTLE).unwrap());
+    c.reads();
+    assert!(c.ended);
 }
 
 #[test]

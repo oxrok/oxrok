@@ -1251,7 +1251,10 @@ What each driver still needs from a device:
   end of a capture (`begin_ending()`, `protocol.c` 1084-1086) the C
   driver sets its failed flag and drops the whole capture without a
   message, and sigrok-cli exits 0 with no output (the `RUN stays high`
-  case).
+  case). And a slow samplerate gets slower at each start, the divider
+  being worked out again from the rate cut to whole hertz (`protocol.c`
+  883-885; the `samplerate 31` case): 31 Hz asked for is 30, then 29,
+  then 28.
 - oxrok-ui cannot load the Logic Boole 16's firmware: its list is a scan
   of every driver, which leaves an FX3's boot loader alone. It needs a
   way to name a driver for a scan (a "load firmware" action on a device

@@ -12,9 +12,10 @@
 # USB 2 port, with packets of 512 bytes.
 #
 # Run on 2026-12-30 (Linux 7.3.10, vhci-hcd) against the oracle's C
-# driver (oxrok/libsigrok 95003926): all 127 cases run under both tools
-# with the same output and transactions, and none is --oracle-bug or
-# --oracle-differs. Three are --oxrok-fails (a request or a read that
+# driver (oxrok/libsigrok 95003926): 127 of the 128 cases run under both
+# tools with the same output and transactions; one is --oracle-differs
+# (a slow samplerate, whose divider the C driver works out twice) and
+# none --oracle-bug. Three are --oxrok-fails (a request or a read that
 # fails in a capture, and an unplug: the C driver ends such a capture as
 # any other), and three trigger refusals drop two reads of sigrok-cli's
 # with --tx-filter (T below). gcov of the C driver: 92.6%, 883 of 954
@@ -187,6 +188,17 @@ emu_cases() {
     done
     # A rate the list has not: the nearest that 200 MHz divides into.
     emu_case "samplerate 3M" --digest --filter '1,3!d' -- -d $P -C A0,B7 -c samplerate=3M --samples $S -O bits
+    # A slow rate. config_set() keeps the rate the divider gives, cut to
+    # whole hertz (api.c:483-484: 31 Hz asked for, 200 MHz / 6451613, is
+    # kept as 30), and lb16_acquisition_start() works the divider out
+    # again from what was kept:
+    #     rate = lb16_nearest_samplerate(devc->fastest, devc->samplerate,
+    #         &divider);
+    #     devc->samplerate = rate;            (protocol.c:883-885)
+    # so the capture runs at 200 MHz / 6666667 and calls itself 29 Hz, and
+    # the next one in the session would be slower again. oxrok keeps the
+    # divider of the rate that was asked for.
+    emu_case "samplerate 31" --oracle-differs "lb16_acquisition_start() works the divider out again from the rate config_set() cut to whole hertz, protocol.c:883-885: 31 Hz asked for runs at divider 6666666, as 29 Hz" --digest --filter '1,3!d' -- -d $P -C A0,B7 -c samplerate=31 --samples 64 -O bits
     emu_case "get samplerate after 3M" -- -d $P -c samplerate=3M --get samplerate
     emu_case "samplerate 300M" --expect-fail --stderr --filter "$L; $A" -- -d $P -C A0,B7 -c samplerate=300M --samples $S -O bits
     emu_case "1 sample" -- -d $P -C A0,B7 -c samplerate=$R --samples 1 -O bits

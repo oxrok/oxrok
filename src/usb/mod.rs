@@ -487,6 +487,16 @@ pub trait BulkStream: Send {
     fn set_depth(&mut self, depth: usize) {
         let _ = depth;
     }
+
+    /// Whether a transfer may come back short because the backend's own
+    /// timeout cut it, with the bytes it had by then, and not because the
+    /// device ended it with a short or an empty packet. libusb's
+    /// synchronous reads do that; a queue of transfers in the kernel does
+    /// not. A driver that reads the end of its data from a short transfer
+    /// cannot take one of whole packets for it on such a backend.
+    fn cuts_at_timeouts(&self) -> bool {
+        false
+    }
 }
 
 /// One transfer a backend's queue gave back: the bytes it holds, and

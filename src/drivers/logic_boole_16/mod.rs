@@ -22,9 +22,9 @@
 //! second the scan also asks for the manufacturer and product strings.
 //!
 //! The scan, the open and a capture send what the C driver sends, in its
-//! order: the emulator's 127 cases (`tools/emu/logic-boole-16.sh`) ran
-//! under both tools on 2026-12-30 with the same output and transactions,
-//! but for the differences below. No board has run it. Where this driver
+//! order: of the emulator's 128 cases (`tools/emu/logic-boole-16.sh`),
+//! 127 ran under both tools on 2026-12-30 with the same output and
+//! transactions, but for the differences below. No board has run it. Where this driver
 //! differs from the C driver by intent:
 //!
 //! - The firmware is loaded only by a scan that names the driver
@@ -42,6 +42,10 @@
 //!   before the capture's first request (`check_capture`). The C driver
 //!   refuses each when the capture starts, after it has read the status
 //!   and the registers.
+//! - A samplerate keeps the divider of the rate that was asked for. The C
+//!   driver keeps the rate cut to whole hertz and works the divider out
+//!   again from it at each start, so its slow rates get slower from
+//!   capture to capture (31 Hz asked for: 30, 29, 28).
 //! - A threshold cannot be set during a capture: the capture's thread has
 //!   the board. The C driver writes it between the capture's requests.
 //! - A capture whose read fails, whose board leaves USB, or whose RUN
@@ -201,8 +205,10 @@ pub(crate) fn scan_on(
             return Vec::new();
         }
     };
-    let place = |d: &UsbDeviceInfo| (d.bus, d.address);
-    let mut seen: Vec<(u8, u8)> = present.iter().filter(|d| d.id() == ID).map(place).collect();
+    // Where a board is: its address, and its port, since Windows gives
+    // every device bus 0 and address 0.
+    let place = |d: &UsbDeviceInfo| (d.bus, d.address, d.ports.clone());
+    let mut seen: Vec<_> = present.iter().filter(|d| d.id() == ID).map(place).collect();
     let mut devices: Vec<Box<dyn Device>> = Vec::new();
     let mut loading = 0usize;
     let named = host.revision.clone();
@@ -371,7 +377,13 @@ impl Driver for LogicBoole16Driver {
 /// Settings kept between acquisitions (`struct dev_context`).
 #[derive(Clone, Debug)]
 struct Settings {
+    /// The rate the board has that is nearest to `wanted`.
     samplerate: u64,
+    /// The rate that was asked for. The divider is always worked out from
+    /// it: worked out from `samplerate`, a rate cut to whole hertz, it
+    /// would be another one for the slow rates, and a slower one again at
+    /// each capture (31 Hz asked for: 30, then 29, then 28).
+    wanted: u64,
     limit_samples: u64,
     limit_msec: u64,
     capture_ratio: u64,
@@ -509,6 +521,7 @@ impl LogicBoole16Device {
             groups,
             settings: Settings {
                 samplerate: protocol::DEFAULT_SAMPLERATE,
+                wanted: protocol::DEFAULT_SAMPLERATE,
                 limit_samples: 0,
                 limit_msec: 0,
                 capture_ratio: 0,
@@ -568,7 +581,7 @@ impl LogicBoole16Device {
             )));
         }
         self.settings.samplerate =
-            protocol::nearest_samplerate(self.design.fastest, self.settings.samplerate).0;
+            protocol::nearest_samplerate(self.design.fastest, self.settings.wanted).0;
         log::info!(
             target: LOG_TARGET,
             "Firmware version {}, design version {}, board {}.",
@@ -660,7 +673,7 @@ impl LogicBoole16Device {
         let stages = self.stages(self.trigger.as_ref())?;
         let plan = Plan::new(
             &self.design,
-            s.samplerate,
+            s.wanted,
             s.limit_samples,
             s.limit_msec,
             s.capture_ratio,
@@ -672,16 +685,25 @@ impl LogicBoole16Device {
             Ok(size) if size > 0 => size,
             _ => 1024,
         };
-        let stream = link
-            .transport()
-            .bulk_in_stream(protocol::EP_IN, plan.transfer_size, protocol::NUM_TRANSFERS)
-            .inspect_err(|e| {
+        let queued = link.transport().bulk_in_stream(
+            protocol::EP_IN,
+            plan.transfer_size,
+            protocol::NUM_TRANSFERS,
+        );
+        let stream = match queued {
+            Ok(stream) => stream,
+            Err(e) => {
                 log::error!(
                     target: LOG_TARGET,
                     "Failed to submit a transfer: {}.",
-                    libusb_error_name(e)
+                    libusb_error_name(&e)
                 );
-            })?;
+                // The stream was started for the reads.
+                link.stop_stream();
+                return Err(e);
+            }
+        };
+        let cut = stream.cuts_at_timeouts();
         if let Err(e) = link.ctrl_out(protocol::REQ_RUN, 1, 0, &[]) {
             log::error!(target: LOG_TARGET, "The board did not start the capture.");
             // The reads that were queued are called off first.
@@ -701,10 +723,12 @@ impl LogicBoole16Device {
             transfer_size: plan.transfer_size,
             packet_size,
             stream: Some(stream),
+            cut,
             state: State::Running,
             ended: false,
+            maybe_ended: None,
             failure: None,
-            listening: true,
+            listening: Arc::new(AtomicBool::new(true)),
             last_data: Instant::now(),
             last_poll: Instant::now(),
             ending: Instant::now(),
@@ -779,6 +803,7 @@ impl Device for LogicBoole16Device {
                         self.design.fastest
                     )));
                 }
+                self.settings.wanted = rate;
                 self.settings.samplerate =
                     protocol::nearest_samplerate(self.design.fastest, rate).0;
             }
@@ -966,13 +991,19 @@ struct Capture {
     /// The reads kept waiting: the FPGA samples whether the host reads or
     /// not.
     stream: Option<Box<dyn BulkStream>>,
+    /// The backend may cut a read at a timeout of its own
+    /// ([`BulkStream::cuts_at_timeouts`]).
+    cut: bool,
     state: State,
     /// The empty packet after the last data came.
     ended: bool,
+    /// On a backend that cuts reads: when a read came that would be the
+    /// end of the data were it not cut. It is, once nothing follows it.
+    maybe_ended: Option<Instant>,
     /// A read failed, or the board left: nothing more is passed on.
     failure: Option<Error>,
     /// Somebody still takes the packets.
-    listening: bool,
+    listening: Arc<AtomicBool>,
     last_data: Instant,
     last_poll: Instant,
     ending: Instant,
@@ -987,12 +1018,21 @@ impl Capture {
         }
         // The end of the data is an empty packet. It ends the read it
         // arrives in, which may hold the last data: so a read that is not
-        // full and holds a whole number of packets.
+        // full and holds a whole number of packets. Where the backend
+        // cuts a read at its own timeout such a read with data in it may
+        // be a cut one, with more to come: it is the end only once
+        // nothing has followed it (`reads`).
         if self.state == State::Ending
             && data.len() < self.transfer_size
             && data.len().is_multiple_of(self.packet_size)
         {
-            self.ended = true;
+            if data.is_empty() || !self.cut {
+                self.ended = true;
+            } else {
+                self.maybe_ended = Some(Instant::now());
+            }
+        } else if !data.is_empty() {
+            self.maybe_ended = None;
         }
     }
 
@@ -1027,6 +1067,9 @@ impl Capture {
                 }
             }
         }
+        if self.maybe_ended.is_some_and(|at| at.elapsed() >= protocol::END_SETTLE) {
+            self.ended = true;
+        }
         if self.ended
             && let Some(stream) = self.stream.as_mut()
         {
@@ -1035,17 +1078,19 @@ impl Capture {
         }
     }
 
-    /// What the decoder has for the session.
+    /// What the decoder makes goes to the session as it is made: a read
+    /// of quiet inputs is far more samples than memory holds.
     fn forward(&mut self, sink: &PacketSink) {
-        for feed in self.decoder.take() {
+        let (sink, listening) = (sink.clone(), Arc::clone(&self.listening));
+        self.decoder.deliver_to(move |feed| {
             let packet = match feed {
                 Feed::Samples(bytes) => Packet::logic(2, bytes),
                 Feed::Trigger => Packet::Trigger,
             };
-            if self.listening && !sink.send(packet) {
-                self.listening = false;
+            if listening.load(Ordering::SeqCst) && !sink.send(packet) {
+                listening.store(false, Ordering::SeqCst);
             }
-        }
+        });
     }
 
     /// `begin_ending()`: RUN low, then the FX3's last buffer and an empty
@@ -1149,16 +1194,16 @@ impl Capture {
     /// `lb16_receive_data()`, round after round until the capture is
     /// over. The header goes first: data can come as soon as RUN is high.
     fn run(mut self, link: &mut Link, sink: &PacketSink, stop: &AtomicBool) -> Result<()> {
-        self.listening = sink.send(Packet::header());
+        self.listening.store(sink.send(Packet::header()), Ordering::SeqCst);
+        self.forward(sink);
         loop {
             self.reads();
-            self.forward(sink);
             let over = match self.state {
                 State::Running => {
                     if self.failure.is_some() {
                         true
                     } else if stop.load(Ordering::SeqCst)
-                        || !self.listening
+                        || !self.listening.load(Ordering::SeqCst)
                         || self.decoder.complete
                     {
                         self.begin_ending(link);
@@ -1187,7 +1232,6 @@ impl Capture {
         // The reads still queued are called off.
         self.stream = None;
         self.finish(link);
-        self.forward(sink);
         self.failure.take().map_or(Ok(()), Err)
     }
 }
