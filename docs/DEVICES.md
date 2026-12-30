@@ -1171,6 +1171,69 @@ As in C: a rate over the variant's list is taken (a Logic 16 Base at
 edges (`-t 2=01` asks for low and high at once and never fires), and
 `voltage_threshold` uses the lower of its two values.
 
+
+## Near Field Supply Logic Boole 16 (logic-boole-16)
+
+A 16-channel logic analyzer of 200 MS/s: a Cypress FX3 in front of a
+Spartan-6, with a trigger of four stages in the FPGA and a threshold for
+each pod of eight inputs. The board, its FPGA design, its firmware's
+source and its protocol are published by its maker
+(<https://github.com/mgwalkerjr95/logic-boole-16>, `docs/protocol.md`).
+
+Status: ported from the maker's C driver (`oxrok/libsigrok`,
+`src/hardware/logic-boole-16`, issue 195), with unit tests of the driver
+and of the emulator's model. **Not yet run**: no case of
+`tools/emu/logic-boole-16.sh` has run under the emulator, with or without
+the oracle, so no golden is recorded and nothing here has been compared
+with the C driver's transactions. No board has run it either.
+
+```
+oxrok -d logic-boole-16 --scan
+oxrok -d logic-boole-16 -c samplerate=10m --samples 100k -t A0=r -o capture.sr
+oxrok -d logic-boole-16 -g B -c voltage_threshold=0.9-0.9 --samples 1k
+```
+
+Both of the board's USB ids are Infineon's: `04b4:00f3` is the boot
+loader in the ROM of every FX3, `04b4:00f1` the id of the FX3 SDK's
+examples. On the second the scan also asks for the strings `Logic Boole`
+and `Logic Boole 16`. On the first nothing tells the board from any other
+FX3, so the firmware is loaded only by a scan that names the driver
+(`-d logic-boole-16`); a scan of every driver, and oxrok-ui's list, says
+that an FX3 waits and leaves it. After the load the board is listed by
+every scan until it loses power.
+
+### Firmware
+
+The board keeps nothing without power and needs two files in the
+firmware directory. oxrok ships neither, and no copy of them was made to
+write this.
+
+| File | What | From |
+|---|---|---|
+| `logic-boole-16-firmware.img` | the FX3's firmware, loaded by the scan | the asset of the board's `firmware-3` release |
+| `logic-boole-16-gateware.bin` | the FPGA's design, loaded by the open | `gateware.bin` of the board's repository |
+
+The firmware's source is MIT, but the image also holds code of
+Infineon's FX3 SDK, so it is the user who fetches it. The design is
+CERN-OHL-S. The driver needs firmware version 3 and design version 4 or
+later; it checks the image's layout and checksum and the bitstream's
+sync word, and pins neither file by hash. The board's own software does
+(`software/logicboole/board.py`): those are the hashes `oxrok firmware
+fetch` will use once the package exists (`docs/ROADMAP.md`).
+
+### Where oxrok differs from the C driver
+
+- The firmware is loaded only when the driver is named; C loads it into
+  every FX3 boot loader a scan sees.
+- With `conn=`, the board that returns from the load is told from every
+  board that was there, not only from those the `conn` named.
+- A trigger of more than four stages is refused when it is set, C
+  refuses it at the start.
+- A threshold cannot be set during a capture.
+- A capture whose read fails or whose board leaves USB fails; C logs it
+  and ends as any other.
+- The reads still queued at a capture's end are called off at once.
+
 ## Rigol and Agilent oscilloscopes
 
 Emulated: model `rigol-ds`, on USBTMC, TCP and a serial port: DS1102E,
@@ -4624,6 +4687,11 @@ What the fork has over upstream, at the pinned commit:
 - `px-logic` (`a6d636fa`), the driver of sigrok pull request 284
   (`dogtopus/libsigrok`, `px-logic`, `68aca15f`), unchanged. It touches
   no shared code.
+- `logic-boole-16` (`95003926`), the driver of the board's maker
+  (`mgwalkerjr95/libsigrok`, `logic-boole-16`, `5f521a54`): the driver as
+  merged from `a7a0ce30` and the maker's later fixes of its error paths,
+  taken before any golden was recorded (`OXROK.md`, rule 2). It touches
+  no shared code.
 
 Until 2026-11-23 these were upstream `0bc24877` and four patch files in
 `tools/oracle-patches/`; the fork's tree before the WeAct driver
@@ -4633,7 +4701,7 @@ against the patched build stand.
 | Project | Commit | Notes |
 |---|---|---|
 | libserialport | `21b3dfe5f68c205be4086469335fd2fc2ce11ed2` | master, 2024-09-24 |
-| libsigrok | `a6d636fa3ef127ac8d3f3e779e73da6d2b9b234e` | `oxrok/libsigrok`, branch `oxrok`, 2026-12-14, `0.6.0-git-a6d636fa`; built with `CFLAGS="-O0 -g --coverage" LDFLAGS="--coverage"` for the phase 9b gcov reports, `--disable-bindings`; `hp-3478a` is off for want of libgpib (linux-gpib is not packaged for Fedora) |
+| libsigrok | `950039267695566a86a758bb270f2c5d0b627c9a` | `oxrok/libsigrok`, branch `oxrok`, 2026-12-30, `0.6.0-git-95003926`; built with `CFLAGS="-O0 -g --coverage" LDFLAGS="--coverage"` for the phase 9b gcov reports, `--disable-bindings`; `hp-3478a` is off for want of libgpib (linux-gpib is not packaged for Fedora) |
 | libsigrokdecode | `97991a3919da6a07c4c87308ae66fb441bd512e3` | the `libsigrokdecode-0.5.3` tag (tag object `1577c435`), the decoders oxrok follows (`docs/DECODERS.md`), with two one-line edits the script makes to build against Python 3.14: `python3-embed` added to the module list in `configure.ac`, and the `PyEval_InitThreads()` call removed (a no-op since 3.7, gone in 3.13). master (`71f45144`, 2024-10-01) renamed the uart and spi annotation classes after 0.5.3, and 17 decoder cases differ against it; its library also refuses to load the 0.5.3 decoders |
 | sigrok-cli | `f44dd91347e7ac797cefc23162b9fcf0b7329f1f` | master, 2024-08-26, `0.8.0-git-f44dd91` |
 

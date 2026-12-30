@@ -153,6 +153,7 @@ pub mod drivers {
     pub mod lecroy_logicstudio;
     pub mod lecroy_xstream;
     pub mod link_mso19;
+    pub mod logic_boole_16;
     pub mod logicport;
     pub mod manson_hcs_3xxx;
     pub mod mastech_ms6514;
@@ -291,6 +292,7 @@ pub fn register_all(registry: &mut core::Registry) {
     registry.register(Box::new(drivers::greatfet::GreatfetDriver));
     registry.register(Box::new(drivers::sysclk_lwla::LwlaDriver));
     registry.register(Box::new(drivers::lecroy_logicstudio::LogicStudioDriver));
+    registry.register(Box::new(drivers::logic_boole_16::LogicBoole16Driver));
     registry.register(Box::new(drivers::hantek_4032l::Hantek4032lDriver));
     registry.register(Box::new(drivers::zeroplus_logic_cube::ZeroplusDriver));
     registry.register(Box::new(drivers::zketech_ebd_usb::ZketechEbdUsbDriver));

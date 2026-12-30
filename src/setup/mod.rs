@@ -131,7 +131,7 @@ pub fn scan(registry: &Registry, driver: Option<&str>) -> Result<Vec<Box<dyn Dev
     } else {
         let mut all = Vec::new();
         for driver in registry.drivers() {
-            match driver.scan(&[]) {
+            match driver.scan_unnamed() {
                 Ok(devs) => all.extend(devs),
                 Err(e) => log::warn!("{}: scan failed: {e}", driver.id()),
             }

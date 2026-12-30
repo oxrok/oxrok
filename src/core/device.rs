@@ -534,6 +534,15 @@ pub trait Driver: Send + Sync {
 
     /// Finds devices. `options` are scan options, e.g. a connection.
     fn scan(&self, options: &[(Key, Value)]) -> Result<Vec<Box<dyn Device>>>;
+
+    /// Finds devices in a scan of every driver, where no one asked for
+    /// this driver by name. The default is [`Driver::scan`] with no
+    /// options. A driver whose scan changes a device that may not be its
+    /// own leaves that out here: logic-boole-16 loads firmware into an
+    /// FX3's boot loader, which every FX3 has, only when it is named.
+    fn scan_unnamed(&self) -> Result<Vec<Box<dyn Device>>> {
+        self.scan(&[])
+    }
 }
 
 /// The drivers a program knows about.

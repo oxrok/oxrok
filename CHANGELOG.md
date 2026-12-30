@@ -6,6 +6,22 @@ release may change the library API.
 
 ## [Unreleased]
 
+### Added
+
+- `logic-boole-16`: the Near Field Supply Logic Boole 16 (#195), a
+  16-channel logic analyzer of 200 MS/s on a Cypress FX3 and a Spartan-6,
+  with a trigger of up to four stages in its FPGA and a threshold for each
+  pod of eight inputs. It is a port of the C driver the board's maker
+  wrote, which oxrok's oracle carries. The board keeps nothing without
+  power: a scan that names the driver (`-d logic-boole-16`) loads the
+  FX3's firmware, and the open loads the FPGA's design. A scan of every
+  driver leaves an FX3's boot loader alone, as `04b4:00f3` is every
+  FX3's, so the board is listed there only once its firmware runs.
+  oxrok ships neither file (`docs/DEVICES.md`).
+- `Driver::scan_unnamed`, what a scan of every driver asks of a driver
+  in place of `scan` with no options: for a driver whose scan changes a
+  device that may not be its own.
+
 ## [0.3.0-alpha.10] - 2026-12-18
 
 The tenth pre-release of 0.3.0, four days after the ninth. It carries one

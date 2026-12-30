@@ -232,6 +232,27 @@ limits = [
   "An analyzer with the older ids (1a86:5237) is assumed to come back as 16c0:05dc after the MCU upload.",
 ]
 
+
+[drivers.logic-boole-16]
+name = "Near Field Supply Logic Boole 16"
+libsigrok = ""
+ids = ["logic-boole-16"]
+kind = "logic-analyzer"
+connection = "usb"
+vendor = "Near Field Supply"
+models = ["Logic Boole 16"]
+status = ["emulated"]
+emu = ["logic-boole-16"]
+behaviour = [
+  "16 channels in two pods, A0 to A7 and B0 to B7, at 200 MS/s divided by a whole number: a samplerate that is no such rate is made the nearest one. The samples come run-length coded, so a capture is as long as its limit whatever the inputs do.",
+  "Two files are needed and oxrok ships neither: logic-boole-16-firmware.img for the FX3 and logic-boole-16-gateware.bin for the FPGA, from the board's releases (docs/DEVICES.md has where).",
+  "The board keeps nothing without power. A scan that names the driver (-d logic-boole-16) loads the firmware into a board that runs the FX3's boot loader, and the board comes back at another address; the first open loads the FPGA's design. A scan of every driver does not load: 04b4:00f3 is the boot loader of every FX3.",
+  "voltage_threshold is one voltage for a pod: for the device it sets both pods, for the channel group A or B that pod. 0.3 to 3 V on a V1.0.0 board, to 6 V on a V1.0.1. A board that does not say its revision is taken for a V1.0.0; LOGICBOOLE_BOARD in the environment names it.",
+  "The trigger is the FPGA's: up to four stages, each of levels and at most one edge. captureratio is the share of the sample limit kept from before the trigger; a trigger that comes early leaves fewer, and the capture is made up to its length after it.",
+  "limit_time is taken as a number of samples at the samplerate.",
+  "A capture whose read fails or whose board is unplugged fails.",
+  "Not in sigrok: the C driver is the one the board's maker wrote, which oxrok's oracle carries (oxrok/libsigrok).",
+]
 [drivers.oxla-tn20k]
 name = "oxla logic analyzer on a Sipeed Tang Nano 20K"
 libsigrok = ""
